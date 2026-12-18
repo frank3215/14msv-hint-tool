@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>HintServer</AssemblyName>
+    <RootNamespace>HintServer</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="CSPCore"><HintPath>lib/CSPCore.dll</HintPath></Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="libcsugar.dylib" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

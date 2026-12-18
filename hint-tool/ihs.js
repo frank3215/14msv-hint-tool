@@ -1,0 +1,253 @@
+/*
+ * JS replica of hint-tool/backend/Program.cs (C# + native CSPCore solver).
+ * Same algorithm, same candidate ordering, same output protocol:
+ *   backbone (flip test) + per-target implicit hitting set (IHS) minimal evidence.
+ * Two SAT engines:
+ *   - default: engine.js SatSolver + CNF encodings (clues: exact sum==k;
+ *     [C]: root + layered reachability; slow reference, ~30s);
+ *   - opts.propagator: minisat_js.js FastSatSolver (VSIDS heap, Luby restarts,
+ *     learned-clause DB reduction) + theory_conn.js [C] propagator via lazy
+ *     clause generation (no [C] CNF). On the 14-clue board ~1.1s vs C# ~0.8-0.9s.
+ *
+ * Board rows: '.' unknown, digit clue, '?' known-safe, 'F' known-mine, always [C].
+ * Cells in output are 0-based flat indices (r*N+c), same as the C# server.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./engine.js'), require('./minisat_js.js'), require('./theory_conn.js'));
+  } else {
+    root.HintIhs = factory(root.HintEngine, root.HintMiniSat, root.HintConnTheory);
+  }
+})(typeof self !== 'undefined' ? self : this, function (E, MS, CT) {
+'use strict';
+const { SatSolver, encodeConstraints } = E;
+const { FastSatSolver } = MS;
+
+function buildCtx(N, rows, opts) {
+  opts = opts || {};
+  const n = N * N;
+  const facts = new Int8Array(n).fill(-1);
+  const cands = [];
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const ch = rows[r][c];
+      const idx = r * N + c;
+      if (ch >= '0' && ch <= '9') {
+        facts[idx] = 0;
+        cands.push({ kind: 'clue', cell: idx, value: ch.charCodeAt(0) - 48, R: r, C: c });
+      } else if (ch === '?') facts[idx] = 0;
+      else if (ch === 'F') facts[idx] = 1;
+    }
+  }
+  if (opts.conn !== false) cands.push({ kind: 'conn' });
+  if (Number.isInteger(opts.total)) cands.push({ kind: 'total', value: opts.total });
+  return { N, n, facts, cands, M: cands.length };
+}
+
+function popcount(x) { let c = 0; while (x) { x &= x - 1; c++; } return c; }
+
+// Exact port of Program.cs MinHittingSet (iterative deepening DFS).
+function minHittingSet(sets, m) {
+  let outMask = 0;
+  function dfs(chosen, count, limit) {
+    let bestSet = 0, bestCnt = 99;
+    for (const sm of sets) {
+      if ((sm & chosen) !== 0) continue;
+      const pc = popcount(sm);
+      if (pc < bestCnt) { bestCnt = pc; bestSet = sm; if (pc === 1) break; }
+    }
+    if (bestSet === 0) { outMask = chosen; return true; }
+    if (count === limit) return false;
+    let tmp = bestSet;
+    while (tmp !== 0) {
+      const bit = tmp & -tmp;
+      tmp ^= bit;
+      if (dfs(chosen | bit, count + 1, limit)) return true;
+    }
+    return false;
+  }
+  for (let k = 1; k <= m; k++) {
+    outMask = 0;
+    if (dfs(0, 0, k)) return outMask;
+  }
+  return 0;
+}
+
+// Exact port of Program.cs CheckCandidate.
+function checkCandidate(cd, model, N) {
+  if (cd.kind === 'clue') {
+    let sum = 0;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      const rr = cd.R + dr, cc = cd.C + dc;
+      if (rr >= 0 && rr < N && cc >= 0 && cc < N && model[rr * N + cc]) sum++;
+    }
+    return sum === cd.value;
+  }
+  const mines = [];
+  for (let i = 0; i < N * N; i++) if (model[i]) mines.push(i);
+  if (cd.kind === 'total') return mines.length === cd.value;
+  if (mines.length <= 1) return true;
+  const seen = new Uint8Array(N * N);
+  const st = [mines[0]];
+  seen[mines[0]] = 1;
+  let cnt = 1;
+  while (st.length) {
+    const v = st.pop(), r = (v / N) | 0, q = v % N;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      const rr = r + dr, cc = q + dc;
+      if (rr < 0 || rr >= N || cc < 0 || cc >= N) continue;
+      const u = rr * N + cc;
+      if (model[u] && !seen[u]) { seen[u] = 1; cnt++; st.push(u); }
+    }
+  }
+  return cnt === mines.length;
+}
+
+/*
+ * Same flow as Program.cs ComputeHints:
+ *   1) backbone: solve(all) -> M; for each unknown cell, solve(all, flip) == UNSAT => backbone
+ *   2) for each backbone target:
+ *        model = solve(0, flip)
+ *        loop: viol = violated candidates under model; add viol set;
+ *              hs = minHittingSet(sets); test = solve(hs, flip)
+ *              UNSAT => evidence; SAT => model = test, repeat
+ */
+function computeHintsJs(N, rows, opts) {
+  opts = opts || {};
+  const t0 = Date.now();
+  const c = buildCtx(N, rows, opts);
+  const n = c.n, M = c.M;
+  const allMask = (1 << M) - 1;
+
+  // Pre-encode each candidate constraint once (C# rebuilds the solver each call,
+  // so we still clone all clauses per call below to keep the same cost profile).
+  // With opts.propagator, [C] is NOT encoded: it runs as a theory propagator
+  // (theory_conn.js), mirroring C#'s native ActiveVerticesConnected.
+  const connTheory = (opts.propagator && CT && CT.makeConnTheory) ? CT.makeConnTheory(N) : null;
+  const pre = c.cands.map(cd => {
+    if (connTheory && cd.kind === 'conn') return null;
+    const e = encodeConstraints(N, [cd]);
+    return { varCount: e.varCount, clauses: e.enc[0] };
+  });
+  const stats = { calls: 0, solveMs: 0, buildMs: 0, backboneCalls: 0, ihsIters: [], conflicts: 0, decisions: 0 };
+  const useFast = !!opts.propagator; // MiniSat-style JS solver + theory propagator
+
+  function solve(mask, flipCell, flipVal) {
+    stats.calls++;
+    const bits = [];
+    let mv = n;
+    let useConn = false;
+    for (let i = 0; i < M; i++) {
+      if (mask & (1 << i)) {
+        if (pre[i] === null) { useConn = true; continue; }
+        bits.push(i);
+        if (pre[i].varCount > mv) mv = pre[i].varCount;
+      }
+    }
+    const tb = Date.now();
+    const s = useFast ? new FastSatSolver() : new SatSolver();
+    s.nVars = mv;
+    const pushClause = useFast ? (cl) => s.addClause(cl) : (cl) => s.clauses.push(cl.slice());
+    for (let i = 0; i < n; i++) {
+      if (c.facts[i] === 1) pushClause([i + 1]);
+      else if (c.facts[i] === 0) pushClause([-(i + 1)]);
+    }
+    for (const i of bits) for (const cl of pre[i].clauses) pushClause(cl.slice());
+    if (flipCell >= 0) pushClause([flipVal ? flipCell + 1 : -(flipCell + 1)]);
+    if (useConn) s.theory = connTheory;
+    const tbMs = Date.now() - tb;
+    stats.buildMs += tbMs;
+
+    const ts = Date.now();
+    let out = null;
+    if (s.ok && s.solve()) {
+      out = new Uint8Array(n);
+      for (let i = 0; i < n; i++) out[i] = s.val[i + 1] === 1 ? 1 : 0;
+    }
+    stats.solveMs += Date.now() - ts;
+    if (useFast) { stats.conflicts += s.conflicts; stats.decisions += s.decisions; }
+    return out;
+  }
+
+  // 1) backbone
+  const tb0 = Date.now();
+  const baseModel = solve(allMask, -1, -1);
+  if (!baseModel) return { err: 'inconsistent', stats };
+  const backbone = [];
+  for (let i = 0; i < n; i++) {
+    const r = (i / N) | 0, q = i % N;
+    if (c.facts[r * N + q] !== -1) continue;
+    stats.backboneCalls++;
+    const fm = solve(allMask, i, 1 - baseModel[i]);
+    if (!fm) backbone.push({ cell: i, value: baseModel[i] });
+  }
+  const tBackbone = Date.now() - tb0;
+
+  // 2) per-target minimal evidence
+  const hints = [];
+  const unfound = [];
+  const tTargets0 = Date.now();
+  const targetMs = [];
+  for (const { cell, value } of backbone) {
+    const tt0 = Date.now();
+    if (opts.verbose) console.error('[target] cell', cell, 'val', value);
+    const flipLiteral = 1 - value;
+    let model = solve(0, cell, flipLiteral);
+    if (!model) { unfound.push({ cell, value }); targetMs.push(Date.now() - tt0); continue; }
+    const sets = [];
+    const seenSets = new Set();
+    let found = null, iters = 0;
+    const maxIters = opts.maxIters || 300;
+    for (let iter = 0; iter < maxIters; iter++) {
+      iters++;
+      if (opts.verbose && iter % 10 === 0) console.error('  iter', iter, 'sets', sets.length, 'calls', stats.calls, 'ms', Date.now() - tt0);
+      let viol = 0;
+      for (let ci = 0; ci < M; ci++) {
+        if (!checkCandidate(c.cands[ci], model, N)) viol |= (1 << ci);
+      }
+      if (viol !== 0 && !seenSets.has(viol)) { seenSets.add(viol); sets.push(viol); }
+      if (sets.length === 0) break;
+      const hs = minHittingSet(sets, M);
+      if (opts.verbose && iter < 12) console.error('   viol sz', popcount(viol), 'hs sz', popcount(hs), 'hs bits', hs.toString(2));
+      if (hs === 0) break;
+      const testModel = solve(hs, cell, flipLiteral);
+      if (testModel === null) {
+        const cost = popcount(hs);
+        const ev = [];
+        for (let ci = 0; ci < M; ci++) if (hs & (1 << ci)) ev.push(ci);
+        found = { cell, value, cost, evidence: ev };
+        break;
+      }
+      model = testModel;
+    }
+    stats.ihsIters.push(iters);
+    if (found) hints.push(found); else unfound.push({ cell, value });
+    targetMs.push(Date.now() - tt0);
+  }
+  const tTargets = Date.now() - tTargets0;
+
+  hints.sort((a, b) => a.cost !== b.cost ? a.cost - b.cost : a.cell - b.cell);
+
+  // Same output protocol as Program.cs
+  const lines = [];
+  lines.push(`OK ${0} ${M} ${backbone.length}`);
+  for (const h of hints) {
+    const toks = h.evidence.map(ci => {
+      const cd = c.cands[ci];
+      return cd.kind === 'clue' ? `clue:${cd.cell}:${cd.value}` : (cd.kind === 'conn' ? 'conn' : `total:${cd.value}`);
+    });
+    lines.push(`H ${h.cost} ${h.cell} ${h.value} ${toks.join(' ')}`);
+  }
+  for (const u of unfound) lines.push(`U ${u.cell} ${u.value}`);
+  lines.push(`DONE ${Date.now() - t0}`);
+
+  return {
+    lines, hints, unfound, backbone, stats,
+    timing: { totalMs: Date.now() - t0, backboneMs: tBackbone, targetsMs: tTargets, targetMs, solveMs: stats.solveMs, buildMs: stats.buildMs },
+  };
+}
+
+return { computeHintsJs, buildCtx, checkCandidate, minHittingSet };
+});
