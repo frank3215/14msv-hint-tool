@@ -4,7 +4,7 @@
  *
  * Contents:
  *   - SatSolver: small CDCL SAT solver (watched literals, 1-UIP learning, restarts)
- *   - CNF encoders for: clue (sum == k), [C] eight-connected mines, [R] total mines
+ *   - CNF encoders for: clue (sum == k), [C] connected mines, [Q] no empty 2x2, [R] total mines
  *   - solveMax(): MaxSAT by descending subset search over the (few) constraints
  */
 (function (root, factory) {
@@ -392,6 +392,29 @@
     forEachCombination(lits, m - v + 1, sub => cls.push(sub.slice()));
   }
 
+  // One symbol per cell keeps archived rows and cell indices stable for clues 10–13.
+  const CLUE_CODES = '0123456789ABCD';
+  const clueValue = ch => ch && ch.length === 1 ? CLUE_CODES.indexOf(ch) : -1;
+  const clueCode = value => CLUE_CODES[value];
+  const mineWeight = (row, col, multi) => multi && (row + col) % 2 === 1 ? 2 : 1;
+  const clueMatches = (value, actual, liar) => liar ? Math.abs(actual - value) === 1 : actual === value;
+
+  function addWeightedClue(cls, lits, weights, value, liar) {
+    // At most eight distinct neighbours. Forbid assignments with a disallowed sum.
+    const m = lits.length;
+    const max = weights.reduce((a, w) => a + w, 0);
+    if (!liar && (value < 0 || value > max)) cls.push([]);
+    else if (!liar && (value === 0 || value === max)) {
+      for (const lit of lits) cls.push([value === 0 ? -lit : lit]);
+    } else {
+      for (let mask = 0; mask < 1 << m; mask++) {
+        let sum = 0;
+        for (let i = 0; i < m; i++) if (mask & (1 << i)) sum += weights[i];
+        if (!clueMatches(value, sum, liar)) cls.push(lits.map((lit, i) => mask & (1 << i) ? -lit : lit));
+      }
+    }
+  }
+
   // Sinz sequential-counter at-most-k encoding over lits.
   function addAtMostK(cls, lits, k, newVar) {
     const n = lits.length;
@@ -421,9 +444,13 @@
     addAtMostK(cls, lits.map(l => -l), lits.length - k, newVar);
   }
 
+  function addCardinalityRange(cls, lits, min, max, newVar) {
+    addAtMostK(cls, lits, max, newVar);
+    if (min > 0) addAtLeastK(cls, lits, min, newVar);
+  }
+
   function addEqualsKCard(cls, lits, k, newVar) {
-    addAtMostK(cls, lits, k, newVar);
-    addAtLeastK(cls, lits, k, newVar);
+    addCardinalityRange(cls, lits, k, k, newVar);
   }
 
   // [C] eight-connected: the set of mines must induce one connected component
@@ -480,6 +507,17 @@
     for (let v = 0; v < n; v++) cls.push([-x(v), R[T][v]]);
   }
 
+  function quadBlock(N, top) {
+    if (!Number.isInteger(top) || top < 0 || top >= N * (N - 1) || top % N === N - 1) return null;
+    return [top, top + 1, top + N, top + N + 1];
+  }
+
+  function quadBlocks(N) {
+    const blocks = [];
+    for (let r = 0; r < N - 1; r++) for (let c = 0; c < N - 1; c++) blocks.push(quadBlock(N, r * N + c));
+    return blocks;
+  }
+
   // Build CNF clauses for every constraint, sharing variable numbering.
   // facts are NOT part of enc; they are added separately per SAT call.
   function encodeConstraints(N, constraints) {
@@ -497,9 +535,15 @@
           const rr = r + dr, cc = col + dc;
           if (rr >= 0 && rr < N && cc >= 0 && cc < N) lits.push(rr * N + cc + 1);
         }
-        addEqualsK(cls, lits, c.value);
+        if (c.multi || c.liar) {
+          const weights = lits.map(l => mineWeight(Math.floor((l - 1) / N), (l - 1) % N, c.multi));
+          addWeightedClue(cls, lits, weights, c.value, c.liar);
+        }
+        else addEqualsK(cls, lits, c.value);
       } else if (c.kind === 'conn') {
         addConnected8(cls, N, newVar);
+      } else if (c.kind === 'quad') {
+        for (const block of quadBlocks(N)) cls.push(block.map(i => i + 1));
       } else if (c.kind === 'total') {
         const lits = [];
         for (let i = 0; i < n; i++) lits.push(i + 1);
@@ -512,19 +556,22 @@
     return { varCount, enc };
   }
 
+  function clueSum(board, N, cell, multi) {
+    const r = Math.floor(cell / N), col = cell % N;
+    let sum = 0;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      const rr = r + dr, cc = col + dc;
+      if (rr >= 0 && rr < N && cc >= 0 && cc < N && board[rr * N + cc]) sum += mineWeight(rr, cc, multi);
+    }
+    return sum;
+  }
+
   // Check whether a constraint holds on a complete board (1 = mine, 0 = safe).
   function checkConstraint(c, board, N) {
     const n = N * N;
-    if (c.kind === 'clue') {
-      const r = Math.floor(c.cell / N), col = c.cell % N;
-      let s = 0;
-      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
-        if (!dr && !dc) continue;
-        const rr = r + dr, cc = col + dc;
-        if (rr >= 0 && rr < N && cc >= 0 && cc < N && board[rr * N + cc]) s++;
-      }
-      return s === c.value;
-    }
+    if (c.kind === 'clue') return clueMatches(c.value, clueSum(board, N, c.cell, c.multi), c.liar);
+    if (c.kind === 'quad') return quadBlocks(N).every(block => block.some(i => board[i]));
     if (c.kind === 'total') {
       let s = 0;
       for (let i = 0; i < n; i++) s += board[i] ? 1 : 0;
@@ -804,8 +851,19 @@
     SatSolver,
     encodeConstraints,
     checkConstraint,
+    quadBlock,
+    quadBlocks,
     solveMax,
     addEqualsK,
+    addWeightedEqualsK: (cls, lits, weights, value) => addWeightedClue(cls, lits, weights, value, false),
+    addWeightedClue,
+    addEqualsKCard,
+    addCardinalityRange,
+    clueCode,
+    clueValue,
+    clueMatches,
+    clueSum,
+    mineWeight,
     addConnected8,
     computeHint,
   };

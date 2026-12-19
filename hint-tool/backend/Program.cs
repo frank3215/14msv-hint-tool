@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -13,7 +14,7 @@ namespace HintServer
 {
     class Candidate
     {
-        public char Kind; // 'C' clue, 'K' conn
+        public char Kind; // 'C' clue, 'K' conn, 'Q' quad, 'T' total
         public int Cell;
         public int Value;
         public int R, C;
@@ -22,8 +23,12 @@ namespace HintServer
     class Board
     {
         public int N;
-        public string[] Grid; // '.' unknown, '?' question, 'F' flag, digit clue
+        public string[] Grid; // '.' unknown, '?' question, 'F' flag, 0-9/A-C clue
         public bool Conn;
+        public bool Quad;
+        public bool Multi;
+        public bool Liar;
+        internal static int ClueValue(char ch) => "0123456789ABCD".IndexOf(ch);
         public int Total;
         public int TargetCell = -1, TargetVal = -1, Cost = 0, Limit = 60;
     }
@@ -74,15 +79,20 @@ namespace HintServer
         static void Handle(HttpListenerContext ctx)
         {
             var req = ctx.Request;
+            if (req.Url.AbsolutePath.StartsWith("/replay/", StringComparison.Ordinal)) { Replay.Handle(ctx); return; }
             if (req.HttpMethod == "OPTIONS") { Respond(ctx, 200, ""); return; }
             if (req.Url.AbsolutePath == "/health") { Respond(ctx, 200, "OK HintServer\n"); return; }
             var path = req.Url.AbsolutePath;
-            if ((path != "/hint" && path != "/alts") || req.HttpMethod != "POST") { Respond(ctx, 404, "not found\n"); return; }
+            if (path is not ("/hint" or "/alts" or "/hint/multi" or "/alts/multi" or
+                "/hint/liar" or "/alts/liar" or "/hint/multi-liar" or "/alts/multi-liar") ||
+                req.HttpMethod != "POST") { Respond(ctx, 404, "not found\n"); return; }
             string body;
             using (var sr = new StreamReader(req.InputStream, Encoding.UTF8)) body = sr.ReadToEnd();
             var sw = Stopwatch.StartNew();
             var board = ParseBoard(body);
-            string res = path == "/alts" ? ComputeAlts(board, sw) : ComputeHints(board, sw);
+            board.Multi = path.EndsWith("/multi", StringComparison.Ordinal) || path.EndsWith("/multi-liar", StringComparison.Ordinal);
+            board.Liar = path.EndsWith("/liar", StringComparison.Ordinal) || path.EndsWith("/multi-liar", StringComparison.Ordinal);
+            string res = path.StartsWith("/alts", StringComparison.Ordinal) ? ComputeAlts(board, sw) : ComputeHints(board, sw);
             Respond(ctx, 200, res);
         }
         static Board ParseBoard(string body)
@@ -106,6 +116,7 @@ namespace HintServer
                 {
                     if (parts[0] == "N") { b.N = int.Parse(parts[1]); b.Grid = new string[b.N]; }
                     else if (parts[0] == "CONN") b.Conn = parts[1] == "1";
+                    else if (parts[0] == "QUAD") b.Quad = parts[1] == "1";
                     else if (parts[0] == "TOTAL") b.Total = int.Parse(parts[1]);
                     else if (parts[0] == "TARGET") { b.TargetCell = int.Parse(parts[1]); b.TargetVal = int.Parse(parts[2]); }
                     else if (parts[0] == "COST") b.Cost = int.Parse(parts[1]);
@@ -121,29 +132,33 @@ namespace HintServer
             public string[] Grid;
             public List<Candidate> Cands = new List<Candidate>();
             public int[,] Facts; // -1 unknown, 0 safe, 1 mine
+            public bool Multi;
+            public bool Liar;
             public int M;
         }
 
         static Ctx BuildCtx(Board b)
         {
             int N = b.N;
-            var c = new Ctx { N = N, Grid = b.Grid, Facts = new int[N, N] };
+            var c = new Ctx { N = N, Grid = b.Grid, Facts = new int[N, N], Multi = b.Multi, Liar = b.Liar };
             for (int r = 0; r < N; r++) for (int cc = 0; cc < N; cc++)
             {
                 char ch = b.Grid[r][cc];
-                if (ch >= '0' && ch <= '9') { c.Facts[r, cc] = 0; c.Cands.Add(new Candidate { Kind = 'C', Cell = r * N + cc, Value = ch - '0', R = r, C = cc }); }
+                int value = Board.ClueValue(ch);
+                if (value >= 0) { c.Facts[r, cc] = 0; c.Cands.Add(new Candidate { Kind = 'C', Cell = r * N + cc, Value = value, R = r, C = cc }); }
                 else if (ch == '?') c.Facts[r, cc] = 0;
                 else if (ch == 'F') c.Facts[r, cc] = 1;
                 else c.Facts[r, cc] = -1;
             }
             if (b.Conn) c.Cands.Add(new Candidate { Kind = 'K' });
+            if (b.Quad) c.Cands.Add(new Candidate { Kind = 'Q' });
             if (b.Total >= 0) c.Cands.Add(new Candidate { Kind = 'T', Value = b.Total });
             c.M = c.Cands.Count;
             return c;
         }
 
         // Build a CSPCore solver with facts, optional flip literal, and selected candidate constraints.
-        static (Solver, BoolArray2D) BuildSolver(Ctx c, ulong mask, int flipCell = -1, int flipVal = -1)
+        static (Solver, BoolArray2D) BuildSolver(Ctx c, BigInteger? mask, int flipCell = -1, int flipVal = -1)
         {
             int N = c.N;
             var s = new Solver();
@@ -155,10 +170,13 @@ namespace HintServer
             }
             for (int i = 0; i < c.M; i++)
             {
-                if ((mask & (1UL << i)) == 0) continue;
+                if (mask is BigInteger selected && (selected & (BigInteger.One << i)).IsZero) continue;
                 var cd = c.Cands[i];
-                if (cd.Kind == 'C') s.Ensure(MakeClue(isBomb, N, cd.R, cd.C, cd.Value));
+                if (cd.Kind == 'C') s.Ensure(MakeClue(isBomb, N, cd.R, cd.C, cd.Value, c.Multi, c.Liar));
                 else if (cd.Kind == 'K') s.Ensure(MakeConn(isBomb, N));
+                else if (cd.Kind == 'Q')
+                    for (int r = 0; r < N - 1; r++) for (int q = 0; q < N - 1; q++)
+                        s.Ensure(isBomb[r, q] | isBomb[r + 1, q] | isBomb[r, q + 1] | isBomb[r + 1, q + 1]);
                 else if (cd.Kind == 'T') s.Ensure(MakeTotal(isBomb, N, cd.Value));
             }
             if (flipCell >= 0)
@@ -168,16 +186,34 @@ namespace HintServer
             }
             return (s, isBomb);
         }
-        static BoolExpr MakeClue(BoolArray2D isBomb, int N, int r, int c, int val)
+
+        internal static int[] ForcedMoves(Board board)
+        {
+            var (solver, mines) = BuildSolver(BuildCtx(board), null);
+            solver.AddAnswerKey(mines);
+            if (!solver.SolveIrrefutably())
+                throw new InvalidOperationException("棋盘上的线索、旗子与关卡规则互相矛盾。");
+
+            int n = board.N;
+            var moves = new int[n * n];
+            Array.Fill(moves, -1);
+            for (int r = 0; r < n; r++) for (int c = 0; c < n; c++)
+                if (board.Grid[r][c] == '.' && ((BoolVar)mines[r, c]).Solution is bool mine)
+                    moves[r * n + c] = mine ? 1 : 0;
+            return moves;
+        }
+        static int MineWeight(int r, int c, bool multi) => multi && (r + c) % 2 == 1 ? 2 : 1;
+        static BoolExpr MakeClue(BoolArray2D isBomb, int N, int r, int c, int val, bool multi, bool liar)
         {
             var terms = new List<IntExpr>();
             for (int dr = -1; dr <= 1; dr++) for (int dc = -1; dc <= 1; dc++)
             {
                 if (dr == 0 && dc == 0) continue;
                 int rr = r + dr, cc = c + dc;
-                if (rr >= 0 && rr < N && cc >= 0 && cc < N) terms.Add(isBomb[rr, cc].Cond(1, 0));
+                if (rr >= 0 && rr < N && cc >= 0 && cc < N) terms.Add(isBomb[rr, cc].Cond(MineWeight(rr, cc, multi), 0));
             }
-            return new IntArray1D(terms).Sum() == val;
+            var sum = new IntArray1D(terms).Sum();
+            return liar ? (sum == val - 1) | (sum == val + 1) : sum == val;
         }
         static BoolExpr MakeConn(BoolArray2D isBomb, int N)
         {
@@ -191,7 +227,7 @@ namespace HintServer
         }
         // Returns null if UNSAT, else model (bool mines flattened).
         static int SolveCalls = 0;
-        static bool[] Solve(Ctx c, ulong mask, int flipCell = -1, int flipVal = -1)
+        static bool[] Solve(Ctx c, BigInteger mask, int flipCell = -1, int flipVal = -1)
         {
             SolveCalls++;
             var (s, isBomb) = BuildSolver(c, mask, flipCell, flipVal);
@@ -201,7 +237,7 @@ namespace HintServer
                 model[r * c.N + q] = ((BoolVar)isBomb[r, q]).Solution.Value;
             return model;
         }
-        static bool CheckCandidate(Candidate cd, bool[] model, int N)
+        static bool CheckCandidate(Candidate cd, bool[] model, int N, bool multi, bool liar)
         {
             if (cd.Kind == 'C')
             {
@@ -210,15 +246,24 @@ namespace HintServer
                 {
                     if (dr == 0 && dc == 0) continue;
                     int rr = cd.R + dr, cc = cd.C + dc;
-                    if (rr >= 0 && rr < N && cc >= 0 && cc < N && model[rr * N + cc]) sum++;
+                    if (rr >= 0 && rr < N && cc >= 0 && cc < N && model[rr * N + cc]) sum += MineWeight(rr, cc, multi);
                 }
-                return sum == cd.Value;
+                return liar ? Math.Abs(sum - cd.Value) == 1 : sum == cd.Value;
             }
             if (cd.Kind == 'T')
             {
                 int tcnt = 0;
                 for (int i = 0; i < N * N; i++) if (model[i]) tcnt++;
                 return tcnt == cd.Value;
+            }
+            if (cd.Kind == 'Q')
+            {
+                for (int r = 0; r < N - 1; r++) for (int c = 0; c < N - 1; c++)
+                {
+                    int i = r * N + c;
+                    if (!model[i] && !model[i + 1] && !model[i + N] && !model[i + N + 1]) return false;
+                }
+                return true;
             }
             // connected
             var mines = new List<int>();
@@ -243,11 +288,11 @@ namespace HintServer
         }
 
         // Minimum hitting set (all weights 1) via iterative deepening DFS.
-        static ulong MinHittingSet(List<ulong> sets, int m)
+        static BigInteger MinHittingSet(List<BigInteger> sets, int m)
         {
-            bool Dfs(ulong chosen, int count, int limit, ref ulong outMask)
+            bool Dfs(BigInteger chosen, int count, int limit, ref BigInteger outMask)
             {
-                ulong bestSet = 0; int bestCnt = 99;
+                BigInteger bestSet = 0; int bestCnt = m + 1;
                 foreach (var sm in sets)
                 {
                     if ((sm & chosen) != 0) continue;
@@ -256,22 +301,22 @@ namespace HintServer
                 }
                 if (bestSet == 0) { outMask = chosen; return true; }
                 if (count == limit) return false;
-                ulong tmp = bestSet;
+                BigInteger tmp = bestSet;
                 while (tmp != 0)
                 {
-                    ulong bit = tmp & (~tmp + 1); tmp -= bit;
+                    BigInteger bit = tmp & -tmp; tmp -= bit;
                     if (Dfs(chosen | bit, count + 1, limit, ref outMask)) return true;
                 }
                 return false;
             }
             for (int k = 1; k <= m; k++)
             {
-                ulong outMask = 0;
+                BigInteger outMask = 0;
                 if (Dfs(0, 0, k, ref outMask)) return outMask;
             }
             return 0;
         }
-        static int Popcount(ulong x) { int c = 0; while (x != 0) { x &= x - 1; c++; } return c; }
+        static int Popcount(BigInteger x) { int c = 0; while (x != 0) { x &= x - 1; c++; } return c; }
 
         static string ComputeHints(Board board, Stopwatch sw)
         {
@@ -280,7 +325,7 @@ namespace HintServer
             var iterCounts = new List<int>();
             int N = c.N, n = N * N;
             var sb = new StringBuilder();
-            ulong allMask = c.M >= 64 ? ~0UL : ((1UL << c.M) - 1);
+            var allMask = (BigInteger.One << c.M) - 1;
             // Backbone under all clues + [C]
             var baseModel = Solve(c, allMask);
             if (baseModel == null) return "ERR inconsistent\n";
@@ -301,28 +346,28 @@ namespace HintServer
                 var flipLiteral = 1 - val; // force opposite
                 var model = Solve(c, 0, cell, flipLiteral);
                 if (model == null) { unfound.Add((cell, val)); iterCounts.Add(0); continue; }
-                var sets = new List<ulong>();
-                var seenSets = new HashSet<ulong>();
+                var sets = new List<BigInteger>();
+                var seenSets = new HashSet<BigInteger>();
                 ResultHint found = null;
                 int iters = 0;
-                for (int iter = 0; iter < 300; iter++)
+                for (int iter = 0; iter < (board.Quad ? 1200 : 300); iter++)
                 {
                     iters++;
-                    ulong viol = 0;
+                    BigInteger viol = 0;
                     for (int ci = 0; ci < c.M; ci++)
                     {
-                        if (!CheckCandidate(c.Cands[ci], model, N)) viol |= (1UL << ci);
+                        if (!CheckCandidate(c.Cands[ci], model, N, c.Multi, c.Liar)) viol |= BigInteger.One << ci;
                     }
                     if (viol != 0 && seenSets.Add(viol)) sets.Add(viol);
                     if (sets.Count == 0) break;
-                    ulong hs = MinHittingSet(sets, c.M);
+                    var hs = MinHittingSet(sets, c.M);
                     if (hs == 0) break;
                     var testModel = Solve(c, hs, cell, flipLiteral);
                     if (testModel == null)
                     {
                         int cost = Popcount(hs);
                         var ev = new List<int>();
-                        for (int ci = 0; ci < c.M; ci++) if ((hs & (1UL << ci)) != 0) ev.Add(ci);
+                        for (int ci = 0; ci < c.M; ci++) if ((hs & (BigInteger.One << ci)) != 0) ev.Add(ci);
                         found = new ResultHint { Cell = cell, Value = val, Cost = cost, Evidence = ev };
                         break;
                     }
@@ -340,6 +385,7 @@ namespace HintServer
                     var cd = c.Cands[ci];
                     if (cd.Kind == 'C') toks.Add($"clue:{cd.Cell}:{cd.Value}");
                     else if (cd.Kind == 'K') toks.Add("conn");
+                    else if (cd.Kind == 'Q') toks.Add("quad");
                     else toks.Add($"total:{cd.Value}");
                 }
                 sb.Append("H " + h.Cost + " " + h.Cell + " " + h.Value + " " + string.Join(" ", toks) + "\n");
@@ -365,12 +411,12 @@ namespace HintServer
             if (startK > M) startK = M;
             int limit = board.Limit > 0 ? board.Limit : 60;
             SolveCalls = 0;
-            var results = new List<(int k, ulong mask)>();
+            var results = new List<(int k, BigInteger mask)>();
             int foundK = 0, total = 0;
             for (int k = startK; k <= M; k++)
             {
                 int local = 0;
-                void Rec(int start, int left, ulong mask)
+                void Rec(int start, int left, BigInteger mask)
                 {
                     if (left == 0)
                     {
@@ -381,7 +427,7 @@ namespace HintServer
                         return;
                     }
                     for (int i = start; i <= M - left; i++)
-                        Rec(i + 1, left - 1, mask | (1UL << i));
+                        Rec(i + 1, left - 1, mask | (BigInteger.One << i));
                 }
                 Rec(0, k, 0);
                 if (local > 0) { foundK = k; total = local; break; }
@@ -393,10 +439,11 @@ namespace HintServer
                 var toks = new List<string>();
                 for (int ci = 0; ci < M; ci++)
                 {
-                    if ((r.mask & (1UL << ci)) == 0) continue;
+                    if ((r.mask & (BigInteger.One << ci)) == 0) continue;
                     var cd = c.Cands[ci];
                     if (cd.Kind == 'C') toks.Add($"clue:{cd.Cell}:{cd.Value}");
                     else if (cd.Kind == 'K') toks.Add("conn");
+                    else if (cd.Kind == 'Q') toks.Add("quad");
                     else toks.Add($"total:{cd.Value}");
                 }
                 sb.Append("A " + r.k + " " + cell + " " + val + " " + string.Join(" ", toks) + "\n");

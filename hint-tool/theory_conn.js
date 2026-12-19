@@ -17,15 +17,15 @@
  */
 'use strict';
 
-function makeConnTheory(N) {
-  const n = N * N;
+function makeConnTheory(height, width = height) {
+  const n = height * width;
   const adj = [];
   for (let i = 0; i < n; i++) {
-    const r = (i / N) | 0, c = i % N, list = [];
+    const r = (i / width) | 0, c = i % width, list = [];
     for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
       if (!dr && !dc) continue;
       const rr = r + dr, cc = c + dc;
-      if (rr >= 0 && rr < N && cc >= 0 && cc < N) list.push(rr * N + cc + 1);
+      if (rr >= 0 && rr < height && cc >= 0 && cc < width) list.push(rr * width + cc + 1);
     }
     adj.push(list);
   }
