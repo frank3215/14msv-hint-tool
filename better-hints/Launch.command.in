@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+game=__GAME_EXECUTABLE__
+stock=__STOCK_PACK__
+
+if /bin/ps -axo comm= | /usr/bin/grep -Fxq "$game"; then
+    echo '请先退出正在运行的 14 Minesweeper Variants，再启动「更好的提示」。'
+    exit 1
+fi
+if [[ ! -x "$game" || ! -f "$stock" ]]; then
+    echo '找不到 Steam 原版游戏。请重新安装模组并指定游戏路径。'
+    exit 1
+fi
+installed=$(/usr/bin/shasum -a 256 "$stock")
+if [[ "${installed%% *}" != "__STOCK_SHA__" ]]; then
+    echo 'Steam 游戏已更新。请重新运行 better-hints/build.py 以适配当前版本。'
+    exit 1
+fi
+
+export SteamAppId=1865060 SteamGameId=1865060
+export MSV_PROOF_WORKER="$PWD/ProofWorker"
+exec "$game" --main-pack "$PWD/game.pck"

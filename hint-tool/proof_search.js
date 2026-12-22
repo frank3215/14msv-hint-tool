@@ -1,0 +1,1215 @@
+/* Find a proof certificate. SAT is an oracle, never a certificate step. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(require('./engine.js'), require('./minisat_js.js'), require('./theory_conn.js'),
+      require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
+      require('./mine_rules.js'), require('./liar_counts.js'), require('./proof_core.js'),
+      require('./proof_certificate.js'), require('./proof_rules.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./proof_shortest.js'),require('./proof_cases.js'),require('./proof_cost.js'),require('./proof_operators.js'),require('./outside_rules.js'));
+  } else {
+    root.HintProofSearch = factory(root.HintEngine, root.HintMiniSat, root.HintConnTheory, root.HintCountBoundsCore,
+      root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules, root.HintLiarCounts,
+      root.HintProofCore, root.HintProofCertificate, root.HintProofRules,root.HintWallPositions,root.HintWallGroupCover,root.HintProofShortest,root.HintProofCases,root.HintProofCost,root.HintProofOperators,root.HintOutside);
+  }
+})(typeof self !== 'undefined' ? self : this, function (E, MS, CT, Count, Weighted, Linear, MineRules, Liar, Core, Certificate, Rules, Positions, GroupCover, Shortest, Cases, Cost, Operators,Outside) {
+  'use strict';
+  const {
+    MINE, SAFE, UNK, PATH_SPLIT_BUDGET, buildAdj, parseRows, validRows, validTarget, clueEvidenceError,
+    clueInfo, totalPartitionInfo, knownMinesArr,
+  } = Core;
+  const { verifyProof, verifySteps, createBranch, applyAssignments, nodeComplexity } = Certificate;
+
+  const { FastSatSolver } = MS;
+  const { makeConnTheory } = CT;
+
+  function encodeAtMost(s, lits, k) {
+    const m = lits.length;
+    if (k < 0) return false;
+    if (k >= m) return true;
+    if (k === 0) { for (const l of lits) s.addClause([-l]); return true; }
+    const base = s.nVars;
+    const idx = (i, j) => base + i * k + j; // s[i][j], i=0..m-2, j=1..k
+    s.nVars = base + (m - 1) * k;
+    for (let i = 0; i <= m - 2; i++) {
+      s.addClause([-lits[i], idx(i, 1)]);
+      if (i >= 1) {
+        for (let j = 2; j <= k; j++) s.addClause([-lits[i], -idx(i - 1, j - 1), idx(i, j)]);
+        for (let j = 1; j <= k; j++) s.addClause([-idx(i - 1, j), idx(i, j)]);
+      }
+    }
+    for (let i = 1; i <= m - 1; i++) s.addClause([-lits[i], -idx(i - 1, k)]);
+    return true;
+  }
+
+  // ---------- main proof search ----------
+  function proveHint(input, options = {}) {
+    if(options.atomicOnly)return proveUnifiedHint(input,options);
+    return searchProof(input, false, options.alternatives === true, options.preferences || null);
+  }
+
+  function proveUnifiedHint(input,options={}) {
+    try {
+      const N=input.N,n=N*N,rows=Array.isArray(input.rows)?input.rows.slice():String(input.rows).trim().split(/\r?\n/);
+      const wall=input.wall===true,multi=input.multi===true,liar=input.liar===true;
+      if(!validRows(N,rows,wall)||!validTarget(input.target,n))return {ok:false,error:'盘面或目标格式无效'};
+      const facts=parseRows(N,rows,wall),clues=(input.evidence||[]).filter(e=>e.kind==='clue').map(({cell,value})=>({cell,value}));
+      if(facts[input.target.cell]!==UNK)return {ok:false,error:'目标格不是未知格'};
+      const evidenceError=clueEvidenceError(N,rows,facts,clues,multi,liar,wall);if(evidenceError)return {ok:false,error:evidenceError};
+      const totalInfo=E.readTotal(N,input.evidence||[]);if(totalInfo.error)return {ok:false,error:totalInfo.error};
+      const flags=kind=>(input.evidence||[]).some(e=>e.kind===kind);
+      const ctx={N,n,rows,facts,clues,adj:buildAdj(N),target:input.target,wall,multi,liar,total:totalInfo.total,conn:flags('conn'),outside:flags('outside'),quad:flags('quad'),triple:flags('triple')};
+      const generated=Cases.generateProof(ctx,facts,input.target,{...options,...options.preferences},
+        {replayNode:Certificate.replayNode,createReplayHandle:Certificate.createReplayHandle});
+      if(generated.status==='open')return {ok:false,error:'统一算子搜索在本次预算内未找到完整证明',stats:generated.stats};
+      const proof={version:2,N,rows,facts:Array.from(facts),clues,conn:ctx.conn,outside:ctx.outside,quad:ctx.quad,triple:ctx.triple,multi,liar,wall,total:ctx.total,
+        target:input.target,root:generated.node,mode:generated.status==='proved'?'direct':'refutation',stats:{unifiedSearch:generated.stats,discoveryEffort:generated.effort}};
+      const checked=verifyProof(proof);proof.verified=checked.ok;proof.verifyErrors=checked.errors;
+      return checked.ok?{ok:true,proof,method:'统一算子推导',alternatives:[]}:{ok:false,error:'统一证书校验失败：'+checked.errors.join('；'),proof};
+    }catch(error){return {ok:false,error:error.message};}
+  }
+
+  // Autoplay has already checked satisfiability and found exactly one forced cell.
+  // Thus any direct deduction from these facts must conclude that cell.
+  function hasOneStepProof(input) {
+    const result = searchProof(input, true);
+    if (!result.ok) throw new Error(result.error);
+    return result.oneStep;
+  }
+
+  function searchProof(input, oneStepOnly, alternatives = false, proofPreferences = null) {
+    const preferenceKeys = ['avoidRefutation', 'avoidCases', 'avoidAttention'];
+    const requested = proofPreferences && { ...Object.fromEntries(preferenceKeys.map(k => [k, proofPreferences[k] === true])),
+      ...(typeof proofPreferences.forceRefutation === 'boolean' ? { forceRefutation: proofPreferences.forceRefutation } : {}) };
+    if (requested?.forceRefutation) requested.avoidRefutation = false;
+    const tStart = Date.now();
+    const N = input.N, n = N * N;
+    const rows = Array.isArray(input.rows) ? input.rows.slice() : String(input.rows).trim().split(/\r?\n/);
+    const multi = input.multi === true;
+    const liar = input.liar === true, wall = input.wall === true, specialClues = multi || liar || wall;
+    if (wall && (multi || liar)) return { ok: false, error: '[W] 不能与 [M] 或 [L] 同时解释线索' };
+    if (!validRows(N, rows, wall)) return { ok: false, error: '盘面行格式不正确' };
+    const facts = parseRows(N, rows, wall);
+    const clues = [];
+    const { total, error } = E.readTotal(N, input.evidence || []);
+    if (error) return { ok: false, error };
+    let conn = false, outside = false, quad = false, triple = false;
+    for (const ev of (input.evidence || [])) {
+      if (ev.kind === 'clue') clues.push({ cell: ev.cell, value: ev.value });
+      else if (ev.kind === 'conn') conn = true;
+      else if (ev.kind === 'outside') outside = true;
+      else if (ev.kind === 'quad') quad = true;
+      else if (ev.kind === 'triple') triple = true;
+    }
+    const target = input.target;
+    if (!validTarget(target, n)) return { ok: false, error: '目标格无效或越界' };
+    if (facts[target.cell] !== UNK) return { ok: false, error: '目标格在盘面事实中已是已知格' };
+    const clueError = clueEvidenceError(N, rows, facts, clues, multi, liar, wall);
+    if (clueError) return { ok: false, error: clueError };
+
+    const adj = buildAdj(N);
+    const ctx = { N, n, rows, clues, adj, multi, liar, wall, total, quad, triple, conn, outside, facts, target };
+    const displayCosts=new WeakMap(),argumentCosts=new WeakMap();
+    function argumentCost(node){
+      if(!argumentCosts.has(node)){
+        const checked=verifyProof({...ctx,facts:Array.from(facts),version:node.finish?2:1,mode:node.direct?'direct':'refutation',root:node});
+        argumentCosts.set(node,checked.ok?Cost.fromTrace(ctx,checked.trace).effort:Infinity);
+      }
+      return argumentCosts.get(node);
+    }
+    function nodeComplexity(context,state,node,inline=false,display=false){
+      if(!node?.finish)return Certificate.nodeComplexity(context,state,node,inline,display);
+      const key=inline+':'+display,cached=displayCosts.get(node)||new Map();
+      if(!cached.has(key))cached.set(key,Certificate.nodeComplexity({...context,
+        mode:node.direct?'direct':'refutation'},state,node,inline,display));
+      displayCosts.set(node,cached);return cached.get(key);
+    }
+    let unifiedResult;
+    function discoverUnified(){
+      if(unifiedResult===undefined)unifiedResult=specialClues?null:Cases.generateProof(ctx,facts,target,
+        {ms:2000,work:500000,checks:12000,maxDepth:1,...requested,avoidRefutation:false},
+        {replayNode:Certificate.replayNode,createReplayHandle:Certificate.createReplayHandle});
+      return unifiedResult;
+    }
+    function unifiedFallback(error){
+      const result=discoverUnified();
+      if(!result?.node)return {ok:false,error,...(result?{stats:{unifiedSearch:result.stats}}:{})};
+      const proof=certify(result.node,1);
+      if(!proof.verified)return {ok:false,error:'统一证书校验失败：'+proof.verifyErrors.join('；'),proof};
+      proof.stats.unifiedSearch={...result.stats,cardLowerBoundReached:nodeComplexity(ctx,facts,result.node,true,true).steps===1};
+      return {ok:true,proof,...(alternatives?{method:proofMethod(result.node),alternatives:[]}:{})};
+    }
+    const localRules = Rules.createLocalRules(ctx);
+    const { blocks, plainClues, liarOrder, liarPairs, inClue, findPathRule, findPathQuota } = localRules;
+    const direct = steps => ({ assume: null, direct: true, steps });
+    const oneStep = step => step && direct([step]);
+    const caseServices={replayLegacyBranch:Certificate.replayLegacyBranch,inspectOverlapCases:Certificate.inspectOverlapCases,
+      nodeCost:(ctx,st,node)=>nodeComplexity(ctx,st,node,true,true).steps};
+    // A tactic reads the current board and tries to prove a requested cell.
+    // Availability is independent of scheduling; a mixed board can use all
+    // compatible tactics. A tactic returns a certificate, never a bare claim.
+    const tactics = new Map([
+      ['smallPack',triple&&!specialClues&&((st,goal)=>Count.proveLayoutCases(ctx,st,goal,true))],
+      ['uniqueIntersection',!specialClues&&((st,goal)=>Operators.proveUniqueIntersection(ctx,st,goal))],
+      ['outside', outside && ((st,goal)=>Operators.proveOutside(ctx,st,goal))],
+      ['partition', total != null && ((st, goal) => oneStep(findTotalPartitionStep(st, goal)))],
+      ['path', !specialClues && conn && ((st, goal, work = { left: PATH_SPLIT_BUDGET }) => {
+        const rule = goal.value === SAFE && findPathRule(st, goal.cell, knownMinesArr(st), work);
+        return rule && oneStep({ kind: 'derive', rule, conclusions: [{ cell: goal.cell, val: SAFE }] });
+      })],
+      ['liarQuota', liar && ((st, goal, caseFree) => oneStep(findLiarPairQuotaStep(st, goal, caseFree)))],
+      ['parity', (multi || liar) && ((st, goal) => Weighted.proveParity(ctx, st, goal))],
+      ['liarChain', liar && ((st, goal, options) => oneStep(Liar.proveChain(ctx, st, liarOrder, goal, options)))],
+      ['weighted', multi && !liar && ((st, goal, limit) => Weighted.prove(ctx, st, goal, limit))],
+      ['weightedQuota', multi && !liar && ((st, goal) => Linear.proveWeightedQuota(ctx, st, goal))],
+      ['clueCombination', !liar && !wall && ((st, goal, limit) => multi
+        ? Linear.proveClueCombination(ctx, st, goal, limit) : Operators.proveClueCombination(ctx, st, goal))],
+      ['count', !multi && !liar && ((st, goal) => Count.prove(ctx, st, goal))],
+      ['countExchange', triple && !specialClues && ((st, goal) => Count.proveCountComparisonCover(ctx, st, goal) || Count.proveCountExchange(ctx, st, goal))],
+      ['sharedCapacity', triple && !specialClues && ((st, goal) => Count.proveSharedCapacity(ctx, st, goal))],
+      ['overlapCases', triple && !specialClues && ((st, goal) => Cases.proveOverlapCases(ctx, st, goal, false, [], caseServices))],
+      ['groupCases', triple && !specialClues && ((st, goal) => Cases.proveOverlapCases(ctx, st, goal, true, [], caseServices))],
+      ['cellCases', triple && !specialClues && ((st, goal) => Cases.proveOverlapCases(ctx, st, goal, 'single',requested?.avoidRefutation?[goal.cell]:[], caseServices))],
+      ['layoutCases', !specialClues && ((st, goal) => Count.proveLayoutCases(ctx, st, goal))],
+      ['localLayout', !specialClues && triple && ((st, goal) => Operators.proveLocalLayout(ctx, st, goal))],
+      ['implicationCover', !specialClues && ((st, goal) => Operators.proveImplicationCover(ctx, st, goal))],
+      ['differenceCapacity', !specialClues && ((st, goal) => Count.proveDifferenceCapacity(ctx, st, goal))],
+      ['exclusiveCounts', !specialClues && ((st, goal) => Count.proveExclusiveCounts(ctx, st, goal))],
+      ['capacityCases', triple && !specialClues && ((st, goal) => Count.proveLogicalCapacity(ctx, st, goal, true))],
+      ['pivotCases', triple && !specialClues && ((st, goal) => Count.provePivotCases(ctx, st, goal))],
+      ['tripleGeometry', triple && ((st, goal) => Count.proveTripleGeometry(ctx, st, goal))],
+      ['mineFacts', (st, goal, singleStep) => MineRules.prove(ctx, st, goal, singleStep)],
+      ['linear', !liar && !wall && quad && ((st, goal) => Linear.prove(ctx, st, goal))],
+    ].filter(([, find]) => find));
+    const tryTactic = (name, arg, st = facts, goal = target) => tactics.get(name)?.(st, goal, arg) || null;
+    if (oneStepOnly) {
+      if (findTotalPartitionStep(facts) || localRules.wallClues(facts, false, target)) return { ok: true, oneStep: true };
+      const st = facts.slice();
+      applyOneRule(st, null, false);
+      if (st[target.cell] === target.value) return { ok: true, oneStep: true };
+      const opposite = facts.slice();
+      opposite[target.cell] = 1 - target.value;
+      // The assumption isn't a deduction. Only count a conflict that needs no intermediate steps.
+      if (applyOneRule(opposite, null, false, true) !== 'none') return { ok: true, oneStep: true };
+      const shortTactics = [
+        ...(triple ? [['tripleGeometry']] : []),
+        ['uniqueIntersection'], ['path'], ['outside'], ['weighted', 1], ['clueCombination'], ['mineFacts', true],
+        ...(liar ? [['parity']] : []),
+        ...(total != null && target.value === SAFE ? [['count']] : []),
+      ];
+      return { ok: true, oneStep: shortTactics.some(([name, arg]) => {
+        const candidate = tryTactic(name, arg);
+        return candidate?.steps.length === 1 && candidate.steps[0].rule?.type !== 'triple-local-relay';
+      }) };
+    }
+
+    function findTotalPartitionStep(st, goal = target) {
+      if (total == null || st[goal.cell] !== UNK) return null;
+      for (const clue of clues) {
+        const info = totalPartitionInfo(ctx, st, clue);
+        if (info?.conclusions.some(c => c.cell === goal.cell && c.val === goal.value)) {
+          return { kind: 'derive', rule: { type: 'total-partition', clue }, conclusions: info.conclusions };
+        }
+      }
+      return null;
+    }
+
+    function findLiarPairQuotaStep(st, goal, caseFree) {
+      if (!liar || st[goal.cell] !== UNK) return null;
+      for (const cap of liarOrder) {
+        if (!adj[cap.cell].includes(goal.cell)) continue;
+        const nearby = c => c.cell !== cap.cell && adj[c.cell].some(i => adj[cap.cell].includes(i) && st[i] === UNK);
+        for (const [c1, c2] of liarPairs) {
+          if (c1.cell === cap.cell || c2.cell === cap.cell || (!nearby(c1) && !nearby(c2))) continue;
+          const rule = { type: 'liar-pair-quota', c1, c2, cap };
+          const info = Liar.inspectQuota(ctx, st, rule);
+          if (info?.conclusions.some(c => c.cell === goal.cell && c.val === goal.value) &&
+              (!caseFree || info.pair.common.length === 1)) {
+            return { kind: 'derive', rule: { ...rule, cases: info.pair.common }, conclusions: info.conclusions };
+          }
+        }
+      }
+      return null;
+    }
+
+    const connTheory = Outside.combineTheories(conn ? makeConnTheory(N) : null,outside?Outside.makeOutsideTheory(N):null);
+    const clueCNF = clues.map(c => E.encodeConstraints(N, [{ kind: 'clue', cell: c.cell, value: c.value, multi, liar, wall }]));
+    let satVarCount = n;
+    for (const e of clueCNF) if (e.varCount > satVarCount) satVarCount = e.varCount;
+    const clueClauses = clueCNF.map(e => e.enc[0]);
+    let satCalls = 0, structureSatCalls = 0;
+
+    // SAT oracle: returns a complete model satisfying state + evidence constraints, or null if UNSAT
+    function satModel(st, extra) {
+      satCalls++;
+      const s = new FastSatSolver();
+      s.nVars = satVarCount;
+      for (let i = 0; i < n; i++) {
+        if (st[i] === MINE) s.addClause([i + 1]);
+        else if (st[i] === SAFE) s.addClause([-(i + 1)]);
+      }
+      if (extra) s.addClause([extra.val === MINE ? extra.cell + 1 : -(extra.cell + 1)]);
+      for (const cls of clueClauses) for (const cl of cls) s.addClause(cl.slice());
+      for (const block of blocks) s.addClause(block.map(i => i + 1));
+      if (triple) for (const block of E.tripleBlocks(N)) s.addClause(block.map(i => -(i + 1)));
+      if (total != null) {
+        let mfix = 0; const U = [];
+        for (let i = 0; i < n; i++) {
+          if (st[i] === MINE) mfix++;
+          else if (st[i] === UNK) U.push(i + 1);
+        }
+        const need = total - mfix;
+        if (need < 0 || need > U.length) return null;
+        if (!encodeAtMost(s, U, need)) return null;
+        if (!encodeAtMost(s, U.map(v => -v), U.length - need)) return null;
+      }
+      if (connTheory) s.theory = connTheory;
+      if (!(s.ok && s.solve())) return null;
+      const m = new Int8Array(n);
+      for (let i = 0; i < n; i++) m[i] = s.val[i + 1] === 1 ? MINE : SAFE;
+      return m;
+    }
+
+    function applyOneRule(st, steps, record, conflictsOnly = false, checkPathConflicts = conflictsOnly) {
+      const result = localRules.next(st, conflictsOnly, checkPathConflicts);
+      if (!result) return 'none';
+      if (result.kind !== 'derive') return result;
+      applyAssignments(st, result);
+      if (record) steps.push(result);
+      return null;
+    }
+
+    function applyRulesToFixpoint(st, steps, record, goal, limit = 10000) {
+      for (let guard = 0; guard < Math.min(10000, limit); guard++) {
+        if (goal && st[goal.cell] === goal.value) return null;
+        // Scoring probes omit the extra path search; actual refutations check it.
+        const r = applyOneRule(st, steps, record, false, record);
+        if (r === 'none') return null;
+        if (r && r.type) return r;
+      }
+      return null;
+    }
+
+    function tryDirectProof(overlap = false, maxSteps = Infinity) {
+      const st = facts.slice();
+      const steps = [];
+      const caseFree = Number.isFinite(maxSteps);
+      const pathWork = { left: PATH_SPLIT_BUDGET, caseFree };
+      const pathCells = target.value === SAFE ? [target.cell, ...candCells.filter(x => x !== target.cell)] : candCells;
+      for (let guard = 0; guard < 200; guard++) {
+        if (st[target.cell] === target.value) return { assume: null, direct: true, steps };
+        if (steps.length >= maxSteps) return null;
+        const partition = findTotalPartitionStep(st);
+        if (partition) return { assume: null, direct: true, steps: [...steps, partition] };
+        const wallStep = localRules.wallClues(st, false, target);
+        if (wallStep) return direct(steps.concat(wallStep));
+        const r = applyOneRule(st, steps, true);
+        if (r && r.type) return null;
+        if (st[target.cell] === target.value) return { assume: null, direct: true, steps };
+        // A path using just the board facts is shorter than starting with an unrelated deduction.
+        if (!caseFree && !specialClues && guard === 0 && r !== 'none' && conn && target.value === SAFE) {
+          const rule = findPathQuota(facts, target.cell, knownMinesArr(facts), pathWork);
+          if (rule) return { assume: null, direct: true, steps: [{ kind: 'derive', conclusions: [{ cell: target.cell, val: SAFE }], rule }] };
+        }
+        if (r === 'none') {
+          const quota = tryTactic('liarQuota', caseFree, st);
+          if (quota) return direct(steps.concat(quota.steps));
+          if (overlap) {
+            const chain = tryTactic('liarChain', { caseFree, maxSteps: maxSteps - steps.length }, st);
+            if (chain) return direct(steps.concat(chain.steps));
+          }
+          if (specialClues || !conn || !clues.length || pathWork.left <= 0 || st[target.cell] !== UNK) return null;
+          let advanced = false;
+          for (const x of pathCells) {
+            if (st[x] !== UNK) continue;
+            const path = tryTactic('path', pathWork, st, { cell: x, value: SAFE });
+            if (!path) continue;
+            applyAssignments(st, path.steps[0]);
+            steps.push(...path.steps);
+            advanced = true;
+            break;
+          }
+          if (!advanced) return null;
+        }
+      }
+      return null;
+    }
+
+    function tacticArg(name, pathWork, maxSteps = Infinity) {
+      if (name === 'path') return pathWork;
+      if (name === 'clueCombination') return 2;
+      if (name === 'liarQuota') return pathWork.caseFree;
+      if (name === 'liarChain') return { caseFree: pathWork.caseFree, maxSteps };
+      return undefined;
+    }
+
+    function fitsWithoutCases(candidate, maxSteps, st = facts) {
+      if (!candidate) return false;
+      const cost = nodeComplexity(ctx, st, candidate);
+      return !cost.branches && cost.steps <= maxSteps;
+    }
+
+    function tryCombinedProof(model, maxSteps = Infinity) {
+      const branch = createBranch(facts), { st } = branch, steps = [];
+      const end = Date.now() + 300, maxPasses = 8, maxProbes = 24;
+      const caseFree = Number.isFinite(maxSteps);
+      const pathWork = { left: PATH_SPLIT_BUDGET, caseFree };
+      const distance = cell => Math.max(Math.abs(Math.floor(cell / N) - Math.floor(target.cell / N)),
+        Math.abs(cell % N - target.cell % N));
+      const bridgeCells = candCells.filter(cell => cell !== target.cell && facts[cell] === UNK)
+        .sort((a, b) => inClue[b] - inClue[a] || distance(a) - distance(b));
+      const forced = new Map();
+      let probes = 0;
+      function appendProof(goal) {
+        const remaining = caseFree ? maxSteps - nodeComplexity(ctx, facts, direct(steps)).steps : Infinity;
+        if (remaining <= 0) return false;
+        for (const name of tactics.keys()) {
+          if (Date.now() >= end) return false;
+          const arg = tacticArg(name, pathWork, remaining);
+          const plan = tryTactic(name, arg, st, goal);
+          if (!plan?.direct || !plan.steps.length) continue;
+          if (caseFree && !fitsWithoutCases(plan, remaining, st)) continue;
+          // A fresh segment can only use its own symbolic facts. After checking,
+          // rebase those IDs and publish its assignments to the common board.
+          const check = createBranch(st);
+          if (verifySteps(ctx, plan.steps, check, '候选推导') || check.st[goal.cell] !== goal.value) continue;
+          for (const step of branch.rebase(plan.steps)) {
+            steps.push(step);
+            branch.apply(step);
+          }
+          return true;
+        }
+        return false;
+      }
+      for (let pass = 0; pass < maxPasses; pass++) {
+        if (Date.now() >= end) return null;
+        const conflict = applyRulesToFixpoint(st, steps, true, target, maxSteps - steps.length);
+        if (conflict) return null;
+        if (st[target.cell] === target.value || appendProof(target)) return direct(steps);
+        let advanced = false;
+        for (const cell of bridgeCells) {
+          if (st[cell] !== UNK) continue;
+          if (Date.now() >= end) return null;
+          // Keep SAT out of the certificate. The model supplies the value to
+          // try; an opposite model tells us to skip an unforced bridge cell.
+          if (!forced.has(cell)) {
+            if (probes >= maxProbes) continue;
+            probes++;
+            forced.set(cell, !satModel(st, { cell, val: 1 - model[cell] }));
+          }
+          if (forced.get(cell) && appendProof({ cell, value: model[cell] })) {
+            advanced = true;
+            break;
+          }
+        }
+        if (!advanced) return null;
+      }
+      return st[target.cell] === target.value ? direct(steps) : null;
+    }
+
+    // ---- minimal refutation search (DPLL-style case split, cost = proof cards) ----
+    // Every state below is already UNSAT (the root assumption makes it so), so branching on
+    // a cell is just a case split: prove the opposite branch as a lemma, then continue in
+    // the main branch; minimise the total number of cards. Build a greedy proof first,
+    // then try to shorten it within the remaining search budget.
+    const stats = { nodes: 0 };
+    const TIME_BUDGET_MS = 350;
+    let deadline = tStart + TIME_BUDGET_MS;
+    let work = 0, timedOut = false;
+    const WORK_LIMIT = 600000;
+    const memo = new Map();
+
+    const candCells = [];
+    // With just clues and [Q], all other unknowns can be mines without weakening
+    // any constraint. Only split outside clue neighborhoods when another rule
+    // can force those cells to be safe.
+    for (let i = 0; i < n; i++) if (inClue[i] || triple || ((quad || specialClues) && (conn || total != null))) candCells.push(i);
+    if (!candCells.length) for (let i = 0; i < n; i++) candCells.push(i);
+
+    function stateKey(st) {
+      let s = '';
+      for (let i = 0; i < n; i++) s += st[i] === UNK ? '.' : (st[i] === MINE ? '1' : '0');
+      return s;
+    }
+
+    // Explore alternate rule orders under just the opposite target. Greedy
+    // propagation may fill unrelated cells or prove each forced square
+    // separately before seeing that they already overfill a clue.
+    function tryShortQuadRefutation(assume, st, maxSteps) {
+      const queue = [{ st, steps: [] }];
+      const seen = new Set([stateKey(st)]);
+      const stateLimit = 96;
+      for (let i = 0; i < queue.length; i++) {
+        const cur = queue[i];
+        const conflict = applyOneRule(cur.st, null, false, true, false);
+        if (conflict !== 'none') return { assume, steps: cur.steps, conflict };
+        if (cur.steps.length + 1 >= maxSteps || queue.length >= stateLimit) continue;
+        for (const step of localRules.alternates(cur.st)) {
+          const next = cur.st.slice();
+          applyAssignments(next, step);
+          const key = stateKey(next);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          queue.push({ st: next, steps: cur.steps.concat(step) });
+          if (queue.length >= stateLimit) break;
+        }
+      }
+      return null;
+    }
+
+    // Look-ahead score for a candidate split (cell = val): assumes the opposite branch is
+    // refuted as a lemma, so estimate subproof cost by how far the rules get on it.
+    function splitEstimate(st, cell, val) {
+      const a = st.slice(); a[cell] = 1 - val;
+      const sa = [];
+      const cfa = applyRulesToFixpoint(a, sa, false);
+      const estSub = 1 + sa.length + (cfa ? 1 : 8);
+      const b = st.slice(); b[cell] = val;
+      const sb = [];
+      const cfb = applyRulesToFixpoint(b, sb, false);
+      const estMain = sb.length + (cfb ? 1 : 5);
+      let sc = 0;
+      for (const c of plainClues) {
+        for (const j of adj[c.cell]) if (j === cell) {
+          let m = 0, u = 0;
+          for (const q of adj[c.cell]) { const v = q === cell ? val : st[q]; if (v === MINE) m++; else if (v === UNK) u++; }
+          if (m > c.value || m + u < c.value) sc += 20;
+          else if (u === 0 || m === c.value || m + u === c.value) sc += 3;
+          break;
+        }
+      }
+      return 1 + estSub + estMain - sc;
+    }
+
+    function orderedCands(st) {
+      const out = [];
+      for (const cell of candCells) {
+        if (st[cell] !== UNK) continue;
+        out.push({ cell, val: SAFE, score: splitEstimate(st, cell, SAFE) });
+        out.push({ cell, val: MINE, score: splitEstimate(st, cell, MINE) });
+      }
+      out.sort((a, b) => a.score - b.score || a.cell - b.cell);
+      return out;
+    }
+
+    function overBudget() {
+      if (timedOut) return true;
+      if ((work++ & 63) === 0 && (Date.now() > deadline || work > WORK_LIMIT)) { timedOut = true; }
+      return timedOut;
+    }
+
+    let rngState = 20261218;
+    function rnd01() {
+      rngState = (Math.imul(rngState, 1103515245) + 12345) & 0x7fffffff;
+      return rngState / 0x7fffffff;
+    }
+
+    // Greedy refutation: pick a high-scoring split, then recurse until proved or out of time.
+    // With `noisy` the candidate choice is randomised (multi-start search keeps the best).
+    function greedyRefute(st0, cell, val, noisy, end) {
+      if (Date.now() >= end) return null;
+      const st = st0.slice();
+      if (st[cell] !== UNK) {
+        if (st[cell] !== val) return { cost: 2, steps: [], conflict: { type: 'assume-conflict', cell, val, actual: st[cell] } };
+        return { cost: 1, steps: [], conflict: null };
+      }
+      st[cell] = val;
+      const steps = [];
+      const cf = applyRulesToFixpoint(st, steps, true);
+      if (cf) return { cost: 1 + steps.length + 1, steps, conflict: cf };
+      const cont = greedyStall(st, noisy, end);
+      return cont && { cost: 1 + steps.length + cont.cost, steps: steps.concat(cont.steps), conflict: cont.conflict };
+    }
+
+    function greedyStall(st, noisy, end) {
+      if (Date.now() >= end) return null;
+      const cands = orderedCands(st);
+      if (noisy) {
+        // pick randomly among the top few candidates (weighted toward better scores)
+        cands.sort((a, b) => (a.score + (rnd01() - 0.5) * 4) - (b.score + (rnd01() - 0.5) * 4));
+      }
+      let chosen = null, chosenSub = null;
+      for (const { cell, val } of cands) {
+        if (Date.now() >= end) return null;
+        const sub = greedyRefute(st, cell, 1 - val, noisy, end);
+        if (sub && sub.conflict) { chosen = { cell, val }; chosenSub = sub; break; }
+      }
+      if (!chosen) return null;
+      const { cell, val } = chosen, sub = chosenSub;
+      const tmp = st.slice(); tmp[cell] = val;
+      const stepsC = [];
+      const cfC = applyRulesToFixpoint(tmp, stepsC, true);
+      const lemmaStep = { kind: 'lemma', cell, val, source: 'split', subproof: { assume: { cell, val: 1 - val }, steps: sub.steps, conflict: sub.conflict } };
+      if (cfC) {
+        return { cost: 1 + sub.cost + stepsC.length + 1, steps: [lemmaStep].concat(stepsC), conflict: cfC };
+      }
+      const cont = greedyStall(tmp, noisy, end);
+      return cont && { cost: 1 + sub.cost + stepsC.length + cont.cost, steps: [lemmaStep].concat(stepsC, cont.steps), conflict: cont.conflict };
+    }
+
+    // Return an exact/optimised segment {cost, steps, conflict} within cap, or null.
+    function refuteAssume(st0, cell, val, cap) {
+      if (cap < 2 || overBudget()) return null;
+      const st = st0.slice();
+      if (st[cell] !== UNK) {
+        if (st[cell] !== val) {
+          return { cost: 2, steps: [], conflict: { type: 'assume-conflict', cell, val, actual: st[cell] } };
+        }
+        return { cost: 1, steps: [], conflict: null };
+      }
+      st[cell] = val;
+      const steps = [];
+      const cf = applyRulesToFixpoint(st, steps, true);
+      if (cf) {
+        const cost = 1 + steps.length + 1;
+        return cost <= cap ? { cost, steps, conflict: cf } : null;
+      }
+      const rem = cap - 1 - steps.length;
+      const cont = solveStall(st, rem);
+      if (!cont) return null;
+      return { cost: 1 + steps.length + cont.cost, steps: steps.concat(cont.steps), conflict: cont.conflict };
+    }
+
+    function solveStall(st, cap) {
+      if (cap < 4 || overBudget()) return null;
+      const key = stateKey(st);
+      const m = memo.get(key);
+      if (m) {
+        if (m.res && m.res.cost <= cap) return m.res;
+        if (m.failCap >= cap) return null;
+      }
+      const cands = orderedCands(st);
+      let best = null;
+      for (const { cell, val } of cands) {
+        if (overBudget()) break;
+        const budget = best ? best.cost - 1 : cap;
+        if (budget < 4) break;
+        const sub = refuteAssume(st, cell, 1 - val, budget - 2);
+        if (!sub || sub.conflict == null) continue;
+        const rem = budget - 1 - sub.cost;
+        if (rem < 1) continue;
+        const tmp = st.slice(); tmp[cell] = val;
+        const stepsC = [];
+        const cfC = applyRulesToFixpoint(tmp, stepsC, true);
+        let segSteps, segConflict, contCost;
+        if (cfC) {
+          segSteps = stepsC; segConflict = cfC; contCost = stepsC.length + 1;
+        } else {
+          if (stepsC.length >= rem) continue;
+          const cont = solveStall(tmp, rem - stepsC.length);
+          if (!cont) continue;
+          segSteps = stepsC.concat(cont.steps); segConflict = cont.conflict;
+          contCost = stepsC.length + cont.cost;
+        }
+        const total = 1 + sub.cost + contCost;
+        if (total <= budget) {
+          const lemmaStep = {
+            kind: 'lemma', cell, val, source: 'split',
+            subproof: { assume: { cell, val: 1 - val }, steps: sub.steps, conflict: sub.conflict },
+          };
+          best = { cost: total, steps: [lemmaStep].concat(segSteps), conflict: segConflict };
+        }
+      }
+      if (best) { memo.set(key, { res: best }); return best; }
+      if (timedOut) return null;
+      memo.set(key, { failCap: Math.max((m && m.failCap) || 0, cap) });
+      return null;
+    }
+
+    function tryCountingRefutation(state0, assumeLiteral) {
+      if (!triple || specialClues || state0[assumeLiteral.cell] !== UNK) return null;
+      const initial = state0.slice(); initial[assumeLiteral.cell] = assumeLiteral.val;
+      const immediate = Count.findCountConflict(ctx, initial);
+      if (immediate) return { assume: assumeLiteral, steps: [], conflict: immediate };
+      let best = null;
+      const cells = [...new Set(clues.flatMap(c => adj[c.cell]))].filter(c => initial[c] === UNK);
+      const saturation=[];
+      for(const clue of clues) {
+        const source=Count.physicalClue(ctx,initial,clue.cell);if(!source)continue;
+        for(const block of E.tripleBlocks(N)) {
+          const ref={kind:'triple',cells:block},cap=Count.read(ref,ctx,initial,new Map());
+          if(!cap||!cap.cells.every(c=>source.cells.includes(c)))continue;
+          const remaining=source.cells.filter(c=>!cap.cells.includes(c));
+          if(!remaining.length||source.need-cap.value!==remaining.length)continue;
+          const step={kind:'bound',id:1,bound:{cells:remaining,side:'min',value:remaining.length},rule:{type:'remainder',from:[{kind:'clue',cell:clue.cell,side:'min'},ref]},conclusions:remaining.map(cell=>({cell,val:MINE}))};
+          if(Count.verify(step,ctx,initial,new Map()))saturation.push({steps:[step]});
+        }
+      }
+      const triples=E.tripleBlocks(N),contact=cell=>triples.some(b=>b.includes(assumeLiteral.cell)&&b.includes(cell));
+      const simpleCells=cells.slice().sort((a,b)=>Number(contact(b))-Number(contact(a))).slice(0,24);
+      for (const find of [...simpleCells.map(cell=>()=>Count.proveSimpleRemainder(ctx,initial,{cell,value:MINE})),...cells.slice(0,24).map(cell=>()=>Count.prove(ctx,initial,{cell,value:MINE})),...saturation.map(p=>()=>p)]) {
+        const plan = find();
+        if (!plan) continue;
+        const branch = createBranch(initial);
+        if (verifySteps(ctx, plan.steps, branch, '计数反证')) continue;
+        const steps = plan.steps.map(s => ({ ...s })), last = steps.at(-1);
+        if (last.kind === 'bound' && last.rule.type === 'remainder' && last.rule.from[0].kind === 'clue' &&
+            steps.slice(0, -1).every(s => !s.conclusions?.length && (['source', 'sum'].includes(s.rule.type) ||
+              s.rule.type === 'remainder' && s.rule.from.length === 1 && s.rule.from[0].kind === 'clue'))) {
+          steps.forEach(s => { s.presentation = { ...s.presentation, type: 'count-remainder', hidden: s !== last }; });
+        }
+        // A counted clue may force mines whose geometric effects reach a
+        // different clue. Keep every evidence neighborhood available.
+        const region = new Set(clues.flatMap(c=>adj[c.cell])), links = new Map();
+        for (const block of E.tripleBlocks(N)) {
+          const unknown = block.filter(c => branch.st[c] === UNK);
+          if (unknown.length === 1 && region.has(unknown[0]) && block.filter(c => branch.st[c] === MINE).length === 2)
+            links.set(unknown[0], { cell: unknown[0], cells: block });
+        }
+        if (links.size) {
+          const rule = { type: 'triple-batch', links: [...links.values()].sort((a, b) => a.cell - b.cell) };
+          const batch = { kind: 'derive', rule, conclusions: Count.inspectTripleBatch(rule, ctx, branch.st).conclusions };
+          steps.push(batch); branch.apply(batch);
+        }
+        const capacityConflict=Count.findCountConflict(ctx,branch.st);
+        const continuation=!capacityConflict&&tryShortQuadRefutation(assumeLiteral,branch.st,4);
+        if(continuation)steps.push(...continuation.steps);
+        const conflict = capacityConflict || continuation?.conflict;
+        if (!conflict) continue;
+        const node = { assume: assumeLiteral, steps, conflict };
+        const cost=nodeComplexity(ctx,state0,node,true,true).steps,previous=best&&nodeComplexity(ctx,state0,best,true,true).steps;
+        if (!best || cost<previous || conflict.type==='triple-conflict'&&best.conflict.type==='count-capacity-conflict'&&cost<=previous) best = node;
+        if (nodeComplexity(ctx, state0, best).steps <= 3) break;
+      }
+      return best;
+    }
+
+    function proveNode(state0, assumeLiteral) {
+      const counted = tryCountingRefutation(state0, assumeLiteral);
+      if (counted) return counted;
+      stats.nodes++;
+      // [Q] can bring many cells into the case search. Stop expanding the
+      // initial tree if the local deductions haven't kept it small.
+      let best = greedyRefute(state0, assumeLiteral.cell, assumeLiteral.val, false, quad ? Date.now() + 1200 : Infinity);
+      if (!best || !best.conflict) return null;
+      let node = { assume: { cell: assumeLiteral.cell, val: assumeLiteral.val }, steps: best.steps, conflict: best.conflict };
+      if (!best.steps.some(step => step.kind === 'lemma')) return node;
+      // 2) multi-start randomised greedy within a time slice: shrink the proof
+      const multiEnd = Date.now() + Math.floor(TIME_BUDGET_MS * 0.55);
+      for (let trial = 0; trial < 400 && Date.now() < multiEnd; trial++) {
+        rngState = (rngState * 1103515245 + 12345 + trial * 7919) & 0x7fffffff;
+        try {
+          const cand = greedyRefute(state0, assumeLiteral.cell, assumeLiteral.val, true, quad ? multiEnd : Infinity);
+          if (cand && cand.conflict && cand.cost < best.cost) best = cand;
+        } catch (e) { /* ignore bad trial */ }
+      }
+      node = { assume: { cell: assumeLiteral.cell, val: assumeLiteral.val }, steps: best.steps, conflict: best.conflict };
+      // 3) exact search under the best bound with remaining time
+      timedOut = false; work = 0;
+      const improved = refuteAssume(state0, assumeLiteral.cell, assumeLiteral.val, best.cost - 1);
+      if (improved && improved.conflict && improved.cost < best.cost) {
+        node = { assume: { cell: assumeLiteral.cell, val: assumeLiteral.val }, steps: improved.steps, conflict: improved.conflict };
+      }
+      return node;
+    }
+
+    // The opposite value must be impossible, and the claimed value must have
+    // a model. Otherwise inconsistent input could "prove" either value.
+    const rootAssume = { cell: target.cell, val: 1 - target.value };
+    const pre = facts.slice(); pre[target.cell] = rootAssume.val;
+    if (satModel(pre, null)) return { ok: false, error: '证据无法推出该结论：存在反例盘面' };
+    const model = satModel(facts, { cell: target.cell, val: target.value });
+    if (!model) return { ok: false, error: '盘面事实与提示证据互相矛盾' };
+
+    const mixed = [conn, outside, quad, triple, multi, liar, wall, total != null].filter(Boolean).length >= 2;
+    const roundsCount = rule => rule?.type === 'liar-count-chain' && rule.ops.some(op => op.kind === 'count-cell-bound');
+    function preferCaseFree(candidate) {
+      const { steps, branches } = nodeComplexity(ctx, facts, candidate, true, true);
+      if (candidate.direct && !branches) return candidate;
+      // A compact refutation card can hide a long sequence of deductions.
+      // Prefer readable forward proofs; allow refutation only when no such
+      // proof is found within a generous but bounded presentation budget.
+      let limit = candidate.direct ? steps : Math.max(12, 2 * steps + 3), best = null;
+      function consider(alternative) {
+        if (!alternative) return;
+        const cost = nodeComplexity(ctx, facts, alternative, true, true);
+        if (alternative.direct && !cost.branches && cost.steps <= limit) {
+          best = alternative;
+          limit = cost.steps - 1;
+        }
+      }
+      consider(directRoot);
+      consider(tryDirectProof(true, limit));
+      const pathWork = { left: PATH_SPLIT_BUDGET, caseFree: true };
+      for (const name of tactics.keys()) {
+        if (limit < 1) break;
+        consider(tryTactic(name, tacticArg(name, pathWork, limit)));
+      }
+      if (best && !best.steps.some(step => roundsCount(step.rule))) return best;
+      if (candidate.direct && steps <= 12) return candidate;
+
+      // A single refutation does not require following multiple branches.
+      // Keep an equally short direct bound, but check for a shorter refutation.
+      const st = pre.slice(), refutation = [];
+      while (refutation.length < limit) {
+        const conflict = applyOneRule(st, null, false, true);
+        if (conflict !== 'none') {
+          const alternative = { assume: rootAssume, steps: refutation, conflict };
+          if (fitsWithoutCases(alternative, limit)) return alternative;
+          break;
+        }
+        if (applyOneRule(st, refutation, true) !== null) break;
+      }
+      if (best) return best;
+      const combined = mixed && tryCombinedProof(model, limit);
+      return fitsWithoutCases(combined, limit) ? combined : candidate;
+    }
+
+    // Lead with the locally readable explanations for the clue style at hand.
+    // These preferences only affect presentation; they do not exclude tactics
+    // from the cooperative pass or from independent verification.
+    const local = () => tryDirectProof();
+    const find = (name, arg) => () => tryTactic(name, arg);
+    const preferences = liar ? [
+      { find: local }, { find: find('parity'), keepAt: 2 }, { find: () => tryDirectProof(true), keepAt: 0 },
+    ] : multi ? [
+      { find: find('weighted') }, { find: find('weightedQuota'), keepAt: 2 },
+      { find: find('clueCombination', 2), keepAt: 2 }, { find: find('parity'), keepAt: 2 },
+      { find: local, keepAt: 1, shorter: true },
+    ] : triple ? [
+      { find: find('sharedCapacity') }, { find: find('countExchange'),keepAt:0 }, { find: find('tripleGeometry'), shorter: true }, { find: find('count'), keepAt: 0 }, { find: local, keepAt: 0 },
+    ] : quad ? [
+      { find: find('count') }, { find: local, keepAt: 0 },
+    ] : [
+      { find: local }, { find: find('outside'), keepAt: 2, shorter: true }, { find: find('clueCombination') }, { find: find('count'), keepAt: total != null ? 1 : 0, shorter: true },
+    ];
+    const considered = [];
+    if(triple&&!specialClues)preferences.unshift({find:find('smallPack')});
+    if(!specialClues)preferences.unshift({find:find('uniqueIntersection')});
+    if(outside&&!specialClues&&!requested?.forceRefutation)preferences.unshift({find:()=>Operators.oneMineProof(ctx,facts,target)});
+    let directRoot;
+    for (const { find, keepAt, shorter } of preferences) {
+      const candidate = find();
+      if (candidate) considered.push(candidate);
+      if (candidate && (!directRoot || nodeComplexity(ctx,facts,candidate,true,true).steps < nodeComplexity(ctx,facts,directRoot,true,true).steps)) directRoot = candidate;
+    }
+    if(!specialClues&&!requested?.forceRefutation&&(alternatives||!directRoot||nodeComplexity(ctx,facts,directRoot,true,true).steps>2)) {
+      const counted=tryTactic('exclusiveCounts');
+      if(counted) {
+        if(alternatives)considered.push(counted);
+        if(!directRoot||nodeComplexity(ctx,facts,counted,true,true).steps<nodeComplexity(ctx,facts,directRoot,true,true).steps)directRoot=counted;
+      }
+    }
+    if (wall && (!directRoot || nodeComplexity(ctx, facts, directRoot).steps > 2)) {
+      const chain = oneStep(Core.WallChain.prove(ctx, facts, target));
+      if (chain && (!directRoot || nodeComplexity(ctx, facts, chain).steps < nodeComplexity(ctx, facts, directRoot).steps)) directRoot = chain;
+    }
+    const compareShared=wall && (!directRoot || nodeComplexity(ctx,facts,directRoot,false,true).steps>=2);
+    if (wall && (compareShared || alternatives)) {
+      const fill=Core.wallOverlapFillStep(ctx,facts,target);
+      const segment=Core.wallRunTransferStep(ctx,facts,target);
+      const group=segment?.conclusions.length>1 && segment.conclusions.length>(fill?.conclusions.length||0) ? segment : fill;
+      const quota=(alternatives || !(group?.conclusions.length>1)) && Core.wallRunQuotaStep(ctx,facts,target);
+      const shared=oneStep(group?.conclusions.length>1 ? group : quota || group || segment);
+      if(alternatives)for(const candidate of [fill,segment,quota])if(candidate)considered.push(oneStep(candidate));
+      if (compareShared && shared) {
+        if (alternatives && directRoot) considered.push(directRoot);
+        directRoot=shared;
+      }
+      if(alternatives || !directRoot || nodeComplexity(ctx,facts,directRoot,false,true).steps>2){
+        const separate=oneStep(GroupCover.find(ctx,facts,target));
+        if(separate){
+          if(alternatives)considered.push(separate);
+          if(!directRoot || nodeComplexity(ctx,facts,directRoot,false,true).steps>2){
+            if(alternatives&&directRoot)considered.push(directRoot);
+            directRoot=separate;
+          }
+        }
+      }
+    }
+    const directCost = node => node ? nodeComplexity(ctx,facts,node,true,true).steps : Infinity;
+    const preferShorter = candidate => { if (candidate && directCost(candidate) < directCost(directRoot)) directRoot = candidate; };
+    const oneMineFact = directCost(directRoot) > 1 && tryTactic('mineFacts', true);
+    if (oneMineFact) preferShorter(oneMineFact);
+    else if (directCost(directRoot) > 1) {
+      const mineFacts = tryTactic('mineFacts');
+      preferShorter(mineFacts);
+      if (directCost(directRoot) > 2) preferShorter(tryTactic('linear'));
+    }
+    const directDisplaySteps = directRoot ? nodeComplexity(ctx, facts, directRoot, true, true).steps : Infinity;
+    const maxShortSteps = !directRoot ? 3 : directDisplaySteps > 12 ? 3 : 0;
+    const shortRoot = quad && !specialClues && maxShortSteps > 0 && tryShortQuadRefutation(rootAssume, pre, maxShortSteps);
+    let root = shortRoot || directRoot;
+    // A W clue already fixes the total and the circular run lengths. A small
+    // exhaustive split of its surviving local placements is a proof method in
+    // its own right. It never participates in the one-step autoplay decision.
+    const wallDisplayCost = tree => nodeComplexity(ctx,facts,tree,false,true);
+    const isStructureChain = rule => rule?.type === 'wall-chain' && rule.ops.some(o=>Core.WallChain.isStructure(o.kind));
+    const displaySteps = wall && root ? wallDisplayCost(root).steps : Infinity;
+    if (wall && (alternatives || displaySteps >= 2)) {
+      const structure = oneStep(Core.WallChain.proveStructure(ctx,facts,target,()=>structureSatCalls++));
+      if (structure) {
+        const plain = root?.steps.length === 1 && root.steps[0].rule;
+        const opaqueChain = plain?.type === 'wall-chain' && !Core.inspectWallRunQuota(ctx,facts,plain);
+        const withWindows = structure.steps[0].rule.ops.at(-1).kind==='structure-window';
+        if (displaySteps > 2 || displaySteps === 2 && opaqueChain && withWindows) {
+          if (alternatives && root) considered.push(root);
+          root = structure;
+        } else if (alternatives) considered.push(structure);
+      }
+    }
+    const visibleCost = wall && root ? wallDisplayCost(root).steps : Infinity;
+    const contactChain = rule => rule?.type==='wall-chain' && rule.ops.some(op=>op.kind==='run-contact');
+    const contact = wall && (alternatives || visibleCost>=3)
+      ? oneStep(Core.WallChain.proveContact(ctx,facts,target,()=>structureSatCalls++)) : null;
+    // A nominally short relay card can compress two local arguments and a
+    // previous conclusion. Compare it with two concrete diagrams whose
+    // branches each use just the clue they need.
+    const nestedWallCount=tree=>tree?.steps.some(s=>s.rule?.type==='wall-chain' && !isStructureChain(s.rule) &&
+      s.rule.ops.some(o=>o.from.length && o.clues.length>1));
+    const flagRelay=wall && Core.wallFlagRelayStep && clues.length>=3 && (alternatives || visibleCost>=3 || nestedWallCount(root))
+      ? oneStep(Core.wallFlagRelayStep(ctx,facts,target)) : null;
+    const positionCases=wall && Positions && clues.length>=2 && (alternatives || visibleCost>=3 || nestedWallCount(root))
+      ? oneStep(Positions.find(ctx,facts,target)) : null;
+    const canCompareWallCases = wall && (alternatives || !root || visibleCost>=3);
+    let wallCases=null;
+    if (canCompareWallCases && Core.wallCaseStep) {
+      // Prefer accounting for all the highlighted cells on an ordinary local
+      // card when the same small split explains them without a longer detour.
+      const grouped=root?.steps.length===1 && root.steps[0].rule?.type==='wall-unit' &&
+        root.steps[0].conclusions.length>1;
+      if (grouped) wallCases=oneStep(Core.wallCaseStep(ctx,facts,target,{allConclusions:true}));
+      if (!wallCases || wallDisplayCost(wallCases).steps>visibleCost+1)
+        wallCases=oneStep(Core.wallCaseStep(ctx,facts,target)) || wallCases;
+      // The cheapest axis may be a different question (starting position or
+      // area count). A proof split by the anchor's segment length is a
+      // distinct player-facing explanation, even when it is not the default.
+      if(alternatives && wallCases?.steps[0].rule.axis.kind!=='flag-length'){
+        const byFlag=Core.wallCaseStep(ctx,facts,target,{axisKind:'flag-length'});
+        if(byFlag)considered.push(oneStep(byFlag));
+      }
+    }
+    if (!root) root=contact || wallCases || flagRelay || positionCases;
+    if (!root && mixed) {
+      const start = Date.now();
+      root = tryCombinedProof(model);
+      deadline += Date.now() - start;
+    }
+    if (root) stats.nodes = 1;
+    else root = proveNode(facts, rootAssume);
+    if (!root) return unifiedFallback('证明搜索超出限制（局面过大或规则不足）');
+    if (alternatives) considered.unshift(root);
+    if (root !== wallCases && root !== flagRelay && root!==positionCases) root = preferCaseFree(root);
+    if (wallCases && root !== wallCases) {
+      const plain=root, straight=wallDisplayCost(plain), split=wallDisplayCost(wallCases);
+      // A player following a particular length of a known mine reads one
+      // short chain. The two branches share the question and final merge.
+      // Use this only for the choice of method; pagination and proof metrics
+      // always count every card in both branches.
+      const r=wallCases.steps[0].rule;
+      const twoLengths=r.axis.kind==='flag-length' && r.cases.length===2 &&
+        r.cases.every(c=>c.outcome==='goal' && c.trail.length<=3);
+      const readCost=twoLengths ? 2+Math.max(...r.cases.map(c=>c.trail.length)) : split.steps;
+      if (!plain.direct || (straight.steps >= 3 &&
+          readCost <= straight.steps + Number(split.branches===2))) root=wallCases;
+      if (alternatives) considered.unshift(root===wallCases ? plain : wallCases);
+    }
+    if(flagRelay && root!==flagRelay){
+      const other=root, cs=flagRelay.steps[0].rule.cases, depth=Math.max(...cs.map(c=>c.trail.length));
+      const cost=wallDisplayCost(other);
+      if(!other.direct || (cs.length===2 && cs.every(c=>c.outcome==='goal') &&
+          (nestedWallCount(other) && depth<=4 || cost.steps>=3 && depth+2<=cost.steps+1)))root=flagRelay;
+      if(alternatives)considered.unshift(root===flagRelay?other:flagRelay);
+    }
+    if(positionCases && root!==positionCases){
+      const other=root,cs=positionCases.steps[0].rule.cases;
+      // A short visible route for each possible mine can replace an opaque
+      // algebraic combination. Keep simple forward bounds and shorter splits.
+      const actual=wallDisplayCost(other);
+      if(!other.direct || (cs.length<=3 && (nestedWallCount(other) ||
+         (!actual.branches && actual.steps>=wallDisplayCost(positionCases).steps-1))))root=positionCases;
+      if(alternatives)considered.unshift(root===positionCases?other:positionCases);
+    }
+    if (contact && root!==contact) {
+      const cost=wallDisplayCost(root), visible=wallDisplayCost(contact).steps;
+      const compressed=root.steps.some(s=>s.rule?.type==='wall-chain' && !isStructureChain(s.rule) &&
+        !Core.inspectWallRunQuota(ctx,facts,s.rule));
+      // A named contact bound and an explicit window are easier to follow
+      // than a compressed chain. Allow one more card for those reasons.
+      if (visible<cost.steps || visible<=cost.steps+1 && (compressed || cost.branches || !root.direct)) {
+        if (alternatives) considered.push(root);
+        root=contact;
+      } else if (alternatives) considered.push(contact);
+    }
+    const pruned = new WeakMap();
+    function pruneRefutation(node) {
+      if(node?.finish)return node;
+      if (!node || node.direct) return node;
+      if (pruned.has(node)) return pruned.get(node);
+      let root = node, budget = 240;
+      const valid = candidate => --budget >= 0 && verifyProof({ version: 1, N, rows, facts: Array.from(facts),
+        clues, conn, outside, quad, triple, multi, liar, wall, total, target, root: candidate }).ok;
+      const get = (tree, path) => path.reduce((value, key) => value[key], tree);
+      const replace = (tree, path, value) => {
+        if (!path.length) return value;
+        const [key, ...rest] = path, copy = Array.isArray(tree) ? tree.slice() : { ...tree };
+        copy[key] = replace(tree[key], rest, value); return copy;
+      };
+      function visit(path) {
+        const before = get(root, path);
+        for (let i = 0; i < before.steps.length; i++) if (before.steps[i].kind === 'lemma') visit([...path, 'steps', i, 'subproof']);
+        for (let i = get(root, path).steps.length - 1; i >= 0 && budget > 0; i--) {
+          let current = get(root, path), step = current.steps[i];
+          // Bound IDs have their own scope; keep them intact. Every proposed
+          // edit is replayed against the final conflict by the independent checker.
+          if (step.kind === 'derive' || step.kind === 'lemma') {
+            const candidate = replace(root, path, { ...current, steps: current.steps.filter((_, j) => j !== i) });
+            if (valid(candidate)) { root = candidate; continue; }
+          }
+          if (!(step.kind === 'bound' || step.kind === 'derive' && ['clue-unit', 'count-fill', 'triple-batch'].includes(step.rule.type))) continue;
+          for (let j = (step.conclusions?.length || 0) - 1; j >= 0 && step.conclusions.length > 1 && budget > 0; j--) {
+            const conclusions = step.conclusions.filter((_, k) => k !== j);
+            const rule = step.kind === 'bound' || ['clue-unit', 'count-fill'].includes(step.rule.type) ? { ...step.rule, partial: true }
+              : { ...step.rule, links: step.rule.links.filter(l => conclusions.some(c => c.cell === l.cell)) };
+            const reduced = { ...step, rule, conclusions }, steps = current.steps.slice(); steps[i] = reduced;
+            const candidate = replace(root, path, { ...current, steps });
+            if (valid(candidate)) { root = candidate; current = get(root, path); step = reduced; }
+          }
+        }
+      }
+      visit([]);
+      pruned.set(node, root); pruned.set(root, root); return root;
+    }
+
+    if(triple&&target.value===SAFE&&root.direct&&requested?.avoidAttention&&!requested.forceRefutation&&nodeComplexity(ctx,facts,root,true,true).steps>4) {
+      const relay=Count.proveLocalRelay(ctx,facts,target);
+      if(relay&&nodeComplexity(ctx,facts,relay,true,true).steps<nodeComplexity(ctx,facts,root,true,true).steps&&certify(relay,1).verified){considered.push(root);root=relay;}
+    }
+
+    function methodTraits(node) {
+      let lemmas = 0, refutation = !node.direct, attention = false;
+      const visit = nd => {
+        for (const s of nd.steps || []) {
+          if (s.kind === 'lemma'||s.rule?.type==='count-refutation') { lemmas++; refutation = true; visit(s.proof || s.subproof||s.rule.proof); }
+          if(s.kind==='derive'&&s.rule?.type==='cases')s.rule.cases.forEach(c=>visit(c.node));
+          const r = s.rule;
+          // Splitting the goal itself only restates its refutation; it cannot
+          // satisfy a preference for a proof without refutation.
+          if(r?.type==='cases'&&r.split?.type==='cell'&&r.split.cell===target.cell)refutation=true;
+          if(r?.type==='cell-count-cases'&&r.shared?.[0]===target.cell)refutation=true;
+          if (r?.type === 'triple-deficit-cover' || r?.type === 'intersection' && s.presentation?.type !== 'shared-capacity' ||
+              r?.type === 'triple-clique-exclusion' && r.regions?.some(p => p.add.length) ||
+              s.kind === 'linear-bound' && s.bound?.terms?.length > 4) attention = true;
+        }
+      };
+      visit(node);
+      const cost = nodeComplexity(ctx, facts, node, true, true);
+      const traits = { avoidRefutation: refutation, avoidCases: cost.branches > lemmas, avoidAttention: attention };
+      return { unmet: requested ? preferenceKeys.filter(k => requested[k] && traits[k]) : [], cost, effort:argumentCost(node) };
+    }
+    {
+      const pool = [root, directRoot, ...considered];
+      const pathWork = { left: PATH_SPLIT_BUDGET, caseFree: requested?.avoidCases === true };
+      // Scheduling is not a ranking criterion. Compare all compatible local
+      // tactics by the same card planner used by the renderer.
+      if (!requested?.forceRefutation) {
+        for (const name of tactics.keys()) pool.push(tryTactic(name, tacticArg(name, pathWork, 12)));
+      }
+      if (triple && !specialClues) {
+        pool.push(tryTactic('tripleGeometry'));
+        pool.push(Count.proveLocalRelay(ctx, facts, target), Count.proveDeficitCover(ctx, facts, target));
+        if (!requested?.avoidCases) pool.push(tryTactic('overlapCases'), tryTactic('capacityCases'));
+      }
+      if (requested?.avoidCases && methodTraits(root).cost.branches) {
+        const pathWork = { left: PATH_SPLIT_BUDGET, caseFree: true };
+        pool.push(tryDirectProof(true, 12));
+        for (const name of tactics.keys()) pool.push(tryTactic(name, tacticArg(name, pathWork, 12)));
+      }
+      // Disabling a preference permits the method; it does not force it.
+      pool.push(tryShortQuadRefutation(rootAssume, pre, 5));
+      pool.push(tryCountingRefutation(facts, rootAssume));
+      if (requested?.forceRefutation && !pool.some(node => node && !node.direct)) {
+        pool.push(proveNode(facts, rootAssume));
+      }
+      const choices = [...new Set(pool.filter(Boolean))].map(pruneRefutation).filter(node => !requested?.forceRefutation || !node.direct &&
+        node.assume?.cell === target.cell && node.assume.val === rootAssume.val).map(node => ({ node, ...methodTraits(node) }))
+        .sort((a, b) => a.unmet.length - b.unmet.length || a.effort - b.effort || Number(!a.node.direct)-Number(!b.node.direct) ||
+          a.cost.steps - b.cost.steps || a.cost.branches - b.cost.branches);
+      let selected = false;
+      for (const choice of choices) {
+        if (!certify(choice.node, 1).verified) continue;
+        root = choice.node; selected = true; break;
+      }
+      if (requested?.forceRefutation && !selected) return unifiedFallback('强制反证：本次搜索未找到可校验的反证证明。可关闭“强制使用反证法”后尝试其他证法。');
+      if (alternatives) considered.push(...pool.filter(Boolean));
+    }
+    function certify(node, nodes) {
+      let work2 = 0, lemmas = 0;
+      (function countLem(nd, depth) {
+        if (++work2 > 20000 || depth > 400) return;
+        for (const st of nd.steps || []) if (st.kind === 'lemma') { lemmas++; countLem(st.proof || st.subproof, depth + 1); }
+      })(node, 0);
+      const proof = {
+        version: node.finish ? 2 : 1, ...(node.finish ? {mode:node.direct?'direct':'refutation'} : node.direct ? { mode: 'direct' } : {}), N,
+        rows: rows.map(r => String(r)),
+        facts: Array.from(facts),
+        clues: clues.map(c => ({ cell: c.cell, value: c.value })),
+        conn, outside, quad, triple, multi, ...(liar ? { liar } : {}), ...(wall ? { wall } : {}), total,
+        target: { cell: target.cell, value: target.value },
+        root: node,
+        ...(requested ? { selection: { preferences: requested, unmet: methodTraits(node).unmet } } : {}),
+        stats: { nodes, lemmas, satCalls, ...(structureSatCalls ? {structureSatCalls} : {}), ms: Date.now() - tStart },
+      };
+      const v = verifyProof(proof);
+      proof.verified = v.ok;
+      proof.verifyErrors = v.errors;
+      return proof;
+    }
+    root = pruneRefutation(root);
+    // A folded enumeration is not a one-argument lower bound.
+    let unifiedSearch;
+    if(!specialClues&&argumentCost(root)>1){
+      const result=discoverUnified();
+      unifiedSearch=result.stats;
+      if(result.node&&certify(result.node,1).verified){
+        const a=methodTraits(result.node),b=methodTraits(root);
+        const rank=a.unmet.length-b.unmet.length||a.effort-b.effort||Number(!result.node.direct)-Number(!root.direct)||
+          a.cost.steps-b.cost.steps||a.cost.branches-b.cost.branches;
+        if(rank<0){considered.push(root);root=result.node;}else considered.push(result.node);
+      }
+    }
+    const proof = certify(root, stats.nodes);
+    proof.stats.argumentCost=argumentCost(root);
+    if(unifiedSearch)proof.stats.unifiedSearch={...unifiedSearch,cardLowerBoundReached:nodeComplexity(ctx,facts,root,true,true).steps===1};
+    if (!proof.verified) return { ok: false, error: '内部形式化校验失败：' + proof.verifyErrors.slice(0, 3).join('；'), proof };
+    if (!alternatives) return { ok: true, proof };
+
+    const method = proofMethod(root), choices = [], seen = new Set([method]);
+    // For W, keep one representative per reasoning family, not per generic
+    // translated name. Keep the existing default labels; name a second axis
+    // only if both would otherwise appear with the same label.
+    function wallStyle(node){
+      const label=proofMethod(node),r=node.steps.at(-1)?.rule;
+      if(r?.type==='wall-overlap-fill')return [r.type,'区外余量'];
+      if(r?.type==='wall-chain' && label==='共有区计数')return ['wall-shared-bound','单格界限'];
+      if(r?.type==='wall-layout-cases')return ['axis:'+r.axis.kind,
+        ({'flag-length':'按旗的段长',arc:'按区域雷数',start:'按段的起点',layout:'按剩余雷位'})[r.axis.kind]];
+      if(r?.type==='wall-flag-relay-cases')return [r.type,'分支间换线索'];
+      return [label,''];
+    }
+    const seenStyles=wall?new Set([wallStyle(root)[0]]):null;
+    function offer(node) {
+      node = pruneRefutation(node);
+      if (!node || node === root || (!wall && choices.length>=(seen.has('局部雷位枚举')?4:3))) return;
+      if (requested?.forceRefutation && node.direct) return;
+      let label = proofMethod(node);
+      if(label==='单格雷空分类'&&(seen.has(label)||target.value===SAFE)&&node.steps.at(-1)?.rule.type==='cell-count-cases') {
+        const pivot=node.steps.at(-1).rule.shared[0];label+=`（${Math.floor(pivot/N)+1},${pivot%N+1}）`;
+      }
+      let key;
+      if(wall){
+        const [style,detail]=wallStyle(node);key=style;
+        if(seenStyles.has(key))return;
+        if(seen.has(label)&&detail)label+='（'+detail+'）';
+      }
+      if(seen.has(label))return;
+      const candidate = certify(node, 1);
+      if (!candidate.verified) return;
+      const cost = nodeComplexity(ctx, facts, node, true, true);
+      const shortRefutation = !node.direct && !cost.branches && cost.steps <= Math.max(6, nodeComplexity(ctx, facts, root, true, true).steps);
+      if (requested && candidate.selection.unmet.length > proof.selection.unmet.length && !['小线索枚举与无三连占位','局部雷位枚举'].includes(label)) return;
+      choices.push({ method: label, proof: candidate });
+      seen.add(label);
+      if(wall)seenStyles.add(key);
+    }
+    // Keep a short, branch-free refutation available even when the default
+    // honors a preference for direct proofs. Reserve its slot before case methods.
+    if (triple && !specialClues && root.direct && !requested?.forceRefutation) {
+      const refutation = pruneRefutation(tryCountingRefutation(facts, rootAssume));
+      if (refutation) {
+        const cost = nodeComplexity(ctx, facts, refutation, true, true);
+        if (!cost.branches && cost.steps <= Math.max(6, nodeComplexity(ctx, facts, root, true, true).steps)) offer(refutation);
+      }
+    }
+    if (!specialClues && !requested?.forceRefutation) {offer(tryTactic('smallPack'));offer(Operators.oneMineProof(ctx,facts,target));offer(tryTactic('exclusiveCounts'));offer(tryTactic('layoutCases'));}
+    if (triple && !requested?.forceRefutation) {
+      const cells=tryTactic('cellCases');offer(cells);
+      if(cells&&choices.length<(seen.has('局部雷位枚举')?4:3))offer(Cases.proveOverlapCases(ctx,facts,target,'single',[cells.steps.at(-1).rule.shared[0]],caseServices));
+    }
+    if (triple && !requested?.forceRefutation) offer(tryTactic('pivotCases'));
+    if (triple && !requested?.forceRefutation) offer(tryTactic('overlapCases'));
+    if (triple && !requested?.forceRefutation) offer(tryTactic('capacityCases'));
+    if (liar && !seen.has('分区计数')) {
+      offer(tryTactic('liarChain', { maxSteps: 5, caseFree: true, partitionOnly: true }));
+    }
+    considered.forEach(offer);
+    if (triple && !requested?.forceRefutation && choices.length<(seen.has('局部雷位枚举')?4:3)) offer(tryTactic('groupCases'));
+    // Additional strategies share the preflight and use their own bounded
+    // searches; stop between strategies when the extra time is spent.
+    const extraDeadline = Date.now() + 120;
+    for (const [name, label, arg] of [
+      ['parity', '奇偶推理'], ['liarChain', null, { maxSteps: 5 }], ['liarQuota', '分类讨论'],
+      ['partition', '总雷数'], ['weighted', '加权计数'], ['weightedQuota', '加权计数'],
+      ['clueCombination', multi ? '加权计数' : '多线索组合', 2], ['count', '计数界'], ['mineFacts', '雷组推理'],
+      ['linear', '计数界'], ['path', '连通性'],
+    ]) {
+      if (choices.length >= 2 || Date.now() >= extraDeadline) break;
+      if (!seen.has(label)) offer(tryTactic(name, arg));
+    }
+    return { ok: true, proof, method, alternatives: choices };
+
+    function proofMethod(node) {
+      if(node.steps.some(s=>s.rule?.type==='clue-layout-cases'&&s.rule.layouts.some(l=>l.trace.some(t=>t.ref.kind==='layout-pack'))))return '小线索枚举与无三连占位';
+      if(node.steps.some(s=>s.op==='bool.one-mine-layouts'))return '枚举唯一雷的位置';
+      if(node.steps.some(s=>s.op==='bool.anchored-cover'))return '候选格连带定格';
+      if(node.steps.some(s=>s.op==='bool.outside-corner-cover'))return '空格转角连通';
+      if(node.steps.some(s=>s.op==='bool.outside-mine-edge-cut'))return '雷路封边';
+      if(node.steps.some(s=>/^count\.outside-/.test(s.op||'')))return '[O] 连通推理';
+      if(node.steps.some(s=>s.op==='bool.count-combination'))return '多线索组合';
+      if(node.steps.some(s=>s.op==='bool.cover'))return '条件覆盖';
+      if(node.steps.some(s=>s.rule?.type==='triple-pair-cover'))return '两组共同格覆盖';
+      if(node.steps.some(s=>s.rule?.type==='triple-forward-exclusion'&&node.steps.some(b=>
+          b.kind==='bound'&&b.id===s.rule.from.id&&b.bound.side==='min')))return '格组正向覆盖';
+      if(node.steps.some(s=>s.rule?.type==='clue-difference-capacity'))return '线索作差';
+      if(node.steps.some(s=>s.rule?.type==='clue-exclusive-counts'))return '独有区雷数枚举';
+      if(node.steps.some(s=>['triple-partition-pack','exact-group-cover'].includes(s.rule?.type)))return '分组全雷覆盖';
+      if(node.steps.some(s=>s.rule?.type==='total-triple-capacity'))return '总雷数容量扣减';
+      if(node.steps.some(s=>s.rule?.type==='clue-layout-cases'))return '局部雷位枚举';
+      if(node.steps.some(s=>s.presentation?.type==='balanced-capacity'))return '区域容量合并';
+      if(node.steps.some(s=>s.presentation?.type==='shared-demand-conclusion'))return '共有区域补雷';
+      if(node.steps.some(s=>s.rule?.type==='triple-pivot-cases'))return '单格雷空分类';
+      if(node.steps.some(s=>s.rule?.type==='cell-count-cases'&&s.rule.shared[0]===target.cell))return '目标格雷空枚举';
+      if(node.steps.some(s=>s.rule?.type==='cell-count-cases'))return '单格雷空分类';
+      if (node.steps.some(s => s.rule?.replacements?.some(r => r.comparison))) return '区域换位计数';
+      if (node.steps.some(s => s.rule?.type === 'group-switch')) return '格组全雷分类';
+      if (node.steps.some(s => s.rule?.type === 'group-count-cases')) return '小集合雷数分类';
+      if (node.steps.some(s => s.rule?.type === 'clue-overlap-cases')) return '交集雷数分类';
+      if(node.steps.some(s=>s.rule?.type==='wall-position-cases'))return '雷位分类';
+      if (node.steps.some(s=>s.rule?.type==='wall-layout-cases'||s.rule?.type==='wall-flag-relay-cases')) return '雷段分类';
+      if (nodeComplexity(ctx, facts, node).branches) return '分类讨论';
+      if (!node.direct) return '反证';
+      const type = node.steps.at(-1)?.rule?.type || '';
+      if (type === 'triple-local-relay') return '局部格组接力';
+      if (type === 'triple-deficit-cover') return '区域缺额';
+      if (['triple-group-exclusion', 'triple-pack-exclusion', 'triple-clique-exclusion'].includes(type)) return '三连覆盖';
+      if (type.startsWith('parity-')) return '奇偶推理';
+      if (type === 'liar-count-chain') {
+        const rule = node.steps.at(-1).rule, op = rule.ops.at(-1);
+        if (roundsCount(rule)) return '计数取整';
+        if (op.kind === 'combine-bounds') return '计数作差';
+        if (op.kind === 'project-count' || op.kind === 'subtract-counts') {
+          const st = facts.slice();
+          for (const step of node.steps.slice(0, -1)) applyAssignments(st, step);
+          return Liar.isDifferenceChain(Liar.inspectChain(ctx, st, rule)) ? '计数作差' : '分区计数';
+        }
+      }
+      if (type === 'clue-diff') return '计数作差';
+      if (type === 'wall-group-cover') return '分组计数';
+      if (type === 'wall-overlap-fill') return '共有区计数';
+      if (type === 'wall-run-transfer') return '雷段定位';
+      if (type === 'wall-chain') {
+        const rule=node.steps.at(-1).rule;
+        if (contactChain(rule)) return '雷段补位';
+        if (isStructureChain(rule)) return rule.ops.at(-1).kind==='structure-window' ? '相邻雷段' : '子结构接力';
+        return node.steps.length===1 && Core.inspectWallRunQuota(ctx,facts,rule) ? '共有区计数' : '雷段接力';
+      }
+      if (type === 'wall-unit') return '雷段排布';
+      if (type.startsWith('total-')) return '总雷数';
+      if (/^(path|conn|corridor|clue-cut)/.test(type)) return '连通性';
+      if (type.startsWith('weighted-')) return '加权计数';
+      if (type.startsWith('linear-') || type === 'count-fill') return '计数界';
+      if (['resolve', 'group-source', 'cover'].includes(type)) return '雷组推理';
+      return '直接计数';
+    }
+  }
+
+  return { proveHint, hasOneStepProof, proveUnifiedHint };
+});

@@ -1,0 +1,9 @@
+[
+  {"name":"pair_cover_first","N":8,"rows":["...2....","3.4.....","........","F4FF3F3.","2???423.","1F?F..4.","24F.5...","F?F?F..."],"evidence":[{"kind":"clue","cell":10,"value":4},{"kind":"clue","cell":25,"value":4},{"kind":"triple"}],"target":{"cell":9,"value":0}},
+  {"name":"difference_capacity","N":8,"rows":[".F.2....","3?4.....",".F......","F4FF3F3.","2???423.","1F?F..4.","24F.5...","F?F?F..."],"evidence":[{"kind":"clue","cell":38,"value":3},{"kind":"clue","cell":46,"value":4},{"kind":"triple"}],"target":{"cell":31,"value":0}},
+  {"name":"count_triple_relay","N":8,"rows":[".F.2....","3?4?....",".F...3..","F4FF3F32","2???423.","1F?F..4.","24F.5...","F?F?F..."],"evidence":[{"kind":"clue","cell":10,"value":4},{"kind":"triple"}],"target":{"cell":0,"value":0}},
+  {"name":"conflict_branch","N":8,"rows":["?FF2F33F","3?4??FF?","FF?F43?F","F4FF3F32","2???423F","1F?F..4.","24F.5...","F?F?F..."],"evidence":[{"kind":"clue","cell":46,"value":4},{"kind":"clue","cell":52,"value":5},{"kind":"triple"}],"target":{"cell":45,"value":1}},
+  {"name":"self_branch","N":8,"rows":["?FF2F33F","3?4??FF?","FF?F43?F","F4FF3F32","2???423F","1F?F..4.","24F.5...","F?F?F..."],"evidence":[{"kind":"clue","cell":46,"value":4},{"kind":"clue","cell":52,"value":5},{"kind":"triple"}],"target":{"cell":44,"value":0}},
+  {"name":"group_saturation","N":8,"rows":["F22F..2?","?4F4..4.","F5F3....","FF3?....","4F?2....","F???....","........",".F4F...."],"evidence":[{"kind":"clue","cell":11,"value":4},{"kind":"clue","cell":14,"value":4},{"kind":"triple"}],"target":{"cell":31,"value":0}},
+  {"name":"saturation_nested_cases","N":8,"rows":["2....2..","........","..5.....","........","........","........","........","........"],"evidence":[{"kind":"clue","cell":0,"value":2},{"kind":"clue","cell":18,"value":5},{"kind":"triple"}],"target":{"cell":3,"value":0}}
+]

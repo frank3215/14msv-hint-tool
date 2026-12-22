@@ -1,0 +1,10 @@
+'use strict';
+const assert=require('node:assert/strict'),P=require('./prover'),View=require('./proof_view');
+const input={N:8,rows:['..3.....','........','..3..?..','F.?4....','4...3...','F.5F....','...4....','.?......'],evidence:[{kind:'clue',cell:27,value:4},{kind:'clue',cell:32,value:4},{kind:'triple'}],target:{cell:10,value:0}};
+const result=P.proveHint(input);assert(result.ok,result.error);assert(P.verifyProof(result.proof).ok);
+const html=P.renderProofHtml(result.proof),text=P.renderProofText(result.proof);
+assert(text.includes('线上A与1 颗已知雷有雷，因此C为空'));assert(!text.includes('线上A、B'));
+assert(text.includes('上的D、A、B全有雷'));assert(!/[\u0001\u0002]|undefined/.test(html+text));
+const writer=View.createProofWriter({N:8,clues:input.evidence.filter(e=>e.kind==='clue'),target:input.target});
+assert.throws(()=>writer.card({number:1,before:result.proof.facts,describe:r=>({title:'排空',text:r.tripleEmpty({line:[25,34,43],mines:[34,35],empty:25})})}),/来源格必须在该连线上/);
+console.log('PASS: 蓝线仅用A与已知雷排空C，B在橙线参与矛盾，图文同源，伪造线外来源拒绝');

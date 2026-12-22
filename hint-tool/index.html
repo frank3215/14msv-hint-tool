@@ -1,0 +1,3315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>提示理解工具 · 14 Minesweeper Variants</title>
+<style>
+  :root {
+    --bg: #0a0a0a; --panel: #131313; --panel2: #0d0d0d; --line: #2c2c2c;
+    --text: #e8e8e8; --dim: #8f8f8f; --faint: #5f5f5f;
+    --olive: #666600; --olive-t: #ffff99; --yellow: #ffff00; --green: #00a000;
+    --blue: #7fd3ff; --accent: #d8d800; --red: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.55; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 18px 20px 48px; }
+  header h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; letter-spacing: .01em; }
+  header p { margin: 0; color: var(--dim); font-size: 12.5px; }
+  .layout { display: grid; grid-template-columns: 372px minmax(0, 1fr); gap: 18px; margin-top: 16px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px; margin-bottom: 16px; }
+  .panel h2 { font-size: 13px; font-weight: 600; color: #d0d0d0; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: baseline; }
+  .panel h2 small { color: var(--dim); font-weight: 400; font-size: 11.5px; }
+  .muted { color: var(--dim); }
+  .small { font-size: 12px; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+  /* upload */
+  .drop { border: 1px dashed #454545; border-radius: 6px; padding: 14px 12px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: #171707; }
+  .drop b { font-weight: 600; }
+  .drop .hint { color: var(--dim); font-size: 12px; margin-top: 4px; }
+  .drop-actions { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+  button, select, input[type=number], input[type=text] {
+    background: #1c1c1c; color: var(--text); border: 1px solid #3a3a3a; border-radius: 4px;
+    font: inherit; font-size: 12.5px; padding: 5px 10px; cursor: pointer;
+  }
+  button:hover { border-color: #6a6a6a; background: #242424; }
+  button.primary { border-color: #8a8a00; color: var(--olive-t); background: #262600; }
+  button.primary:hover { background: #333300; }
+  button:disabled { opacity: .45; cursor: default; }
+  select { padding: 4px 6px; }
+  input[type=number] { width: 62px; padding: 4px 6px; cursor: text; }
+  input[type=text] { cursor: text; }
+  .btnrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .file-hidden { display: none; }
+
+  /* overlay preview */
+  .overlay-box { margin-top: 10px; }
+  .overlay-box canvas { width: 100%; height: auto; display: block; border-radius: 4px; border: 1px solid var(--line); background: #000; }
+  .parse-msg { font-size: 12px; color: var(--dim); margin-top: 6px; min-height: 18px; }
+  .parse-msg.err { color: var(--red); }
+
+  /* edit (校对) grid */
+  .egrid { display: grid; gap: 2px; background: #383838; border: 1px solid #383838; width: 100%; max-width: 330px; container-type: inline-size; user-select: none; }
+  .ecell { background: #000; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: calc(46cqw / var(--n, 8)); cursor: pointer; line-height: 1; }
+  .ecell.t-unknown { background: #000; }
+  .ecell.weight-two:not(.t-hl):not(.t-target) { background: #484848; }
+  .ecell.t-clue { color: #a9a9a9; }
+  .ecell.wall-segments { font-size: calc(29cqw / var(--n, 8)); }
+  .ecell.t-hl { background: var(--olive); color: var(--olive-t); }
+  .ecell.t-flag { color: var(--yellow); }
+  .ecell.t-question { color: #808080; }
+  .ecell.t-target { background: #004000; color: #00ff00; }
+  .ecell.sel { outline: 2px solid var(--blue); outline-offset: -2px; z-index: 1; }
+  .edit-toolbar { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .edit-toolbar .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .edit-toolbar .lbl { color: var(--dim); font-size: 12px; margin-right: 2px; }
+  .edit-toolbar button.on { border-color: var(--accent); color: var(--olive-t); background: #2b2b00; }
+
+  /* rules */
+  .rule-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .rule-row img { max-width: 178px; height: 22px; object-fit: cover; object-position: left center; border: 1px solid #444; border-radius: 2px; }
+  .rule-row .del { padding: 3px 8px; }
+  .rule-add { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+
+  /* constraint include list */
+  .clist { display: flex; flex-direction: column; gap: 4px; }
+  .clist label { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; padding: 3px 4px; border-radius: 3px; }
+  .clist label:hover { background: #1c1c1c; }
+  .clist input { accent-color: #b8b800; }
+  .clist .tag { color: var(--dim); font-size: 11.5px; margin-left: auto; }
+  .opt-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #cfcfcf; margin-top: 8px; cursor: pointer; }
+  .opt-row input { accent-color: #b8b800; }
+
+  /* main board */
+  .rulebars { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .rulebar { background: var(--olive); color: #fff; font-size: 12.5px; padding: 4px 8px; border-radius: 2px; line-height: 1.45; }
+  .rulebar.off { background: #2a2a1c; color: #8d8d70; text-decoration: line-through; }
+  .rulebar.r-total { background: #3a3a2a; color: #f0f0d8; }
+  .ev-sum { font-size: 12.5px; color: #cfcfcf; margin-bottom: 10px; }
+  .ev-sum .chip { display: inline-block; background: #22220e; border: 1px solid #55552a; color: var(--olive-t); border-radius: 3px; padding: 1px 7px; margin: 2px 4px 2px 0; font-size: 12px; }
+  .ev-sum .chip.off { opacity: .4; text-decoration: line-through; }
+
+  .board-wrap { position: relative; max-width: 540px; margin: 0 auto; }
+  .board { display: grid; gap: 2px; background: #cfcfcf; border: 2px solid #cfcfcf; width: 100%; aspect-ratio: 1 / 1; user-select: none; container-type: inline-size; }
+  .cell { background: #000; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--fs, 5.5cqw); line-height: 1; position: relative; cursor: pointer; overflow: hidden; min-width: 0; min-height: 0; }
+  .cell.hl { background: var(--olive); color: var(--olive-t); }
+  .cell.hl.off { background: #2f2f1c; color: #7e7e66; }
+  .cell.base-clue { color: #9c9c9c; font-weight: 600; }
+  .cell.base-flag { color: #a8a800; }
+  .cell.base-question { color: #7c7c7c; }
+  .cell.base-known { color: #7c7c7c; }
+  .cell.base-known.base-clue { color: #9c9c9c; font-weight: 600; }
+  .cell.known-x { position: relative; }
+  .cell.known-x::after {
+    content: '×'; position: absolute; right: 4%; bottom: 2%;
+    font-size: calc(var(--fs, 5.5cqw) * 0.55); line-height: 1;
+    color: #6fa0b0; font-weight: 700; pointer-events: none;
+  }
+  .cell.target-cell { box-shadow: inset 0 0 0 2px #00c000; }
+  .cell.target-cell:not(.mark-mine):not(.mark-empty):not(.hl) { color: #00e000; }
+  .cell .deduced-hint { color: #59665d; opacity: .65; font: inherit; padding: 0; border: 0; background: none; cursor: pointer; line-height: 1; }
+  .cell .deduced-hint:hover, .cell .deduced-hint:focus-visible { color: #9cbaa4; opacity: 1; }
+  .cell .highlight-hint { width: 100%; height: 100%; color: #a7e3b3; background: #0f2014; border: 1px solid #497653; border-radius: 0; padding: 0; font: inherit; cursor: pointer; }
+  .cell .highlight-hint:hover, .cell .highlight-hint:focus-visible, .cell .highlight-hint[aria-pressed="true"] { color: #c9ffcf; outline: 2px solid #67cd7a; outline-offset: -3px; }
+  .cell.mark-mine { background: #3b3b00; color: var(--yellow); }
+  .cell.mark-empty { background: #00262e; color: var(--blue); }
+  .cell.hl.mark-mine, .cell.hl.mark-empty { box-shadow: inset 0 0 0 2px var(--yellow); }
+  .cell.w-mine { background: #454500; color: var(--yellow); }
+  .cell.w-safe { color: #3f3f3f; }
+  .cell.w-clue { box-shadow: inset 0 0 0 2px #c8c800; }
+  .cell.w-clue.w-mine { box-shadow: inset 0 0 0 2px #c8c800; }
+  .cell.w-target { box-shadow: inset 0 0 0 2px #00c000; color: #00e000; }
+  .cell.w-target.w-mine { background: #454500; color: #c8ff70; }
+  .cell.w-clue.hl { box-shadow: inset 0 0 0 2px #c8c800; }
+  .cell.w-known { color: #7e9aa6; background: #0a0f11; }
+  .cell.w-flag { background: #5a4a00; color: #ffe066; font-size: calc(var(--fs, 5.5cqw) * 0.92); }
+  .cell.w-flag.w-safe { background: #1a1600; color: #8a7a3a; }
+  .cell.w-mark-mine { box-shadow: inset 0 0 0 2px var(--yellow); }
+  .cell.w-unsat { color: #ff4d4d !important; }
+  .cell.weight-two:not(.hl):not(.mark-mine):not(.mark-empty):not(.w-mine):not(.w-flag):not(.w-known) { background: #484848; }
+  /* 多个雷区块时的底色（[C] 未满足） */
+  .cell.comp-0 { background: #454500; }
+  .cell.w-flag.comp-0 { background: #5a4a00; }
+  .cell.comp-1 { background: #3d2b5e; }
+  .cell.comp-2 { background: #1d4444; }
+  .cell.comp-3 { background: #4a2d24; }
+  .cell.sel-hover { outline: 2px solid var(--blue); outline-offset: -2px; z-index: 2; }
+  .board.witness { cursor: default; }
+  .board.witness .cell { cursor: default; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11.5px; color: var(--dim); margin: 10px auto 0; max-width: 540px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .sw { display: inline-block; width: 14px; height: 14px; border-radius: 2px; border: 1px solid #555; vertical-align: middle; }
+  .sw.olive { background: var(--olive); }
+  .sw.mine { background: #3b3b00; }
+  .sw.empty { background: #00262e; }
+  .sw.green { background: #003300; border-color: #00a000; }
+  .sw.dim { background: #000; }
+  .sw.flag { background: #5a4a00; border-color: #a88800; }
+  .sw.comp0 { background: #454500; margin-right: -2px; }
+  .sw.comp1 { background: #3d2b5e; margin-right: -2px; }
+  .sw.comp2 { background: #1d4444; }
+
+  .board-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; margin-top: 12px; }
+  #replayInfo:empty { display: none; }
+  #replayInfo.err { color: var(--red); }
+  .watch-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: #dcdcdc; cursor: pointer; user-select: none; }
+  .watch-toggle:has(input:disabled) { color: var(--dim); cursor: default; }
+
+  /* result */
+  .res-big { font-size: 19px; font-weight: 600; margin: 2px 0 4px; }
+  .res-big b { color: var(--yellow); font-size: 23px; }
+  .badge { display: inline-block; font-size: 12px; border-radius: 3px; padding: 1px 8px; margin-left: 8px; vertical-align: 3px; font-weight: 500; }
+  .badge.ok { background: #103000; color: #7fe07f; border: 1px solid #1f5a1f; }
+  .badge.bad { background: #3a1414; color: #ff9a9a; border: 1px solid #6a2a2a; }
+  .res-note { color: var(--dim); font-size: 12.5px; margin: 0 0 10px; }
+  .subsets-title { font-size: 12.5px; color: #cfcfcf; margin: 10px 0 6px; }
+  .subsets { display: flex; flex-direction: column; gap: 6px; }
+  .subset { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px; border: 1px solid #2e2e2e; border-radius: 4px; background: #101010; cursor: pointer; text-align: left; width: 100%; font: inherit; }
+  .subset:hover { border-color: #555; background: #161616; }
+  .subset.active { border-color: var(--accent); background: #1a1a06; }
+  .subset .idx { color: var(--dim); font-size: 11.5px; min-width: 26px; }
+  .subset .items { display: flex; flex-wrap: wrap; gap: 4px 6px; flex: 1; }
+  .subset .it { font-size: 12px; padding: 1px 6px; border-radius: 3px; background: #22220e; border: 1px solid #4c4c24; color: var(--olive-t); white-space: nowrap; }
+  .subset .it.rule { background: #1e1e1e; border-color: #444; color: #dcdcdc; }
+  .subset .go { font-size: 11.5px; color: var(--blue); white-space: nowrap; }
+  .witness-info { margin-top: 10px; font-size: 12.5px; color: #cfcfcf; background: #101010; border: 1px solid #2e2e2e; border-radius: 4px; padding: 8px 10px; }
+  .witness-info .it { display: inline-block; font-size: 12px; padding: 1px 6px; border-radius: 3px; margin: 2px 4px 2px 0; }
+  .witness-info .it.ok { background: #12290f; border: 1px solid #2a5a22; color: #a8e6a0; }
+  .witness-info .it.no { background: #2b1414; border: 1px solid #5a2a2a; color: #f0a0a0; text-decoration: line-through; }
+  .witness-info .witness-hint { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #333; color: #cfe6cf; }
+  .witness-info .witness-conn { margin-top: 6px; padding: 4px 7px; border-radius: 3px; font-size: 12.5px; }
+  .witness-info .witness-conn.bad { background: #2b1414; border: 1px solid #5a2a2a; color: #ffb0b0; }
+  .witness-info .witness-conn.ok { background: #12290f; border: 1px solid #2a5a22; color: #a8e6a0; }
+  .witness-info .witness-hint b.wm { color: var(--yellow); }
+  .witness-info .witness-hint b.ws { color: #8fe08f; }
+  .hint-box { border: 1px solid #2e3a2e; background: #0d140d; border-radius: 4px; padding: 9px 11px; margin-bottom: 12px; font-size: 12.5px; color: #cfe6cf; }
+  .hint-box b { color: #8fe08f; }
+  .hint-box .auto-hint-line { margin-top: 5px; padding-top: 5px; border-top: 1px dashed #2e3a2e; color: #ffe58a; }
+  :is(#proofBox, #reviewProofBox) .proof-status { font-size: 12.5px; color: #8fe08f; margin-bottom: 4px; }
+  .proof-method { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 9px; font-size: 12.5px; color: #cfe6cf; }
+  .proof-method select { font: inherit; color: #e4f1e4; background: #1b251b; border: 1px solid #4b6648; border-radius: 4px; padding: 4px 7px; }
+  .proof-preferences { border: 1px solid #3d493d; border-radius: 7px; margin: 0 0 12px; padding: 9px 12px 11px; }
+  .proof-preferences legend { color: #ffe082; padding: 0 5px; font-size: 12px; }
+  .proof-preference-options { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+  .proof-preference-options label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; }
+  .proof-preference-options input { accent-color: #8fe08f; width: 16px; height: 16px; margin: 0; cursor: pointer; }
+  .proof-preferences p { margin: 7px 0 0; font-size: 11.5px; color: #a8b4a8; }
+  .proof-preference-fallback { margin: 6px 0; color: #ffe082; font-size: 12px; }
+  :is(#proofBox, #reviewProofBox) .proof-err { font-size: 12.5px; color: #ff8a8a; margin-bottom: 4px; }
+  #proofBox .proof-pre { white-space: pre-wrap; word-break: break-word; font: 12.5px/1.75 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #0d0d0d; border: 1px solid #2a2a2a; border-radius: 4px; padding: 10px 12px; color: #dcdcdc; margin: 6px 0 0; }
+  /* visual proof figures */
+  .phtml { color: #dcdcdc; font-size: 12.5px; line-height: 1.75; }
+  .phtml .ptheorem { padding: 8px 10px; background: #101a10; border: 1px solid #2e3a2e; border-radius: 4px; margin-bottom: 8px; }
+  .phtml .ptheorem b { color: #8fe08f; }
+  .pstep { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; padding: 9px 10px; margin: 7px 0; background: #0e0e0e; border: 1px solid #262626; border-radius: 5px; }
+  .pstep .pstep-fig { flex: 0 0 auto; }
+  .pstep .pstep-text { flex: 1 1 220px; min-width: 190px; }
+  .pstep .pstep-text b { color: #ffd966; }
+  .pcases { margin: 6px 0 8px; padding-inline-start: 24px; }
+  .pcases > li::marker { color: #9ca3af; }
+  .pstep.pcase { border-color: #41464d; }
+  .pstep.pconflict { border-color: #5a2626; background: #140d0d; }
+  .pstep.pconflict .pstep-text { color: #ffb3b3; }
+  .pstep.plemma { border-color: #2a3f55; background: #0c1016; }
+  .pstep.plemma .pstep-text b { color: #9fd0ff; }
+  .pl-sub { margin: 0 0 6px 18px; padding-left: 12px; border-left: 2px solid #2a3f55; }
+  .pl-subend { font-size: 12.5px; color: #9fd0ff; margin: 2px 0 8px; }
+  .pl-subend b { color: #ffd966; }
+  .pconclude { padding: 9px 11px; margin-top: 8px; background: #101a10; border: 1px solid #2e3a2e; border-radius: 4px; color: #cfe6cf; font-size: 12.5px; }
+  .proof-debug { margin-top: 10px; border: 1px dashed #3a3a3a; border-radius: 4px; background: #0b0b0b; }
+  .proof-debug summary { cursor: pointer; padding: 6px 9px; font-size: 12px; color: #9a9a9a; user-select: none; }
+  .proof-debug pre { margin: 0; padding: 8px 10px 10px; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #cfcfcf; white-space: pre-wrap; word-break: break-word; }
+  .pfig { display: inline-grid; gap: 2px; background: #000; padding: 4px; border: 1px solid #333; border-radius: 4px; width: max-content; }
+  .pfig .pc { position: relative; width: 23px; height: 23px; display: flex; align-items: center; justify-content: center; font: 700 12px/1 ui-sans-serif, system-ui, sans-serif; border-radius: 2px; background: #070707; color: #b5b5b5; }
+  .pfig .pc.wall-segments { font-size: 10px; white-space: pre-line; text-align: center; font-variant-numeric: tabular-nums; }
+  .pfig .pc.wall-stacked { font-size: 9px; }
+  .cell.wall-segments, .ecell.wall-segments, .rv-square.wall-segments { white-space: pre-line; text-align: center; }
+  .cell.wall-segments { font-size: calc(var(--fs) * .65); }
+  .rv-page .rv-square.wall-segments { font-size: clamp(7px, calc(31cqw / var(--rv-n)), 18px); }
+  .pfig .pc.hl { background: #666600; color: #ffff99; }
+  .pfig .pc.known { color: #9a9a9a; background: #0b0b0b; }
+  .pfig .pc.q { color: #8a8a8a; background: #0b0b0b; }
+  .pfig .pc.flag { background: #3d3200; color: #ffe066; }
+  .pfig .pc.mine { background: #3b3b00; color: #ffff00; }
+  .pfig .pc.safe { background: #00262e; color: #7fd7e6; }
+  .pfig .pc.blank { background: #070707; }
+  .pfig .pc.weight-two:is(.blank,.known,.q) { background-color: #484848; }
+  .cell.weight-two, .ecell.weight-two, .pfig .pc.weight-two { background-image: linear-gradient(#8e8e8e 3px, transparent 3px); }
+  .pfig .pc.shared { outline: 1px dashed #8a8a8a; outline-offset: -1px; }
+  .pfig .pc.preached { background-color: #183144; }
+  .pfig .pc.preached::before { content: ""; position: absolute; inset: 3px 5px auto; border-top: 2px solid #82b9e0; z-index: 1; }
+  .pfig .pc.pfrontier { outline: 1px dashed #e2ebf2; outline-offset: -3px; }
+  .pfig .proute { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+  .pfig .pedge-cut { position: absolute; z-index: 5; transform: translate(-50%,-50%); width: 10px; height: 10px; text-align: center; border-radius: 50%; color: #fff0bd; background: #714225; font: 700 12px/10px system-ui,sans-serif; pointer-events: none; }
+  .pfig .pc.cutset { outline: 2px dashed #c08cff; outline-offset: -2px; }
+  .pfig .pcutset { position: relative; z-index: 4; border: 2px solid #c08cff; border-radius: 4px; background: rgba(160, 100, 255, 0.16); pointer-events: none; }
+  .pfig .pcutset .pcutcnt { position: absolute; right: 1px; bottom: 1px; font: 700 10px/1 ui-sans-serif, system-ui, sans-serif; color: #eeddff; background: rgba(24, 12, 38, 0.86); border: 1px solid #b47cf0; border-radius: 4px; padding: 1px 3px; letter-spacing: .01em; }
+  .pfig .pcutset .pcutletter { position: absolute; top: -5px; left: -5px; font: 700 9px/1 ui-sans-serif, system-ui, sans-serif; background: #ffcf4d; color: #111; border-radius: 6px; padding: 1px 3px; z-index: 7; }
+  .pfig .pquadbox { position: relative; z-index: 4; border: 1px solid #c08cff; border-radius: 4px; pointer-events: none; }
+  .pfig .pquadbox span { position: absolute; right: 1px; bottom: 1px; padding: 1px 3px; border-radius: 3px; background: #42286a; color: #f1deff; font: 700 9px/1 ui-sans-serif, system-ui, sans-serif; }
+  .pfig .pc.use { outline: 2px solid #ffffff; outline-offset: -2px; }
+  .pfig .pc.focus { outline: 2px dashed #7fb6ff; outline-offset: -2px; }
+  .pfig .pc.new { outline: 2px solid #ffcf4d; outline-offset: -2px; }
+  .pfig .pc.bad { outline: 2px solid #ff4d4d; outline-offset: -2px; }
+  .pfig .pc.assumed { outline: 2px dashed #6fd3ff; outline-offset: -2px; }
+  .pfig .pc.target { box-shadow: inset 0 0 0 2px #00c853; }
+  .pfig .pc.pcountref { outline: 1px dashed #a8a8a8; outline-offset: -1px; }
+  .pfig .pc.pbound { outline: none; box-shadow: inset 0 0 0 1px #4ea3ff; }
+  .pfig .pc .pbadge { position: absolute; top: -5px; left: -5px; font: 700 9px/1 ui-sans-serif, system-ui, sans-serif; background: #ffcf4d; color: #111; border-radius: 6px; padding: 1px 3px; z-index: 6; }
+  .pfig .pc .pbadge.c { background: #cfe8ff; color: #123; left: auto; right: 6px; }
+  .pfig .pc .pbadge.c.pinset { top: 2px; right: 5px; }
+  /* Only a two-line glyph needs more room. Its board keeps square cells,
+     at the same scale in the starting diagram and every conclusion card. */
+  .pfig:has(.wall-stacked) .pc { width: 29px; height: 29px; box-sizing: border-box; }
+  .pfig:has(.wall-segments) .pc:not(.wall-stacked):has(.pinset) { box-sizing: border-box; padding-top: 3px; }
+  .pfig .wall-stacked:has(.pinset) { padding-top: 7px; }
+  .pfig .pc.new.target { outline: 2px solid #00c853; outline-offset: -2px; box-shadow: inset 0 0 0 4px #ffcf4d; }
+  .wr-violet { --wr-fill: #533872; --wr-ink: #f0d8ff; }
+  .wr-mint   { --wr-fill: #1c564e; --wr-ink: #a7f6de; }
+  .wr-rose   { --wr-fill: #69334e; --wr-ink: #ffd0e6; }
+  .wr-gold   { --wr-fill: #66541e; --wr-ink: #fae29a; }
+  .wr-indigo { --wr-fill: #3b417b; --wr-ink: #d9dcff; }
+  .wr-lime   { --wr-fill: #385922; --wr-ink: #d3f2ad; }
+  .wr-blue   { --wr-fill: #204a76; --wr-ink: #c6e4ff; }
+  .wr-orange { --wr-fill: #743d25; --wr-ink: #ffdac0; }
+  .wr-shared { --wr-fill: #2c3035; --wr-ink: #e0e4e9; --wr-hatch: repeating-linear-gradient(135deg, transparent 0 4px, #ffffff24 4px 5px); }
+  .pfig .pc.wr:not(.hl) { background-color: var(--wr-fill); color: var(--wr-ink); }
+  .pfig .pc.wr.flag { color: #ffe066; }
+  .pfig .pc.wr-shared { background-image: var(--wr-hatch); }
+  .pfig .pc.wr-shared.weight-two { background-image: linear-gradient(#8e8e8e 3px, transparent 3px), var(--wr-hatch); }
+  .pfig .pregmark { position: absolute; inset: auto auto 1px 2px; font: 700 8px/1 ui-sans-serif, system-ui, sans-serif; color: var(--wr-ink); }
+  .pfig .pcase-mark { inset: auto 1px 1px auto; padding: 0 1px; border-radius: 2px; color: #d5f3ff; background: #102c40; }
+  .pfig .pc.flag:has(.pcase-mark) { box-sizing: border-box; padding-bottom: 4px; }
+  /* Keep a dyed target visibly gray inside its green frame; carry the region color along the bottom. */
+  .pfig .pc.target.weight-two {
+    background-color: #505050;
+    background-image: linear-gradient(#a0a0a0 5px, transparent 5px),
+      linear-gradient(to top, var(--wr-fill, transparent) 7px, transparent 7px), var(--wr-hatch, none);
+    color: #f5f5f5;
+  }
+  .pfig .pc.target.weight-two.new { outline: none; }
+  .wr-token { display: inline-block; padding: 0 5px; margin-inline: 2px; border-radius: 3px; background: var(--wr-fill) var(--wr-hatch, none); color: var(--wr-ink); font-weight: 700; white-space: nowrap; }
+  .wr-token.wr-target { box-shadow: inset 0 0 0 1px #00c853; }
+  .wr-details { flex: 1 0 100%; min-width: 0; border-top: 1px solid #282828; padding-top: 5px; }
+  .wr-details > summary { width: fit-content; cursor: pointer; color: #aeaeae; }
+  .wr-details > summary:hover { color: #e8e8e8; }
+  .wr-detail-body { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px; padding-top: 6px; }
+  .wr-detail-body > :last-child { flex: 1 1 220px; min-width: 0; }
+  .hint-list { margin-bottom: 12px; }
+  .hint-list .hl-head { font-size: 12.5px; color: #cfcfcf; margin-bottom: 6px; }
+  .hint-list .hl-head b { color: #ffe58a; }
+  .hint-item { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; width: 100%; text-align: left; font: inherit; padding: 6px 8px; margin-bottom: 5px; border: 1px solid #2e2e2e; border-radius: 4px; background: #101010; color: #dcdcdc; cursor: pointer; font-size: 12.5px; }
+  .hint-item:hover { border-color: #555; background: #161616; }
+  .hint-item.active { border-color: var(--accent); background: #1a1a06; }
+  .hint-item .hno { color: var(--dim); min-width: 22px; }
+  .hint-item .hev { color: var(--olive-t); }
+  .hint-item .htg { color: #8fe08f; font-weight: 600; }
+  .hint-item .hcost { color: var(--dim); font-size: 11.5px; margin-left: auto; }
+  .hint-item .hgo { color: var(--blue); font-size: 11.5px; }
+  .hint-row { display: flex; align-items: stretch; gap: 6px; margin-bottom: 5px; }
+  .hint-row .hint-item { margin-bottom: 0; flex: 1; min-width: 0; }
+  .hint-apply { flex: none; padding: 0 11px; border: 1px solid var(--accent); border-radius: 4px; background: #1a1a06; color: #ffe58a; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .hint-apply:hover { background: #2b2b0b; }
+  .hint-proof { flex: none; padding: 0 11px; border: 1px solid #3a6ea5; border-radius: 4px; background: #0c1622; color: #9fd0ff; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .hint-proof:hover { background: #14253a; }
+  .alt-box { margin: 0 0 8px 18px; padding: 6px 8px; border-left: 2px solid #3a3a3a; background: #0c0c0c; border-radius: 0 3px 3px 0; }
+  .alt-title { color: var(--dim); font-size: 11.5px; margin-bottom: 4px; line-height: 1.5; }
+  .alt-item { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; font: inherit; padding: 4px 6px; margin: 3px 0; border: 1px solid #2b2b2b; border-radius: 3px; background: #101010; color: #dcdcdc; cursor: pointer; font-size: 12px; }
+  .alt-item:hover { border-color: #555; background: #161616; }
+  .alt-item.active { border-color: var(--accent); background: #1a1a06; }
+  .alt-item .ano { color: var(--dim); min-width: 20px; }
+  .alt-item .hev { color: var(--olive-t); }
+  .alt-item .aact { color: var(--blue); margin-left: auto; font-size: 11px; white-space: nowrap; }
+  .alt-note { color: var(--dim); font-size: 11.5px; margin-top: 4px; }
+  .empty-note { color: var(--dim); font-size: 12.5px; }
+  .err-box { color: #ffb0b0; background: #2a1212; border: 1px solid #5a2828; border-radius: 4px; padding: 8px 10px; font-size: 12.5px; }
+  .edit-tip { color: var(--dim); font-size: 11.5px; margin-top: 6px; }
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: #222; border: 1px solid #555; color: #eee; padding: 7px 14px; border-radius: 4px; font-size: 12.5px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 10; }
+  .toast.show { opacity: 1; }
+</style>
+<link rel="stylesheet" href="review.css?v=3">
+</head>
+<body>
+<div class="wrap" id="toolPage">
+  <header class="tool-header">
+    <div>
+      <h1>提示理解工具 · 14 Minesweeper Variants</h1>
+      <p>上传一张提示截图 → 只保留高亮线索与高亮规则组成限制盘面 → 自己标注雷/空 → 用 CNF / MaxSAT 算出最多能满足几条限制、哪些限制子集、以及对应的见证盘面。</p>
+    </div>
+    <a href="#review" class="review-link" id="reviewEntry" hidden>复习难题 <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <div class="layout">
+    <!-- ============ LEFT ============ -->
+    <div>
+      <div class="panel">
+        <h2>① 截图解析 <small>拖入 / 选择 / Ctrl+V 粘贴</small></h2>
+        <div class="drop" id="drop">
+          <b>拖入提示截图，或点击选择图片</b>
+          <div class="hint">按示例同款深色主题自动识别棋盘尺寸、高亮线索（橄榄色）、高亮规则条（橄榄色）与绿色提示格；识别有误可在下方手动校对</div>
+          <div class="drop-actions">
+            <button type="button" class="primary" id="btnPick">选择图片…</button>
+            <button type="button" id="btnDemo">载入示例截图</button>
+          </div>
+        </div>
+        <input type="file" accept="image/*" id="fileInput" class="file-hidden">
+        <div class="overlay-box" id="overlayBox" style="display:none"><canvas id="overlay"></canvas></div>
+        <div class="parse-msg" id="parseMsg"></div>
+      </div>
+
+      <div class="panel">
+        <h2>② 校对解析结果 <small>点击格子后可改类型/数字</small></h2>
+        <div class="egrid" id="egrid"></div>
+        <div class="edit-toolbar">
+          <div class="row" id="editTypes">
+            <span class="lbl">类型</span>
+            <button type="button" data-t="unknown">未知</button>
+            <button type="button" data-t="clue">线索</button>
+            <button type="button" data-t="hl">高亮线索</button>
+            <button type="button" data-t="flag">旗(雷)</button>
+            <button type="button" data-t="question">问号(安全)</button>
+            <button type="button" data-t="target">提示格</button>
+          </div>
+          <div class="row">
+            <span class="lbl">显示数字</span>
+            <select id="editDigit"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option></select>
+            <span class="lbl" id="editSelLabel">未选中格子</span>
+          </div>
+        </div>
+        <div class="edit-tip">「高亮线索」= 作为约束的线索（橄榄色底）；「线索」= 已翻开但未高亮的盘面事实（安全）；「问号」= 已翻开的安全空格。</div>
+      </div>
+
+      <div class="panel">
+        <h2>③ 高亮规则条</h2>
+        <div id="rulesBox"></div>
+        <div class="rule-add">
+          <button type="button" id="btnAddConn">＋ [C] 八连通</button>
+          <button type="button" id="btnAddQuad">＋ [Q] 无方</button>
+          <button type="button" id="btnAddTriple">＋ [T] 无三连</button>
+          <button type="button" id="btnAddMulti">＋ [M] 多雷</button>
+          <button type="button" id="btnAddLiar">＋ [L] 误差</button>
+          <button type="button" id="btnAddWall">＋ [W] 数墙</button>
+          <button type="button" id="btnAddTotal">＋ [R] 总雷数</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>④ 参与计算的限制</h2>
+        <div class="clist" id="clist"></div>
+        <label class="opt-row"><input type="checkbox" id="optBase" checked> 沿用截图盘面已知事实（已翻开格=安全、旗=雷、问号=安全）</label>
+        <div class="edit-tip">取消勾选某条限制后，它不再计入「最多满足几条」，也不再约束见证盘面。</div>
+      </div>
+    </div>
+
+    <!-- ============ RIGHT ============ -->
+    <div>
+      <div class="panel">
+        <h2 id="mainBoardHeading" tabindex="-1">限制盘面 <small id="boardMode"></small></h2>
+        <div class="rulebars" id="rulebars"></div>
+        <div class="ev-sum" id="evSum"></div>
+        <div class="hint-box" id="hintBox" style="display:none"></div>
+        <div class="hint-list" id="hintList"></div>
+        <div class="board-wrap">
+          <div class="board" id="board"></div>
+        </div>
+        <div class="legend" id="legend"></div>
+        <div class="board-foot">
+          <button type="button" id="btnAutoHint">自动计算提示</button>
+          <button type="button" id="btnClear">清空我的标注</button>
+          <button type="button" id="btnReturn" style="display:none">← 返回标注（继续修改）</button>
+          <label class="watch-toggle" title="勾选后自动识别共享窗口的盘面；取消勾选只暂停追踪，保留屏幕共享"><input type="checkbox" id="optWatch"> 自动追踪游戏窗口</label>
+          <button type="button" id="btnWatchSnap" title="使用浏览器自带的屏幕共享（getDisplayMedia）立即抓取一帧游戏窗口画面并识别盘面（无需开启自动追踪）">手动追踪游戏窗口</button>
+          <button type="button" id="btnWatchStop" style="display:none" title="停止浏览器屏幕共享；之后再次追踪会重新请求选择窗口">停止共享</button>
+          <button type="button" id="btnReplay" class="primary" hidden title="重试同一关并恢复当前旗子和已翻开的格子；如有红色误点会跳过">问心无愧</button>
+          <button type="button" id="btnAutoPlay" class="primary" hidden title="每轮批量点击确定格；只有一个确定格且无法一步推出时，记录难题并停下">自动游玩</button>
+          <span class="small muted" id="replayInfo" role="status"></span>
+          <span class="small muted" id="watchInfo"></span>
+          <span class="small muted" id="calcInfo"></span>
+        </div>
+        <div id="reviewShelf" hidden>
+          <div class="board-foot">
+            <button type="button" id="btnRecordProblem" title="保存工具中当前显示的局面">记录难题</button>
+            <a href="#review" class="review-link review-link-small">复习难题 <span aria-hidden="true">↗</span></a>
+            <label class="watch-toggle"><input type="checkbox" id="optRecordViewedProof" checked> 查看证明时自动记录</label>
+            <label class="watch-toggle" title="开启后，查看证明不会自动写入错题本"><input type="checkbox" role="switch" id="optDeveloperMode"> 开发者模式</label>
+            <span class="small muted" id="recordProblemInfo" role="status"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" id="proofPanel" style="display:none">
+        <h2>形式化证明 <small>自动校验</small></h2>
+        <div id="proofBox"></div>
+      </div>
+      <div class="panel" id="propertyPanel" style="display:none">
+        <h2>局部性质搜索 <small>未知格集合的精确雷数</small></h2>
+        <div id="propertyStatus" class="small" role="status"></div>
+        <div id="propertyResults" style="max-height:640px;overflow:auto;margin-top:10px"></div>
+        <form id="propertyQueryForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+          <input id="propertyCells" aria-label="查询未知格集合" placeholder="任意集合，例如 (6,2),(6,4),(7,2)" style="flex:1;min-width:260px">
+          <button type="submit">查询集合雷数范围</button>
+        </form>
+        <div id="propertyQueryResult" class="small" role="status"></div>
+      </div>
+
+      <div class="panel">
+        <h2>计算结果 <small>MaxSAT：最多满足的限制条数</small></h2>
+        <div id="resultBox"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<main class="rv-page" id="reviewPage" hidden>
+  <nav class="rv-nav" aria-label="页面导航">
+    <a href="#" id="reviewBack"><span aria-hidden="true">←</span> 返回提示工具</a>
+    <span class="rv-kicker">14 MINESWEEPER VARIANTS</span>
+  </nav>
+  <header class="rv-header">
+    <div>
+      <div class="rv-kicker rv-eyebrow">难题档案</div>
+      <h1 id="reviewTitle" tabindex="-1">复习难题</h1>
+      <p>回到当时的盘面，自己推一次。卡住时，再打开原提示。</p>
+    </div>
+    <dl class="rv-stats">
+      <div><dt>已归档</dt><dd id="reviewTotal">—</dd></div>
+      <div><dt>已复习</dt><dd id="reviewDoneCount">—</dd></div>
+    </dl>
+  </header>
+
+  <div class="rv-layout">
+    <section class="rv-catalog rv-panel" aria-labelledby="reviewCatalogTitle">
+      <div class="rv-catalog-head">
+        <h2 id="reviewCatalogTitle">题目目录</h2>
+        <div class="rv-filters">
+          <label class="rv-search"><span class="rv-sr">搜索难题</span>
+            <input id="reviewSearch" type="search" placeholder="搜索编号、关卡或坐标">
+          </label>
+          <label><span class="rv-sr">题目来源</span>
+            <select id="reviewSource">
+              <option value="">全部来源</option>
+              <option value="proof">证明归档</option>
+              <option value="manual">手动记录</option>
+              <option value="autoplay">自动游玩</option>
+            </select>
+          </label>
+          <label class="rv-check"><input type="checkbox" id="reviewOnlyPending"> 仅未复习</label>
+        </div>
+        <p id="reviewCount" class="rv-count" role="status">按记录时间倒序</p>
+        <fieldset class="rv-view-settings">
+          <legend>盘面显示</legend>
+          <label class="rv-check"><input type="checkbox" id="reviewOnlyReduced" role="switch"> 仅显示简化盘面</label>
+          <label class="rv-check"><input type="checkbox" id="reviewMaskClues" role="switch"> 简化盘面的非提示数字显示为 ×</label>
+        </fieldset>
+      </div>
+      <ul id="reviewList" class="rv-list" aria-label="已归档题目"></ul>
+    </section>
+
+    <section class="rv-workspace" aria-label="复习工作区">
+      <div id="reviewMessage" class="rv-panel rv-message">
+        <p id="reviewMessageText" role="status">正在读取难题…</p>
+        <button type="button" id="reviewRetry" hidden>重试</button>
+        <a href="http://127.0.0.1:8769/#review" id="reviewLocalLink" hidden>打开本地复习页</a>
+      </div>
+      <article id="reviewProblem" class="rv-panel rv-problem" hidden>
+        <header class="rv-problem-head">
+          <div>
+            <div class="rv-problem-meta"><span id="reviewProblemNumber" class="mono"></span><span id="reviewProblemMeta"></span></div>
+            <h2 id="reviewProblemTitle" tabindex="-1"></h2>
+            <p id="reviewProblemIntro"></p>
+          </div>
+          <button type="button" id="reviewDone"></button>
+        </header>
+        <div class="rv-practice">
+          <p id="reviewBoardPlaceholder" class="rv-figure rv-placeholder" role="status" hidden></p>
+          <div class="rv-figure">
+            <div id="reviewBoard" class="rv-board" role="grid" aria-label="练习盘面" aria-describedby="reviewBoardHelp"></div>
+            <div class="rv-legend" aria-label="盘面图例">
+              <span id="reviewTargetLegend"><i class="rv-key rv-key-target"></i>目标格</span>
+              <span><i class="rv-key rv-key-flag" aria-hidden="true">⚑</i>已知雷</span>
+              <span><i class="rv-key rv-key-safe" aria-hidden="true">×</i>已知空</span>
+              <span id="reviewClueLegend" hidden><i class="rv-key rv-key-clue"></i>原提示线索</span>
+            </div>
+          </div>
+          <aside class="rv-controls" aria-label="复习操作">
+            <section id="reviewMarkPanel" class="rv-control-card">
+              <h3>练习标注</h3>
+              <div class="rv-modes" role="group" aria-label="标注方式">
+                <button type="button" data-mark="mine" aria-pressed="true">标雷</button>
+                <button type="button" data-mark="safe" aria-pressed="false">标空</button>
+                <button type="button" data-mark="erase" aria-pressed="false">擦除</button>
+              </div>
+              <p id="reviewBoardHelp">点按未知格进行标注。用方向键在盘面内移动，按空格标注。</p>
+              <div class="rv-mark-footer">
+                <span id="reviewMarkCount" class="mono" role="status"></span>
+                <button type="button" id="reviewClear">清空标注</button>
+              </div>
+            </section>
+            <section class="rv-control-card">
+              <h3>复盘</h3>
+              <p id="reviewRules"></p>
+              <p id="reviewHintText" hidden></p>
+              <div class="rv-actions">
+                <button type="button" id="reviewHint" aria-expanded="false" aria-controls="reviewHintText">查看原提示</button>
+                <button type="button" id="reviewSimplify" aria-controls="reviewReduction" hidden>简化盘面</button>
+                <button type="button" id="reviewProofButton" aria-expanded="false" aria-controls="reviewProofPanel">查看证明</button>
+                <button type="button" id="reviewOpen">打开原盘面 <span aria-hidden="true">↗</span></button>
+              </div>
+              <p id="reviewSimplifyStatus" role="status"></p>
+              <div id="reviewReduction" hidden>
+                <p id="reviewReductionSummary" role="status"></p>
+                <p id="reviewReductionBoundary"></p>
+                <details id="reviewReductionSteps">
+                  <summary>查看删减步骤</summary>
+                  <p id="reviewReductionStep" role="status"></p>
+                  <div class="rv-actions">
+                    <button type="button" id="reviewReductionPrev">上一步</button>
+                    <button type="button" id="reviewReductionNext">下一步</button>
+                  </div>
+                </details>
+              </div>
+              <p id="reviewActionStatus" role="status"></p>
+            </section>
+          </aside>
+        </div>
+      </article>
+      <section class="rv-panel rv-proof-panel" id="reviewProofPanel" aria-labelledby="reviewProofTitle" hidden>
+        <header>
+          <h2 id="reviewProofTitle" tabindex="-1">形式化证明</h2>
+          <button type="button" id="reviewCloseProof">收起证明</button>
+        </header>
+        <div id="reviewProofBox" aria-busy="false"></div>
+      </section>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script src="templates.js?v=13"></script>
+<script src="sample.js"></script>
+<script src="engine.js?v=15"></script>
+<script src="theory_conn.js?v=2"></script>
+<script id="proofOutsideScript" src="outside_rules.js?v=6"></script>
+<script src="minisat_js.js"></script>
+<script src="ihs.js?v=12"></script>
+<script id="proofShortestScript" src="proof_shortest.js?v=1"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=15"></script>
+<script id="proofCostScript" src="proof_cost.js?v=11"></script>
+<script id="proofStateScript" src="proof_state.js?v=4"></script>
+<script id="proofCountCoreScript" src="count_bounds_core.js?v=3"></script>
+<script id="proofWeightedScript" src="weighted_counts.js?v=7"></script>
+<script id="proofLinearScript" src="linear_bounds.js?v=7"></script>
+<script id="proofMineScript" src="mine_rules.js?v=4"></script>
+<script id="proofLiarScript" src="liar_counts.js?v=10"></script>
+<script id="proofWallScript" src="wall_chain.js?v=7"></script>
+<script id="proofCoreScript" src="proof_core.js?v=12"></script>
+<script id="proofPositionsScript" src="wall_position_cases.js?v=2"></script>
+<script id="proofCoverScript" src="wall_group_cover.js?v=1"></script>
+<script id="proofRulesScript" src="proof_rules.js?v=29"></script>
+<script id="proofWallPlanScript" src="wall_card_plan.js?v=2"></script>
+<script id="proofOperatorsScript" src="proof_operators.js?v=23"></script>
+<script id="proofCasesScript" src="proof_cases.js?v=5"></script>
+<script id="proofCertificateScript" src="proof_certificate.js?v=46"></script>
+<script id="proofCountScript" src="count_bounds.js?v=52"></script>
+<script id="proofSearchScript" src="proof_search.js?v=72"></script>
+<script id="proofViewScript" src="proof_view.js?v=45"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=103"></script>
+<script id="proofLiarViewScript" src="proof_liar_view.js?v=18"></script>
+<script id="proofRenderScript" src="proof_render.js?v=66"></script>
+<script id="proofPropertiesScript" src="property_search.js?v=1"></script>
+<script id="proofMainScript" src="prover.js?v=76"></script>
+<script src="replay.js?v=12"></script>
+<script src="review.js?v=9"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const E = window.HintEngine;
+  const TPL_KEYS_CELL = ['0','1','2','3','4','5','6','7','8','9','?'];
+
+  // ---------- templates ----------
+  const TPL = {}; // char -> Uint8Array(576)
+  (function initTpl() {
+    const src = { ...window.HINT_TEMPLATES, ...window.REPLAY_TEMPLATES, ...window.CELL_DIGIT_TEMPLATES };
+    for (const k of Object.keys(src)) {
+      const a = new Uint8Array(576);
+      for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) a[i * 24 + j] = src[k][i][j] === '1' ? 1 : 0;
+      TPL[k] = a;
+    }
+  })();
+
+  // ---------- state ----------
+  const S = {
+    N: 8,
+    parsed: [],
+    rules: [],          // {kind:'conn'|'quad'|'multi'|'liar'|'total'|'none', value:number|null, img:dataUrl|null}
+    enabled: {},        // id -> bool (missing = true)
+    useBaseFacts: true,
+    marks: [],
+    view: 'annot',      // 'annot' | 'witness'
+    selectedMask: null,
+    result: null,
+    editSel: -1,
+    geo: null,          // parsed geometry in analysis-canvas coords {W,H,rows,cols}
+    parseMsg: '',
+    parseBase: '',
+    parseErr: false,
+    autoHintInfo: null, // {evidence:[labels], targets:[{cell,value}], cost, ms}
+    hintEnum: null,     // {entries:[{cost,evidence:[{kind,cell,value,label}],targets:[{cell,value,label}]}], unfound, cost, maxCost, ms}
+    hintApplied: -1,
+    highlightMode: false, highlightCell: null,
+    altState: null,     // {tail,targetCell,targetVal,cost,loading,error,list:[{cost,evidence}],total,shown}
+    appliedEvidence: null,
+    lastParsedSig: null,
+    calcPending: false,
+    calcSeq: 0,
+    calcTimer: null,
+    busy: false,
+  };
+
+  function cellRC(i) { return [Math.floor(i / S.N), i % S.N]; }
+  function cellRC1(i) { const [r, c] = cellRC(i); return [r + 1, c + 1]; }
+  function rcIdx(r, c) { return r * S.N + c; }
+  function defaultParsed(n) { return Array.from({ length: n }, () => ({ type: 'unknown', value: null })); }
+  function getTargetIdx() { return S.highlightCell ?? S.counterTest?.cell ?? S.parsed.findIndex(p => p.type === 'target'); }
+  const hasMulti = () => S.rules.some(r => r.kind === 'multi');
+  const hasLiar = () => S.rules.some(r => r.kind === 'liar');
+  const hasWall = () => S.rules.some(r => r.kind === 'wall');
+  const modeSuffix = (multi, liar, wall) => wall ? '/wall' : multi ? (liar ? '/multi-liar' : '/multi') : liar ? '/liar' : '';
+  const solverSuffix = () => modeSuffix(hasMulti(), hasLiar(), hasWall());
+  const displayClue = value => value == null ? '?' : hasWall() ? E.wallLabel(value) : String(value);
+  const displayClueOnBoard = value => hasWall() && value != null ? E.wallLabel(value, true) : displayClue(value);
+  const editorTotal = () => E.readTotal(S.N, S.rules, true);
+  function boardInputError({ error } = editorTotal()) {
+    if (error) return error;
+    if (hasWall() && (hasMulti() || hasLiar())) return '[W] 不能与 [M] 或 [L] 同时解释线索，请校对规则。';
+    const invalid = S.parsed.findIndex(p => ['clue', 'hl'].includes(p.type) && !E.clueCode(p.value ?? -1, hasWall()));
+    return invalid < 0 ? null : `请先校对线索 (${cellRC1(invalid).join(',')}) 的数字。`;
+  }
+
+  function resetBoard(N, parsed, rules, highlightMode = false) {
+    if (S.calcTimer) { clearTimeout(S.calcTimer); S.calcTimer = null; }
+    S.calcPending = false;
+    S.calcSeq = (S.calcSeq || 0) + 1;
+    S.N = N;
+    S.parsed = parsed || defaultParsed(N * N);
+    S.rules = rules || [];
+    S.enabled = {};
+    S.marks = new Int8Array(N * N);
+    S.view = 'annot';
+    S.selectedMask = null;
+    S.editSel = -1;
+    S.result = null;
+    S.counterTest = null;
+    S.highlightMode = highlightMode;
+    syncHintBoard(true);
+    S.parseBase = '';
+  }
+
+  // ---------- constraints & facts ----------
+  function getAllConstraints() {
+    const out = [];
+    const N = S.N, multi = hasMulti(), liar = hasLiar(), wall = hasWall();
+    for (let i = 0; i < N * N; i++) {
+      const p = S.parsed[i];
+      if (p.type === 'hl' && p.value != null && (!wall || E.WALL_VALUES.includes(p.value))) {
+        const [r, c] = cellRC1(i);
+        out.push({ id: 'c' + i, kind: 'clue', cell: i, value: p.value, multi, liar, wall, label: `线索 (${r},${c})=${displayClue(p.value)}`, short: `(${r},${c})=${displayClue(p.value)}` });
+      }
+    }
+    let hasConn = false, hasQuad = false;
+    for (const r of S.rules) {
+      if (r.kind === 'conn' && !hasConn) {
+        hasConn = true;
+        out.push({ id: 'conn', kind: 'conn', label: '[C] 八连通', short: '[C] 八连通' });
+      } else if (r.kind === 'triple' && !out.some(c => c.kind === 'triple')) {
+        out.push({ id: 'triple', kind: 'triple', label: '[T] 无三连', short: '[T] 无三连' });
+      } else if (r.kind === 'outside' && !out.some(c => c.kind === 'outside')) {
+        out.push({ id: 'outside', kind: 'outside', label: '[O] 外部', short: '[O] 外部' });
+      } else if (r.kind === 'quad' && !hasQuad) {
+        hasQuad = true;
+        out.push({ id: 'quad', kind: 'quad', label: '[Q] 无方', short: '[Q] 无方' });
+      }
+    }
+    const { total } = editorTotal();
+    if (total != null) out.push({ id: 'total', kind: 'total', value: total, label: `[R] 总雷数=${total}`, short: `[R] 总雷数=${total}` });
+    return out;
+  }
+  function getEnabledConstraints(all) { return all.filter(c => S.enabled[c.id] !== false); }
+
+  function buildFacts() {
+    const n = S.N * S.N;
+    const f = new Int8Array(n).fill(-1);
+    for (let i = 0; i < n; i++) {
+      const p = S.parsed[i];
+      if (S.useBaseFacts) {
+        if (p.type === 'clue' || p.type === 'hl' || p.type === 'question') f[i] = 0;
+        else if (p.type === 'flag') f[i] = 1;
+      }
+      const m = S.marks[i];
+      if (m === 1) f[i] = 1; else if (m === 2) f[i] = 0;
+    }
+    return f;
+  }
+
+  // ---------- recompute ----------
+  const solveCache = new Map();
+  function solveMaxCached(N, facts, cons) {
+    const key = N + '|' + Array.from(facts).join('') + '|' +
+      cons.map(c => c.kind === 'clue' ? ('c' + c.cell + ':' + c.value + modeSuffix(c.multi, c.liar, c.wall)) : (c.kind === 'total' ? ('t' + c.value) : c.kind)).join(',');
+    if (solveCache.has(key)) return solveCache.get(key);
+    const res = window.HintEngine.solveMax(N, facts, cons);
+    if (solveCache.size >= 48) solveCache.delete(solveCache.keys().next().value);
+    solveCache.set(key, res);
+    return res;
+  }
+
+  function performRecompute() {
+    const all = getAllConstraints();
+    const cons = getEnabledConstraints(all);
+    const facts = buildFacts();
+    let res = null, err = null, highlightError = null;
+    const inputError = boardInputError();
+    try {
+      err = inputError;
+      if (!err) res = solveMaxCached(S.N, facts, cons);
+    } catch (e) { err = e && e.message ? e.message : String(e); }
+    const highlightTargets = new Map();
+    if (S.highlightMode && S.useBaseFacts && cons.length && !inputError) {
+      if ((res && res.max !== cons.length) || cons.some(c => c.kind === 'clue' && facts[c.cell] !== 0)) {
+        highlightError = '高亮线索与当前盘面不一致，请校对。';
+      } else try {
+        const forced = window.HintIhs.computeBackbone(S.N, facts, cons);
+        if (forced.err) highlightError = '高亮线索与当前盘面不一致，请校对。';
+        for (const t of forced.backbone || []) if (['target','unknown'].includes(S.parsed[t.cell].type))
+          highlightTargets.set(t.cell, t.value);
+      } catch (e) { highlightError = '高亮提示计算失败：' + e.message; }
+    }
+    S.result = { res, err, all, cons, facts, highlightTargets, highlightError: inputError || highlightError };
+    if (res && res.results.length) {
+      if (!res.results.some(r => r.mask === S.selectedMask)) S.selectedMask = res.results[0].mask;
+    } else {
+      S.selectedMask = null;
+      S.view = 'annot';
+    }
+    if (S.view === 'witness' && (!res || !res.results.length)) S.view = 'annot';
+  }
+
+  function recompute(keepRuleInput = false) {
+    syncHintBoard();
+    // synchronous path (structural edits: parsing, rules, constraint checkboxes)
+    if (S.calcTimer) { clearTimeout(S.calcTimer); S.calcTimer = null; }
+    S.calcSeq++;
+    S.calcPending = false;
+    performRecompute();
+    renderAll(keepRuleInput);
+  }
+
+  // Annotation clicks: paint the new mark immediately, then solve in a deferred task
+  // (the heavy [C]/[R] SAT work no longer blocks the click feedback).
+  function recomputeAsync() {
+    syncHintBoard();
+    if (S.calcTimer) clearTimeout(S.calcTimer);
+    const seq = ++S.calcSeq;
+    S.calcPending = true;
+    S.selectedMask = null;
+    S.view = 'annot';
+    renderAll();
+    S.calcTimer = setTimeout(() => {
+      S.calcTimer = null;
+      if (seq !== S.calcSeq) return;
+      const t0 = performance.now();
+      performRecompute();
+      S.calcPending = false;
+      S.lastCalcMs = Math.round(performance.now() - t0);
+      renderAll();
+    }, 35);
+  }
+
+  function getSelectedResult() {
+    const res = S.result && S.result.res;
+    if (!res) return null;
+    return res.results.find(r => r.mask === S.selectedMask) || res.results[0] || null;
+  }
+
+  // =====================================================================
+  //  IMAGE PARSING
+  // =====================================================================
+  function iou(a, b) {
+    let inter = 0, uni = 0;
+    for (let i = 0; i < 576; i++) {
+      const x = a[i], y = b[i];
+      if (x & y) inter++;
+      if (x | y) uni++;
+    }
+    return uni ? inter / uni : 0;
+  }
+
+  function matchGlyph(mask, w, h, bx0, by0, bx1, by1, keys, useCellDigitTemplates = false) {
+    const gw = bx1 - bx0 + 1, gh = by1 - by0 + 1;
+    const nm = new Uint8Array(576);
+    for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) {
+      let cov = 0;
+      for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
+        const yy = by0 + Math.min(gh - 1, Math.floor((i + (a + 0.5) / 4) * gh / 24));
+        const xx = bx0 + Math.min(gw - 1, Math.floor((j + (b + 0.5) / 4) * gw / 24));
+        cov += mask[yy * w + xx] ? 1 : 0;
+      }
+      nm[i * 24 + j] = cov >= 8 ? 1 : 0;
+    }
+    let bestKey = null, bestScore = -1, nextScore = -1;
+    for (const k of keys) {
+      const variant = useCellDigitTemplates && TPL['cell:' + k];
+      const sc = variant ? Math.max(iou(nm, TPL[k]), iou(nm, variant)) : iou(nm, TPL[k]);
+      if (sc > bestScore) { nextScore = bestScore; bestScore = sc; bestKey = k; }
+      else nextScore = Math.max(nextScore, sc);
+    }
+    return { key: bestKey, score: bestScore, nextScore, mask: nm };
+  }
+
+  function matchCellGlyph(mask, w, h, x0, y0, x1, y1) {
+    const digits = [];
+    const height = y1 - y0 + 1;
+    if (x1 - x0 + 1 > height * 0.72) {
+      let start = -1, top = h, bottom = -1;
+      for (let x = x0; x <= x1 + 1; x++) {
+        let t = h, b = -1;
+        if (x <= x1) for (let y = y0; y <= y1; y++) if (mask[y * w + x]) { t = Math.min(t, y); b = y; }
+        if (b >= t) {
+          if (start < 0) start = x;
+          top = Math.min(top, t); bottom = Math.max(bottom, b);
+        } else if (start >= 0) {
+          digits.push([start, top, x - 1, bottom]);
+          start = -1; top = h; bottom = -1;
+        }
+      }
+      if (digits.length === 2 && digits.every(d => d[3] - d[1] + 1 >= height * 0.75)) {
+        const [a, b] = digits.map(d => matchGlyph(mask, w, h, ...d, TPL_KEYS_CELL, true));
+        if (a.key === '1' && /^[0123]$/.test(b.key) && Math.min(a.score, b.score) >= 0.6)
+          return { key: a.key + b.key, score: Math.min(a.score, b.score) };
+      }
+    }
+    return matchGlyph(mask, w, h, x0, y0, x1, y1, TPL_KEYS_CELL);
+  }
+
+  function matchWallGlyph(mask, w, h, x0, y0, x1, y1) {
+    function bands(start, end, hasInk) {
+      const out = [];
+      for (let i = start; i <= end; i++) {
+        if (!hasInk(i)) continue;
+        if (out.at(-1)?.[1] === i - 1) out.at(-1)[1] = i;
+        else out.push([i, i]);
+      }
+      return out;
+    }
+    const lines = bands(y0, y1, y => {
+      for (let x = x0; x <= x1; x++) if (mask[y * w + x]) return true;
+      return false;
+    });
+    if (lines.length > 2) return null;
+    const digits = [];
+    const lineLengths = [];
+    for (const [top, bottom] of lines) {
+      const spans = bands(x0, x1, x => {
+        for (let y = top; y <= bottom; y++) if (mask[y * w + x]) return true;
+        return false;
+      });
+      lineLengths.push(spans.length);
+      for (const [left, right] of spans) {
+        let t = top, b = bottom;
+        const rowHasInk = y => {
+          for (let x = left; x <= right; x++) if (mask[y * w + x]) return true;
+          return false;
+        };
+        while (t < b && !rowHasInk(t)) t++;
+        while (b > t && !rowHasInk(b)) b--;
+        if (b - t + 1 < (bottom - top + 1) * 0.75) return null;
+        digits.push(matchGlyph(mask, w, h, left, t, right, b, TPL_KEYS_CELL, true));
+      }
+    }
+    const key = digits.map(d => d.key).join('');
+    // The original game prints three or four segments on two lines, two on top.
+    if (!E.WALL_VALUES.includes(Number(key)) || key !== String(Number(key)) ||
+        (lines.length === 2 && !(lineLengths[0] === 2 && digits.length >= 3 && digits.length <= 4))) return null;
+    return { key, score: Math.min(...digits.map(d => d.score)) };
+  }
+
+  // Parse the screenshot Image into board & rules.
+  function parseImage(img, replay) {
+    const W0 = img.naturalWidth || img.width, H0 = img.naturalHeight || img.height;
+    const scale = Math.min(1, 2400 / Math.max(W0, H0));
+    const W = Math.max(1, Math.round(W0 * scale)), H = Math.max(1, Math.round(H0 * scale));
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, W, H);
+    const data = ctx.getImageData(0, 0, W, H).data;
+    const px = (x, y) => { const i = (y * W + x) * 4; return [data[i], data[i + 1], data[i + 2]]; };
+    const isWhiteAt = (x, y, thr) => { const i = (y * W + x) * 4; return data[i] >= thr && data[i + 1] >= thr && data[i + 2] >= thr; };
+    // --- grid lines: rows/cols with a long thin white run ---
+    // (try several whiteness thresholds so downscaled / antialiased screenshots still work)
+    // Bridge small gaps (<= gap px) so light-yellow doodle strokes crossing a grid
+    // line do not break the white run used to detect that grid line.
+    // Grid-line detection must survive the user's yellow brush: the brush is translucent, so
+    // a white line under yellow becomes e.g. (255,255,128); an opaque pure-yellow stroke stays
+    // (255,255,0). Count both as "line pixels" so the run is not broken by doodles.
+    const isLineAt = (x, y, thr) => {
+      const i = (y * W + x) * 4;
+      const r_ = data[i], g_ = data[i + 1], b_ = data[i + 2];
+      if (r_ >= thr && g_ >= thr && b_ >= thr) return true;
+      return r_ >= 185 && g_ >= 185 && Math.abs(r_ - g_) <= 40 && b_ < Math.min(r_, g_) - 8;
+    };
+    const retry = replay?.findRetry ? GameReplay.retryPoint(isWhiteAt, W, H, H * 0.29, isLineAt) : null;
+    const viewport = replay?.viewport || retry?.viewport;
+    if (viewport) {
+      const dialog = GameReplay.dialogSampler(px, W, H, viewport);
+      if (dialog) return { dialog: true, confirmation: GameReplay.confirmationPoint(dialog, W, H, viewport) };
+    }
+    function longestRunRow(y, thr, gap) { let b = 0, c = 0, g = 0; for (let x = 0; x < W; x++) { if (isLineAt(x, y, thr)) { c += 1 + g; g = 0; if (c > b) b = c; } else { g++; if (g > gap) { c = 0; g = 0; } } } return b; }
+    function longestRunCol(x, thr, gap) { let b = 0, c = 0, g = 0; for (let y = 0; y < H; y++) { if (isLineAt(x, y, thr)) { c += 1 + g; g = 0; if (c > b) b = c; } else { g++; if (g > gap) { c = 0; g = 0; } } } return b; }
+
+    function lineCenters(vals, thr, maxThick) {
+      const out = [];
+      let s = -1;
+      for (let i = 0; i <= vals.length; i++) {
+        const ok = i < vals.length && vals[i] >= thr;
+        if (ok) { if (s < 0) s = i; }
+        else if (s >= 0) {
+          const e = i - 1;
+          if (e - s + 1 <= maxThick) out.push((s + e) / 2);
+          s = -1;
+        }
+      }
+      return out;
+    }
+    function findChain(centers) {
+      const cs = centers.slice().sort((a, b) => a - b);
+      if (cs.length < 3) return null;
+      let best = null, bestStep = Infinity;
+      for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
+        const step = cs[j] - cs[i];
+        if (step < 16) continue;
+        const tol = Math.max(2, step * 0.12);
+        const chain = [cs[i], cs[j]];
+        let last = cs[j];
+        for (;;) {
+          let found = null, bd = Infinity;
+          for (const c of cs) { const d = Math.abs(c - (last + step)); if (d <= tol && d < bd && !chain.includes(c)) { bd = d; found = c; } }
+          if (found == null) break;
+          chain.push(found); last = found;
+        }
+        last = cs[i];
+        for (;;) {
+          let found = null, bd = Infinity;
+          for (const c of cs) { const d = Math.abs(c - (last - step)); if (d <= tol && d < bd && !chain.includes(c)) { bd = d; found = c; } }
+          if (found == null) break;
+          chain.unshift(found); last = found;
+        }
+        chain.sort((a, b) => a - b);
+        let ok = true;
+        for (let k = 2; k < chain.length; k++) { if (Math.abs((chain[k] - chain[k - 1]) - step) > tol) { ok = false; break; } }
+        if (!ok) continue;
+        if (!best || chain.length > best.length || (chain.length === best.length && step < bestStep)) { best = chain; bestStep = step; }
+      }
+      return best;
+    }
+    // A footer or toolbar can fall one cell-width beyond the board and
+    // extend an even chain. Check that a real line spans the other axis.
+    function spansBoard(center, opposite, thr, horizontal) {
+      const first = Math.ceil(opposite[0]), last = Math.floor(opposite.at(-1));
+      const cross = Math.round(center);
+      let hits = 0;
+      for (let p = first; p <= last; p++) {
+        const x = horizontal ? p : cross, y = horizontal ? cross : p;
+        if (isLineAt(x, y, thr)) hits++;
+      }
+      return hits * 4 >= (last - first + 1) * 3;
+    }
+    const square = (r, c) => r && c && r.length === c.length && r.length >= 3 && r.length <= 17;
+    const maxThick = Math.max(8, Math.round(Math.min(W, H) * 0.012));
+    let rows = null, cols = null, lastInfo = '';
+    const gridGap = Math.max(6, Math.round(W * 0.014));
+    for (const thr of [220, 195, 170, 140, 110]) {
+      const rowLR = new Int32Array(H), colLR = new Int32Array(W);
+      for (let y = 0; y < H; y++) rowLR[y] = longestRunRow(y, thr, gridGap);
+      for (let x = 0; x < W; x++) colLR[x] = longestRunCol(x, thr, gridGap);
+      const ys = lineCenters(rowLR, 0.2 * W, maxThick);
+      const xs = lineCenters(colLR, 0.2 * H, maxThick);
+      const rr = findChain(ys), cc = findChain(xs);
+      lastInfo = (rr ? rr.length - 1 : '?') + ' 行 × ' + (cc ? cc.length - 1 : '?') + ' 列';
+      if (square(rr, cc)) { rows = rr; cols = cc; break; }
+      if (rr && cc) {
+        const r = findChain(ys.filter(y => spansBoard(y, cc, thr, true)));
+        const c = findChain(xs.filter(x => spansBoard(x, rr, thr, false)));
+        if (square(r, c)) {
+          const height = r.at(-1) - r[0], width = c.at(-1) - c[0];
+          if (Math.abs(height - width) <= 0.12 * Math.max(height, width)) { rows = r; cols = c; break; }
+        }
+      }
+    }
+    if (!rows || !cols) {
+      // During replay the game can briefly draw neither the dialog nor the board.
+      if (replay?.viewport) return {};
+      throw new Error('没有检测到一致的棋盘网格线（尝试结果：' + lastInfo + '；需要游戏窗口内完整可见的棋盘）');
+    }
+    const N = rows.length - 1;
+
+    // --- cells ---
+    const grid = new Array(N * N);
+    const failed = [], uncertain = [];
+    const clueImages = new Map();
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const x0 = Math.round(cols[c]), x1 = Math.round(cols[c + 1]);
+      const y0 = Math.round(rows[r]), y1 = Math.round(rows[r + 1]);
+      const cw = x1 - x0, ch = y1 - y0;
+      const m = Math.max(2, Math.round(Math.min(cw, ch) * 0.08));
+      const ix0 = x0 + m, ix1 = x1 - m, iy0 = y0 + m, iy1 = y1 - m;
+      const iw = ix1 - ix0, ih = iy1 - iy0;
+      const area = iw * ih;
+      // Game highlight background is exactly (102,102,0); user doodles are a slightly
+      // lighter olive (128,128,0) with lighter edges. Classify olive by area fraction,
+      // not a corner sample, so a doodle stroke crossing the corner cannot fake it.
+      let oliveCnt = 0, redCnt = 0, brushCnt = 0;
+      for (let y = 0; y < ih; y++) for (let x = 0; x < iw; x++) {
+        const i = ((iy0 + y) * W + (ix0 + x)) * 4;
+        const r_ = data[i], g_ = data[i + 1], b_ = data[i + 2];
+        if (Math.abs(r_ - 102) <= 20 && Math.abs(g_ - 102) <= 20 && b_ <= 45 && Math.abs(r_ - g_) <= 12) oliveCnt++;
+        if (r_ >= 65 && g_ < 45 && b_ < 45 && r_ > Math.max(g_, b_) + 45) redCnt++;
+        if (Math.abs(r_ - 128) <= 14 && Math.abs(g_ - 128) <= 14 && Math.abs(r_ - g_) <= 18 && b_ <= 18) brushCnt++;
+      }
+      if (redCnt > area * 0.42) {
+        failed.push(r * N + c);
+        grid[r * N + c] = { type: 'unknown', value: null };
+        continue;
+      }
+      const olive = oliveCnt > area * 0.35;
+      // bg: average 3x3 at top-left inner corner (for green target frame detection)
+      let br = 0, bgc = 0, bb = 0, cnt = 0;
+      for (let dy = 1; dy <= 3; dy++) for (let dx = 1; dx <= 3; dx++) { const [r_, g_, b_] = px(ix0 + dx, iy0 + dy); br += r_; bgc += g_; bb += b_; cnt++; }
+      br /= cnt; bgc /= cnt; bb /= cnt;
+      const green = br < 55 && Math.abs(bgc - 102) < 45 && bb < 55;
+      const gray = bb >= 40 && bb <= 115 && Math.max(Math.abs(br - bb), Math.abs(bgc - bb)) <= 9;
+      const inkThreshold = gray ? Math.max(80, bb + 16) : 80;
+      const mask = new Uint8Array(iw * ih);
+      const ymask = new Uint8Array(iw * ih); // bright yellow pixels (flag glyph or pure-yellow doodle)
+      let glyphCount = 0, yellow = 0, paleYellow = 0;
+      let bx0 = iw, by0 = ih, bx1 = -1, by1 = -1;
+      let yx0 = iw, yy0 = ih, yx1 = -1, yy1 = -1;
+      for (let y = 0; y < ih; y++) {
+        const yy = iy0 + y;
+        for (let x = 0; x < iw; x++) {
+          const xx = ix0 + x;
+          const i = (yy * W + xx) * 4;
+          const r_ = data[i], g_ = data[i + 1], b_ = data[i + 2];
+          const isFlagYellow = r_ > 180 && g_ > 180 && b_ < 70;
+          const lo = Math.min(r_, g_);
+          if (lo > 155 && b_ >= 55 && Math.abs(r_ - g_) < lo * 0.22 && lo - b_ > lo * 0.35) paleYellow++;
+          if (isFlagYellow) {
+            yellow++;
+            ymask[y * iw + x] = 1;
+            if (x < yx0) yx0 = x; if (x > yx1) yx1 = x;
+            if (y < yy0) yy0 = y; if (y > yy1) yy1 = y;
+          }
+          // The yellow brush is translucent: over black it becomes e.g. (128,128,0), over a
+          // white glyph (255,255,128), over a gray "?" a blend of the two. Undo the alpha blend
+          // to recover the underlying grayscale luminance L (brush colour is (255,255,0)):
+          //   r = L(1-a) + 255a,  b = L(1-a)  =>  a = (r-b)/255,  L = 255*b / (255 - r + b)
+          // A painted grey digit can also pass the yellow flag threshold. Keep the masks
+          // independent: opaque yellow has b=0 and contributes nothing to the digit mask.
+          let on;
+          if (olive) on = (r_ > 110 && g_ > 110 && b_ > 30);
+          else if (Math.abs(r_ - g_) <= 30 && Math.min(r_, g_) > b_ + 6) {
+            const den = 255 - r_ + b_;
+            const L = den > 0 ? (255 * b_) / den : 0;
+            on = L > inkThreshold;
+          } else on = Math.max(r_, g_, b_) > inkThreshold;
+          if (on) {
+            mask[y * iw + x] = 1; glyphCount++;
+            if (x < bx0) bx0 = x; if (x > bx1) bx1 = x;
+            if (y < by0) by0 = y; if (y > by1) by1 = y;
+          }
+        }
+      }
+      // Pure-yellow (#ffff00) brush strokes share the exact colour of flags, so trust the
+      // flag glyph shape (pole + pennant) rather than colour alone. A doodle X / scribble on
+      // an empty cell scores far below the threshold and is ignored as empty.
+      let isFlag = false;
+      if (!olive && yellow > area * 0.02 && yx1 >= yx0) {
+        const fm = matchGlyph(ymask, iw, ih, yx0, yy0, yx1, yy1, ['F']);
+        if (fm.score >= 0.55) isFlag = true;
+      }
+      // Recompressed phone images retain yellow chroma, but flags can have
+      // substantial blue. Include dim pole/pennant pixels beneath overlays;
+      // require bright coloured ink and a flag shape, not just yellow paint.
+      if (!olive && !isFlag && paleYellow > area * 0.008) {
+        ymask.fill(0); yx0 = iw; yy0 = ih; yx1 = yy1 = -1;
+        for (let y = 0; y < ih; y++) for (let x = 0; x < iw; x++) {
+          const i = ((iy0+y)*W+ix0+x)*4, r = data[i], g = data[i+1], b = data[i+2], lo = Math.min(r,g);
+          if (lo <= 50 || Math.abs(r-g) >= lo*0.26 || lo-b <= Math.max(24,lo*0.25)) continue;
+          ymask[y*iw+x] = 1; yx0=Math.min(yx0,x); yx1=Math.max(yx1,x); yy0=Math.min(yy0,y); yy1=Math.max(yy1,y);
+        }
+        if (yx1 >= yx0) isFlag = matchGlyph(ymask,iw,ih,yx0,yy0,yx1,yy1,['F']).score >= 0.60;
+      }
+      let cell;
+      if (green) {
+        cell = { type: 'target', value: null };
+        uncertain.push(r * N + c);
+      }
+      else if (isFlag) cell = { type: 'flag', value: null };
+      else if (glyphCount < area * 0.006 || bx1 < bx0) cell = { type: 'unknown', value: null };
+      else {
+        // Shared video may already have clipped the blue channel. If the cell has the
+        // translucent yellow brush's core on black, its red/green channels still carry
+        // the glyph underneath: with 50% opacity, L ≈ 2 * min(r,g) - 255. Repair only
+        // inside the existing glyph bounds, and exclude the bright yellow used by flags.
+        if (!olive && brushCnt >= area * 0.01) {
+          for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) {
+            const i = ((iy0 + y) * W + ix0 + x) * 4;
+            const r_ = data[i], g_ = data[i + 1], b_ = data[i + 2];
+            if (Math.min(r_, g_) >= 172 && Math.max(r_, g_) < 225 && Math.abs(r_ - g_) <= 18 && b_ <= 35)
+              mask[y * iw + x] = 1;
+          }
+        }
+        const g = matchCellGlyph(mask, iw, ih, bx0, by0, bx1, by1);
+        clueImages.set(r * N + c, [mask, iw, ih, bx0, by0, bx1, by1]);
+        if (g.score < 0.48) uncertain.push(r * N + c);
+        if (g.key === '?') cell = { type: 'question', value: null };
+        else cell = { type: olive ? 'hl' : 'clue', value: parseInt(g.key, 10) };
+      }
+      grid[r * N + c] = cell;
+    }
+    function readWallCells() {
+      for (const [i, image] of clueImages) {
+        const glyph = matchWallGlyph(...image);
+        const old = uncertain.indexOf(i);
+        if (glyph && glyph.score >= (glyph.key.length === 1 ? 0.48 : 0.6)) {
+          const type = grid[i].type === 'hl' ? 'hl' : 'clue';
+          grid[i] = { type, value: Number(glyph.key) };
+          if (old >= 0) uncertain.splice(old, 1);
+        } else if (grid[i].type !== 'question') {
+          grid[i].value = null;
+          if (old < 0) uncertain.push(i);
+        }
+      }
+    }
+    if (replay) {
+      const rules = viewport && GameReplay.levelRules(isWhiteAt, viewport, N, matchGlyph);
+      if (rules?.wall) readWallCells();
+      else if (rules) grid.forEach((cell, i) => {
+        if (cell.value > (rules.multi ? 12 : 8) + Number(rules.liar) && !uncertain.includes(i)) uncertain.push(i);
+      });
+      return {
+        N, grid, failed, uncertain, geo: { W, H, rows, cols }, retry,
+        level: GameReplay.levelSignature(isWhiteAt, W, H, rows[N]),
+        gameRules: rules ? { ...rules, total: GameReplay.shownMineTotal(isWhiteAt, viewport, rules.total, matchGlyph) } : null,
+      };
+    }
+
+    // --- highlighted rule bars above the board ---
+    const rules = [];
+    const topY = Math.max(0, Math.round(rows[0]));
+    const isOlivePx = (i) => {
+      const r_ = data[i], g_ = data[i + 1], b_ = data[i + 2];
+      return Math.abs(r_ - 102) <= 30 && Math.abs(g_ - 102) <= 30 && b_ <= 35 && Math.abs(r_ - g_) <= 20;
+    };
+    const oliveRowCount = new Int32Array(topY);
+    for (let y = 0; y < topY; y++) { let cc = 0; for (let x = 0; x < W; x++) if (isOlivePx((y * W + x) * 4)) cc++; oliveRowCount[y] = cc; }
+    const bars = [];
+    {
+      let s = -1;
+      for (let y = 0; y <= topY; y++) {
+        const ok = y < topY && oliveRowCount[y] > 0.05 * W;
+        if (ok) { if (s < 0) s = y; }
+        else if (s >= 0) {
+          const e = y - 1, hh = e - s + 1;
+          if (hh >= 8 && hh <= topY * 0.4) {
+            // x extent
+            let xa = W, xb = -1;
+            for (let yy = s; yy <= e; yy++) for (let x = 0; x < W; x++) if (isOlivePx((yy * W + x) * 4)) { if (x < xa) xa = x; if (x > xb) xb = x; }
+            if (xb - xa > 0.15 * W) bars.push({ x1: xa, x2: xb, y1: s, y2: e });
+          }
+          s = -1;
+        }
+      }
+    }
+    const ruleKind = { C: 'conn', O: 'outside', Q: 'quad', T: 'triple', M: 'multi', L: 'liar', W: 'wall', R: 'total' };
+    const ruleLetters = Object.keys(ruleKind);
+    const exactRuleLetters = ruleLetters.filter(c => c !== 'L' && c !== 'W');
+    const isBracket = (g, expected) => g.key === expected && g.score >= 0.6 && g.score - g.nextScore >= 0.18;
+    for (const b of bars) {
+      // tag OCR: white components in left part of the bar
+      const tagW = Math.min(W - 1 - b.x1, Math.round((b.y2 - b.y1 + 1) * 5.5));
+      const tw = tagW, th = b.y2 - b.y1 + 1;
+      const tm = new Uint8Array(tw * th);
+      for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+        const i = ((b.y1 + y) * W + (b.x1 + x)) * 4;
+        tm[y * tw + x] = (data[i] >= 150 && data[i + 1] >= 150 && data[i + 2] >= 150) ? 1 : 0;
+      }
+      const seen = new Uint8Array(tw * th), comps = [];
+      for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
+        const id0 = y * tw + x;
+        if (tm[id0] && !seen[id0]) {
+          const st = [id0]; seen[id0] = 1; let cnt = 0, ax0 = x, ax1 = x, ay0 = y, ay1 = y;
+          while (st.length) {
+            const q = st.pop(); const qy = Math.floor(q / tw), qx = q % tw; cnt++;
+            if (qx < ax0) ax0 = qx; if (qx > ax1) ax1 = qx; if (qy < ay0) ay0 = qy; if (qy > ay1) ay1 = qy;
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+              const ny = qy + dy, nx = qx + dx;
+              if (ny >= 0 && ny < th && nx >= 0 && nx < tw) { const ni = ny * tw + nx; if (tm[ni] && !seen[ni]) { seen[ni] = 1; st.push(ni); } }
+            }
+          }
+          if (cnt >= 20) comps.push({ x0: ax0, x1: ax1, y0: ay0, y1: ay1, cnt });
+        }
+      }
+      comps.sort((a, b2) => a.x0 - b2.x0);
+      let bestK = null, bestS = 0;
+      const matchComp = (cp, keys) => {
+        const bw = cp.x1 - cp.x0 + 1, bh = cp.y1 - cp.y0 + 1;
+        const sub = new Uint8Array(bw * bh);
+        for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) sub[y * bw + x] = tm[(cp.y0 + y) * tw + (cp.x0 + x)];
+        return matchGlyph(sub, bw, bh, 0, 0, bw - 1, bh - 1, keys);
+      };
+      for (let j = 0; j < Math.min(5, comps.length); j++) {
+        const cp = comps[j], bw = cp.x1 - cp.x0 + 1, bh = cp.y1 - cp.y0 + 1;
+        if (bh < th * 0.45 || bw > bh * 1.6) continue;
+        const bracketed = j === 1 && comps[2] &&
+          isBracket(matchComp(comps[0], ['[', ']']), '[') && isBracket(matchComp(comps[2], ['[', ']']), ']');
+        const g = matchComp(cp, bracketed ? ruleLetters : exactRuleLetters);
+        if (bracketed && ['L', 'W'].includes(g.key) && g.score >= 0.78) { bestS = g.score; bestK = g.key; break; }
+        if (g.score > bestS) { bestS = g.score; bestK = g.key; }
+      }
+      const kind = bestS >= 0.7 ? ruleKind[bestK] : 'none';
+      // crop thumbnail from original image
+      let imgUrl = null;
+      try {
+        const sc = W0 / W;
+        const pad = 2;
+        const sx = Math.max(0, Math.floor((b.x1 - pad) * sc)), sy = Math.max(0, Math.floor((b.y1 - pad) * sc));
+        const sw = Math.min(W0 - sx, Math.ceil((b.x2 - b.x1 + 1 + 2 * pad) * sc)), sh = Math.min(H0 - sy, Math.ceil((b.y2 - b.y1 + 1 + 2 * pad) * sc));
+        const oc = document.createElement('canvas'); oc.width = 480; oc.height = Math.max(16, Math.round(480 * sh / sw));
+        oc.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, oc.width, oc.height);
+        imgUrl = oc.toDataURL('image/png');
+      } catch (e) { imgUrl = null; }
+      rules.push({ kind, value: null, img: imgUrl });
+    }
+
+    // Clue modes set the meaning of every clue, including on unhighlighted lines.
+    // Typical lines: "[R] 總雷數: 26 (剩餘雷數/格數: 22/47)" / "[C] 八連通: ..."
+    {
+      const clueModesOnly = rules.length > 0;
+      const yStart = Math.floor(H * 0.08), yEnd = Math.max(yStart + 10, Math.floor(rows[0]) - 3);
+      const xEnd = Math.floor(W * 0.62);
+      if (yEnd > yStart + 10 && xEnd > 60) {
+        const rw = xEnd, rh = yEnd - yStart;
+        const m = new Uint8Array(rw * rh);
+        for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+          const i = ((yStart + y) * W + x) * 4;
+          if (data[i] >= 145 && data[i + 1] >= 145 && data[i + 2] >= 145) m[y * rw + x] = 1;
+        }
+        const seen = new Uint8Array(rw * rh), comps = [];
+        for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+          const id0 = y * rw + x;
+          if (m[id0] && !seen[id0]) {
+            const st = [id0]; seen[id0] = 1;
+            let cnt = 0, ax0 = x, ax1 = x, ay0 = y, ay1 = y;
+            while (st.length) {
+              const q = st.pop(), qy = Math.floor(q / rw), qx = q % rw; cnt++;
+              if (qx < ax0) ax0 = qx; if (qx > ax1) ax1 = qx; if (qy < ay0) ay0 = qy; if (qy > ay1) ay1 = qy;
+              for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                const ny = qy + dy, nx = qx + dx;
+                if (ny >= 0 && ny < rh && nx >= 0 && nx < rw) {
+                  const ni = ny * rw + nx;
+                  if (m[ni] && !seen[ni]) { seen[ni] = 1; st.push(ni); }
+                }
+              }
+            }
+            const bw = ax1 - ax0 + 1, bh = ay1 - ay0 + 1;
+            if (cnt >= 18 && bh >= rh * 0.045 && bh <= rh * 0.42 && bw <= bh * 1.9) {
+              const sub = new Uint8Array(bw * bh);
+              for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < bw; xx++) sub[yy * bw + xx] = m[(ay0 + yy) * rw + (ax0 + xx)];
+              comps.push({ x: ax0, y: ay0, w: bw, h: bh, mask: sub });
+            }
+          }
+        }
+        // group into text lines by vertical overlap
+        comps.sort((a, b) => (a.y + a.h / 2) - (b.y + b.h / 2));
+        const lines = [];
+        for (const cp of comps) {
+          const cy = cp.y + cp.h / 2;
+          let ln = lines.find(L => Math.abs(cy - L.cy) <= Math.max(cp.h, L.h) * 0.55);
+          if (!ln) { ln = { cy, h: cp.h, items: [] }; lines.push(ln); }
+          ln.items.push(cp);
+          ln.cy = ln.items.reduce((a, it) => a + it.y + it.h / 2, 0) / ln.items.length;
+          ln.h = Math.max(ln.h, cp.h);
+        }
+        const DIG = ['0','1','2','3','4','5','6','7','8','9'];
+        function matchItem(cp, keys) {
+          const g = matchGlyph(cp.mask, cp.w, cp.h, 0, 0, cp.w - 1, cp.h - 1, keys);
+          return g;
+        }
+        let foundTotal = false;
+        for (const ln of lines) {
+          ln.items.sort((a, b) => a.x - b.x);
+          // classify every glyph in this line
+          for (const cp of ln.items) {
+            const g = matchItem(cp, exactRuleLetters.concat(DIG));
+            cp.key = g.score >= 0.78 ? g.key : null;
+            cp.score = g.score;
+          }
+          // Rule letters must be among the leading glyphs of the line.
+          let letterIdx = -1, letter = null;
+          const [open, tag, close] = ln.items;
+          if (close && open.w <= open.h * 0.5 && close.w <= close.h * 0.5 &&
+              tag.x - (open.x + open.w) <= ln.h * 0.5 && close.x - (tag.x + tag.w) <= ln.h * 0.5) {
+            const [a, b] = [open, close].map(it => matchItem(it, ['[', ']']));
+            const glyph = matchItem(tag, ruleLetters.concat(DIG));
+            if (isBracket(a, '[') && isBracket(b, ']') && ['L', 'W'].includes(glyph.key) && glyph.score >= 0.78) {
+              letterIdx = 1; letter = glyph.key;
+            }
+          }
+          for (let k = 0; letter === null && k < Math.min(4, ln.items.length); k++) {
+            const it = ln.items[k];
+            if (ruleLetters.includes(it.key)) { letterIdx = k; letter = it.key; break; }
+          }
+          if (!clueModesOnly && letter === 'R' && !foundTotal) {
+            // digits right of the letter; first contiguous digit run = total count
+            const digs = ln.items.filter((it, idx) => idx > letterIdx && it.key && it.key.length === 1 && it.key >= '0' && it.key <= '9');
+            // group into runs by horizontal gap
+            const runs = [];
+            for (const d of digs) {
+              const last = runs[runs.length - 1];
+              if (last && d.x - (last[last.length - 1].x + last[last.length - 1].w) <= ln.h * 1.1) last.push(d);
+              else runs.push([d]);
+            }
+            if (runs.length) {
+              const numStr = runs[0].map(d => d.key).join('');
+              if (/^\d{1,3}$/.test(numStr)) {
+                const val = parseInt(numStr, 10);
+                rules.push({ kind: 'total', value: val, img: null });
+                foundTotal = true;
+              }
+            }
+          }
+          if ((['M', 'L', 'W'].includes(letter) || (!clueModesOnly && ['C', 'O', 'Q', 'T'].includes(letter))) &&
+              !rules.some(r => r.kind === ruleKind[letter])) {
+            rules.push({ kind: ruleKind[letter], value: null, img: null });
+          }
+        }
+        rules.sort((a, b) => Number(a.kind === 'total') - Number(b.kind === 'total'));
+      }
+    }
+
+    if (rules.some(r => r.kind === 'wall')) readWallCells();
+    return { N, grid, rules, geo: { W, H, rows, cols } };
+  }
+
+  function applyParsed(p, msg, isErr, highlightMode = false) {
+    resetBoard(p.N, p.grid, p.rules || [], highlightMode);
+    S.geo = p.geo;
+    S.parseBase = msg || '';
+    S.parseMsg = msg || '';
+    S.parseErr = !!isErr;
+    renderOverlay();
+    recompute();
+  }
+
+  function parsedSignature(p) {
+    return p.N + '|' + p.grid.map(c => c.type + (c.value == null ? '' : c.value)).join(',') +
+      '|' + (p.rules || []).map(r => r.kind + ':' + (r.value == null ? '' : r.value)).join(',');
+  }
+
+  function applyLoadedImage(img, name, opts) {
+    opts = opts || {};
+    try {
+      const p = parseImage(opts.analysisImage || img);
+      const sig = parsedSignature(p);
+      if (opts.onlyIfChanged && sig === S.lastParsedSig) {
+        if (opts.onDone) opts.onDone(false);
+        return;
+      }
+      const nHl = p.grid.filter(c => c.type === 'hl').length;
+      const nClue = p.grid.filter(c => c.type === 'clue').length;
+      const nFlag = p.grid.filter(c => c.type === 'flag').length;
+      const nQ = p.grid.filter(c => c.type === 'question').length;
+      const nT = p.grid.filter(c => c.type === 'target').length;
+      const nRules = p.rules.length;
+      applyParsed(p, (name === 'sample.png' ? '（已载入示例截图，可拖入/选择/粘贴你的截图替换）' : '') + `识别到 ${p.N}×${p.N} 棋盘：高亮线索 ${nHl} 条，普通线索 ${nClue} 格，旗 ${nFlag} 面，问号 ${nQ} 格，提示格 ${nT} 个，高亮规则条 ${nRules} 条。若识别有误，可在下方「校对解析结果」修改。`, false, nHl > 0 && !opts.skipAutoHint);
+      S.lastParsedSig = sig;
+      // store source image for overlay
+      S._img = img;
+      renderOverlay();
+      if (opts.onDone) opts.onDone(true);
+      // no highlighted clue / target in screenshot -> compute the game hint automatically
+      if (!opts.skipAutoHint && nHl === 0 && nT === 0 && (nClue > 0 || nRules > 0)) {
+        const board = syncHintBoard();
+        setTimeout(() => { if (syncHintBoard() === board) runAutoHint(); }, 30);
+      }
+    } catch (e) {
+      // fallback: manual 8x8
+      resetBoard(8, defaultParsed(64), []);
+      S.geo = null; S._img = null;
+      S.parseMsg = '自动解析失败：' + (e && e.message ? e.message : e) + '。已创建空白 8×8 盘面，请在下方手动校对/添加高亮线索与规则。';
+      S.parseErr = true;
+      renderOverlay();
+      recompute();
+      if (opts.onDone) opts.onDone(false, e);
+    }
+  }
+
+  // OCR thresholds and brush removal use the screenshot's original channel values.
+  // Converting a Display P3 screenshot on an sRGB canvas can clip the blue in yellow brush strokes.
+  async function analysisBitmap(img) {
+    try { return await createImageBitmap(img, { colorSpaceConversion: 'none' }); }
+    catch (_) { return img; }
+  }
+
+  function loadImageUrl(url, name, opts) {
+    opts = opts || {};
+    const img = new Image();
+    img.onload = async () => {
+      const bitmap = await analysisBitmap(img);
+      try { applyLoadedImage(img, name, { ...opts, analysisImage: bitmap }); }
+      finally { if (bitmap !== img) bitmap.close(); }
+    };
+    img.onerror = () => {
+      resetBoard(8, defaultParsed(64), []);
+      S.geo = null; S._img = null;
+      S.parseMsg = '图片加载失败（' + (name || url) + '）。可直接手动建盘，或重新选择图片。';
+      S.parseErr = true;
+      renderOverlay();
+      recompute();
+      if (opts.onDone) opts.onDone(false, new Error('图片加载失败'));
+    };
+    img.src = url;
+  }
+
+  // ---------- overlay preview ----------
+  function renderOverlay() {
+    const box = $('overlayBox'), cv = $('overlay');
+    if (!S.geo || !S._img) { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    const { W, H, rows, cols } = S.geo;
+    const dispW = Math.max(200, Math.min(340, box.clientWidth || 340));
+    const scale = dispW / W;
+    const dw = Math.round(W * scale), dh = Math.round(H * scale);
+    cv.width = dw; cv.height = dh;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(S._img, 0, 0, dw, dh);
+    const N = S.N;
+    ctx.lineWidth = 2;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const p = S.parsed[r * N + c];
+      const x = cols[c] * scale, y = rows[r] * scale, w = (cols[c + 1] - cols[c]) * scale, h = (rows[r + 1] - rows[r]) * scale;
+      if (p.type === 'hl') { ctx.strokeStyle = '#ffff66'; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2); }
+      else if (p.type === 'target') { ctx.strokeStyle = '#33ff33'; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2); }
+      else if (p.type === 'flag') { ctx.strokeStyle = 'rgba(255,255,0,.55)'; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2); }
+    }
+  }
+
+  // =====================================================================
+  //  RENDERING
+  // =====================================================================
+  function renderAll(keepRuleInput = false) {
+    renderParseMsg();
+    renderEditGrid();
+    if (!keepRuleInput) renderRules();
+    renderConstraintList();
+    renderHeaderInfo();
+    renderHintList();
+    renderBoard();
+    renderResult();
+  }
+
+  // =====================================================================
+  //  AUTO HINT (uses local native backend with the original app's CSP solver)
+  // =====================================================================
+  const BACKEND_URL = 'http://127.0.0.1:8765';
+  let replayBusy = false;
+  let autoPlayRun = null;
+  const replayOrigin = location.origin === 'http://127.0.0.1:8769' || location.origin === 'http://localhost:8769';
+  async function refreshReplayButton() {
+    if (!replayOrigin || replayBusy || !window.GameReplay) return;
+    let available = false;
+    try {
+      available = (await fetch(BACKEND_URL + '/replay/health', { cache: 'no-store', signal: AbortSignal.timeout(2000) })).ok;
+    } catch (_) { /* the backend is optional */ }
+    if (!replayBusy) $('btnReplay').hidden = $('btnAutoPlay').hidden = !available;
+  }
+
+  async function replayFetch(path, payload, timeout = 18000) {
+    let result;
+    try {
+      const request = payload === null ? { cache: 'no-store' } : {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      };
+      result = await fetch(BACKEND_URL + '/replay/' + path, { ...request, signal: AbortSignal.timeout(timeout) });
+    } catch (_) { throw new Error('本地后端未响应，请检查后端是否在运行。'); }
+    if (!result.ok) {
+      if (result.status === 404 && payload !== null && /^review-problems(?:\/|$)/.test(path)) {
+        throw new Error('当前本地后端不支持这条难题归档请求。请重启新版提示服务，再点「生成证明」或「记录难题」。');
+      }
+      throw new Error((await result.text()).trim() || '本地后端无法执行重放。');
+    }
+    return result;
+  }
+
+  async function replayFrame(findRetry, viewport) {
+    const result = await replayFetch('frame', {});
+    const token = result.headers.get('X-Replay-Token'), windowId = result.headers.get('X-Replay-Window');
+    if (!token || !windowId) throw new Error('后端未返回有效的游戏画面。');
+    const url = URL.createObjectURL(await result.blob());
+    try {
+      const decoded = new Image();
+      decoded.src = url;
+      await decoded.decode();
+      const img = await analysisBitmap(decoded);
+      return { ...parseImage(img, { findRetry, viewport }), token, window: windowId, img };
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  let replayLegacy = false;
+  const replayMoves = async ({ multi, liar, ...board }) => (await replayFetch(
+    replayLegacy ? 'moves' + modeSuffix(multi, liar) : 'moves',
+    replayLegacy ? board : { ...board, ...(multi && { multi: true }), ...(liar && { liar: true }) })).json();
+  async function checkReplayMode(multi, liar) {
+    try { await replayFetch('health' + modeSuffix(multi, liar), null, 2000); }
+    catch (_) { throw new Error(`无法确认本地后端支持 ${liar ? '[L] 误差' : '[M] 多雷'}恢复，未执行重试。请重启本地后端后再试。`); }
+  }
+  async function checkReplayRules(rules) {
+    if (rules.wall && (rules.multi || rules.liar))
+      throw new Error('[W] 暂不能与 [M] 或 [L] 同时解释线索，未执行重试。');
+    const response = await replayFetch('health', null, 2000);
+    const text = await response.text();
+    let capabilities;
+    try { capabilities = JSON.parse(text); } catch (_) { /* legacy backend */ }
+    const active = E.ruleFlags.filter(key => rules[key] === true);
+    if (Array.isArray(capabilities?.rules)) {
+      replayLegacy = false;
+      if (active.some(key => !capabilities.rules.includes(key)))
+        throw new Error('当前后端不支持本局的全部规则，未执行重试。请重启新版后端。');
+      return;
+    }
+    replayLegacy = true;
+    if (active.some(key => !['conn', 'quad', 'multi', 'liar'].includes(key)))
+      throw new Error('旧版后端未声明本局规则支持，未执行重试。请重启新版后端。');
+    if (rules.multi || rules.liar) await checkReplayMode(rules.multi, rules.liar);
+  }
+  const replayBatch = (token, clicks, focused) => replayFetch('click', { token, clicks, auto: true, focused }, 60000);
+
+  async function restoreGame() {
+    const button = $('btnReplay'), auto = $('btnAutoPlay'), info = $('replayInfo'), snap = $('btnWatchSnap');
+    if (button.hidden || replayBusy || watchSnapBusy) return;
+    replayBusy = button.disabled = auto.disabled = snap.disabled = true;
+    info.classList.remove('err');
+    try {
+      const { img, replayed, remaining, skipped, resetObserved } = await GameReplay.restore({
+        frame: replayFrame,
+        moves: replayMoves,
+        checkRules: checkReplayRules,
+        click: (token, clicks) => replayFetch('click', { token, clicks }),
+        play: replayBatch,
+        progress: text => { info.textContent = text; },
+      });
+      if (resetObserved) {
+        applyLoadedImage(img, '重试后的游戏窗口');
+        const red = skipped ? '，跳过 ' + skipped + ' 个红色误点' : '';
+        info.textContent = remaining
+          ? '已恢复 ' + replayed + ' 格' + red + '。原盘面还有 ' + remaining + ' 格无法确定，已停止。'
+          : '已恢复盘面：回放 ' + replayed + ' 格' + red + '。';
+      } else {
+        info.textContent = '已点击重试，未观察到盘面变化，未回放格子。';
+      }
+    } catch (e) {
+      info.classList.add('err');
+      info.textContent = '问心无愧：' + (e.message || e);
+    } finally {
+      replayBusy = button.disabled = auto.disabled = snap.disabled = false;
+    }
+  }
+
+  async function toggleAutoPlay() {
+    const button = $('btnAutoPlay'), restore = $('btnReplay'), snap = $('btnWatchSnap'), info = $('replayInfo');
+    if (autoPlayRun) {
+      autoPlayRun.stopped = true;
+      button.disabled = true;
+      info.textContent = '正在停止自动游玩…';
+      return;
+    }
+    if (button.hidden || replayBusy || watchSnapBusy) return;
+    const run = autoPlayRun = { stopped: false };
+    replayBusy = restore.disabled = snap.disabled = true;
+    button.textContent = '停止自动游玩';
+    info.classList.remove('err');
+    let lastImage, handoff = false;
+    try {
+      info.textContent = await GameReplay.autoPlay({
+        frame: replayFrame,
+        moves: replayMoves,
+        recordHardRound: round => replayFetch('hard-round', round),
+        click: replayBatch,
+        progress: msg => { info.textContent = msg; },
+        stopped: () => run.stopped,
+        observed: (img, single = false) => { lastImage = img; handoff = single; },
+      });
+    } catch (e) {
+      if (!run.stopped) info.classList.add('err');
+      info.textContent = run.stopped ? '已手动停止。' : '自动游玩：' + (e.message || e);
+    } finally {
+      autoPlayRun = null;
+      replayBusy = restore.disabled = snap.disabled = button.disabled = false;
+      button.textContent = '自动游玩';
+      if (handoff) {
+        hintQueued = false;
+        if (watchOn) pauseWatch();
+      }
+      if (lastImage) applyLoadedImage(lastImage, '自动游玩的游戏窗口', { onlyIfChanged: !handoff, skipAutoHint: true });
+    }
+  }
+  function getCounterMark(ti) {
+    if (S.counterTest?.cell === ti) return S.counterTest.mark;
+    if (S.highlightMode && S.result?.highlightTargets.has(ti)) return S.result.highlightTargets.get(ti) ? 2 : 1;
+    if (S.autoHintInfo && S.autoHintInfo.targets) {
+      const t = S.autoHintInfo.targets.find(x => x.cell === ti);
+      if (t) return t.value ? 2 : 1;
+    }
+    return 2;
+  }
+
+  // Only inputs consumed by IHS belong here. Highlighting and witness controls do not.
+  let hintBoard = null;
+  function syncHintBoard(reset = false) {
+    const result = editorTotal(), error = boardInputError(result);
+    const rows = buildProofRows(null), suffix = solverSuffix(), { total } = result;
+    const conn = S.rules.some(r => r.kind === 'conn'), quad = S.rules.some(r => r.kind === 'quad');
+    const triple = S.rules.some(r => r.kind === 'triple');
+    const outside = S.rules.some(r => r.kind === 'outside');
+    const body = ['N ' + S.N, 'CONN ' + Number(conn), 'OUTSIDE ' + Number(outside), 'QUAD ' + Number(quad), ...(triple ? ['TRIPLE 1'] : []), 'TOTAL ' + (total ?? -1), 'GRID', ...rows, ''].join('\n');
+    const key = error ? null : suffix + '|' + body;
+    if (reset || hintBoard?.key !== key || hintBoard.error !== error) {
+      hintBoard = { key, error, body, rows, suffix, conn, outside, quad, triple, total };
+      S.hintEnum = null;
+      clearHintSelection();
+      S.parseMsg = S.parseBase || '';
+      S.parseErr = false;
+    }
+    return hintBoard;
+  }
+
+  function clearHintSelection() {
+    S.highlightCell = null;
+    S.hintApplied = -1;
+    S.autoHintInfo = S.appliedEvidence = S.altState = null;
+    altSeq++;
+    hideProof();
+  }
+  function currentEntry(entry) {
+    return entry && S.hintEnum?.board === syncHintBoard() && S.hintEnum?.entries.includes(entry);
+  }
+
+  function parseEvidenceTokens(parts, start, N) {
+    const ev = [];
+    for (let k = start; k < parts.length; k++) {
+      const tok = parts[k];
+      if (tok === 'conn') ev.push({ kind: 'conn', label: '[C] 八连通' });
+      if (tok === 'outside') ev.push({ kind: 'outside', label: '[O] 外部' });
+      else if (tok === 'quad') ev.push({ kind: 'quad', label: '[Q] 无方' });
+      else if (tok === 'triple') ev.push({ kind: 'triple', label: '[T] 无三连' });
+      else if (tok.startsWith('total:')) {
+        const tv = parseInt(tok.slice(6), 10);
+        ev.push({ kind: 'total', value: tv, label: `[R] 总雷数=${tv}` });
+      }
+      else if (tok.startsWith('clue:')) {
+        const [, cs, vs] = tok.split(':');
+        const cidx = parseInt(cs, 10), cv = parseInt(vs, 10);
+        ev.push({ kind: 'clue', cell: cidx, value: cv, label: `(${Math.floor(cidx / N) + 1},${cidx % N + 1})=${displayClue(cv)}` });
+      }
+    }
+    return ev;
+  }
+  function evidenceKey(ev) {
+    return (ev || []).map(e => e.kind === 'clue' ? ('c' + e.cell + ':' + e.value)
+      : (e.kind === 'total' ? ('t' + e.value) : e.kind)).sort().join(',');
+  }
+  function buildAltsRequest(body, cell, val, cost) {
+    const lines = body.trimEnd().split('\n');
+    const gi = lines.indexOf('GRID');
+    const extra = [`TARGET ${cell} ${val}`];
+    if (cost > 0) extra.push(`COST ${cost}`);
+    lines.splice(gi, 0, ...extra);
+    return lines.join('\n') + '\n';
+  }
+
+  // Fetch all minimum-cost evidence sets for the same target cell (/alts).
+  let altSeq = 0;
+  async function loadAlts(entry) {
+    if(entry.fallback){S.altState=null;return;}
+    const t = entry.targets && entry.targets[0];
+    if (!t || !currentEntry(entry)) return;
+    const board = S.hintEnum.board;
+    const tail = t.cell + '|' + t.value + '|' + entry.cost + '|' + board.key;
+    if (S.altState && S.altState.tail === tail && !S.altState.error) { renderHintList(); return; }
+    const seq = ++altSeq;
+    S.altState = { tail, targetCell: t.cell, targetVal: t.value, cost: entry.cost, loading: true, error: null, list: [], total: 0, shown: 0 };
+    renderHintList();
+    let text = null, errMsg = null;
+    try {
+      if (board.triple) {
+        const health = await fetch(BACKEND_URL + '/health', { signal: AbortSignal.timeout(2000), cache: 'no-store' });
+        if (!health.ok || !(await health.text()).includes('triple')) throw new Error('[T] 替代提示需重启新版后端');
+      }
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 60000);
+      const resp = await fetch(BACKEND_URL + '/alts' + board.suffix, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: buildAltsRequest(board.body, t.cell, t.value, entry.cost), signal: ctl.signal
+      });
+      clearTimeout(timer);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      text = await resp.text();
+    } catch (e) { errMsg = e && e.message ? e.message : String(e); }
+    if (!currentEntry(entry) || seq !== altSeq || S.hintEnum.entries[S.hintApplied] !== entry ||
+        S.altState?.targetCell !== t.cell || S.altState.targetVal !== t.value) return;
+    if (errMsg || text == null) { S.altState.loading = false; S.altState.error = errMsg || '无响应'; renderHintList(); return; }
+    const lines = text.split('\n').map(x => x.trim()).filter(Boolean);
+    if (!lines.length || lines[0].startsWith('ERR')) { S.altState.loading = false; S.altState.error = (lines[0] || '空响应'); renderHintList(); return; }
+    const list = [];
+    let total = 0, shown = 0, cost = entry.cost;
+    for (const ln of lines) {
+      const p = ln.split(' ');
+      if (p[0] === 'OK') {
+        cost = parseInt(p[2], 10) || 0;
+        total = parseInt(p[3], 10) || 0;
+        shown = parseInt(p[4], 10) || 0;
+      } else if (p[0] === 'A' && Number(p[2]) === t.cell && Number(p[3]) === t.value) {
+        list.push({ cost: parseInt(p[1], 10), targetCell: parseInt(p[2], 10), targetVal: parseInt(p[3], 10), evidence: parseEvidenceTokens(p, 4, S.N) });
+      }
+    }
+    S.altState = { tail, targetCell: t.cell, targetVal: t.value, cost, loading: false, error: null, list, total, shown };
+    renderHintList();
+  }
+
+  function hideProof() {
+    proofSeq++;
+    $('proofPanel').style.display = 'none';
+    $('proofBox').replaceChildren();
+  }
+
+  function applyEvidence(entry, evidence) {
+    if (!currentEntry(entry)) return;
+    hideProof();
+    const n = S.N * S.N;
+    for (let i = 0; i < n; i++) {
+      const p = S.parsed[i];
+      if (p.type === 'hl') p.type = 'clue';
+      else if (p.type === 'target') p.type = 'unknown';
+    }
+    for (const ev of evidence) {
+      if (ev.kind === 'clue' && S.parsed[ev.cell]) S.parsed[ev.cell].type = 'hl';
+    }
+    for (const t of entry.targets) S.parsed[t.cell].type = 'target';
+    S.autoHintInfo = { evidence: evidence.map(e => e.label), targets: entry.targets, cost: entry.cost, ms: S.hintEnum ? S.hintEnum.ms : 0 };
+    S.appliedEvidence = evidence;
+  }
+
+  function applyHintEntry(entry, idx) {
+    if (!currentEntry(entry)) return;
+    applyEvidence(entry, entry.evidence);
+    S.hintApplied = idx;
+    loadAlts(entry);
+    recomputeAsync();
+  }
+
+  // "应用" on a mine hint: confirm the target cell as a mine in board facts
+  // (S.marks, sent to the backend as 'F'), then recompute all hints.
+  function applyMineHint(entry) {
+    const t = entry && entry.targets && entry.targets[0];
+    if (!t || t.value !== 1 || !currentEntry(entry)) return;
+    S.marks[t.cell] = 1;
+    if (S.parsed[t.cell].type === 'target') S.parsed[t.cell].type = 'unknown';
+    if (S.counterTest?.cell === t.cell) S.counterTest = null;
+    syncHintBoard();
+    S.view = 'annot';
+    const [r, c] = cellRC1(t.cell);
+    S.parseMsg = (S.parseBase || '') + `　已确认 (${r},${c}) 为雷并写入盘面事实，正在重新计算提示…`;
+    S.parseErr = false;
+    renderParseMsg();
+    renderAll();
+    recomputeAsync();
+    runAutoHint();
+  }
+
+  // ---------- formal proof generation (prover.js) ----------
+  let proofSeq = 0;
+  const proofScripts = [
+    ['proofOutsideScript',()=>typeof window.HintOutside?.mineEdgeGraph==='function'],
+    ['proofShortestScript', () => typeof window.HintProofShortest?.search === 'function'],
+    ['proofCompositionScript', () => !!window.HintProofComposition?.registry.operators['bool.outside-mine-edge-cut']],
+    ['proofCostScript', () => typeof window.HintProofCost?.fromTrace === 'function'],
+    ['proofStateScript', () => !!window.HintProofState],
+    ['proofCountCoreScript', () => typeof window.HintCountBoundsCore?.read === 'function'],
+    ['proofWeightedScript', () => typeof window.HintWeightedCounts?.proveParity === 'function'],
+    ['proofLinearScript', () => typeof window.HintLinearBounds?.inspect === 'function'],
+    ['proofMineScript', () => typeof window.HintMineRules?.inspect === 'function'],
+    ['proofLiarScript', () => typeof window.HintLiarCounts?.inspectChain === 'function'],
+    ['proofWallScript', () => typeof window.HintWallChain?.proveContact === 'function'],
+    ['proofCoreScript', () => typeof window.HintProofCore?.remainingWallRun === 'function'],
+    ['proofPositionsScript', () => typeof window.HintWallPositions?.inspect === 'function'],
+    ['proofCoverScript', () => typeof window.HintWallGroupCover?.inspect === 'function'],
+    ['proofRulesScript', () => !!window.HintProofRules],
+    ['proofWallPlanScript', () => typeof window.HintWallCardPlan?.plan === 'function'],
+    ...['Operators', 'Cases', 'Certificate']
+      .map(name => ['proof' + name + 'Script', () => !!window['HintProof' + name]]),
+    ['proofCountScript', () => typeof window.HintCountBounds?.read === 'function'],
+    ...['Search', 'View', 'AlgebraView', 'LiarView', 'Render']
+      .map(name => ['proof' + name + 'Script', () => !!window['HintProof' + name]]),
+    ['proofPropertiesScript',()=>typeof window.HintProperties?.search==='function'],
+    ['proofMainScript', () => ['proveHint','verifyProof','proofComplexity','renderProofHtml','renderProofText']
+      .every(name => typeof window.HintProver?.[name] === 'function')],
+  ];
+  let reloadFrom = proofScripts.length, proofReload;
+  function proofScriptError(src) {
+    return new Error(`未能加载证明脚本 ${new URL(src).pathname.split('/').at(-1)}。请刷新页面；若仍失败，请检查本地服务能否访问该文件。`);
+  }
+  function reloadProofScript(id) {
+    const src = new URL($(id).src);
+    src.searchParams.set('retry', String(Date.now()));
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src.href;
+      script.onload = () => { script.remove(); resolve(); };
+      script.onerror = () => { script.remove(); reject(proofScriptError(src.href)); };
+      document.head.append(script);
+    });
+  }
+  function ensureProofScripts() {
+    if (proofReload) return proofReload;
+    const missing = proofScripts.findIndex(([, ready]) => !ready());
+    if (missing >= 0) reloadFrom = Math.min(reloadFrom, missing);
+    // Operators claim a one-time State capability. Recreate State before
+    // reloading Operators, including retries after an earlier load failure.
+    if (reloadFrom <= proofScripts.findIndex(([id]) => id === 'proofOperatorsScript'))
+      reloadFrom = Math.min(reloadFrom, proofScripts.findIndex(([id]) => id === 'proofStateScript'));
+    if (reloadFrom === proofScripts.length) return window.HintProver;
+    // Consumers capture dependencies at load time. If a reload fails, resume
+    // at that file on the next click even if its old export is still present.
+    proofReload = (async () => {
+      for (; reloadFrom < proofScripts.length; reloadFrom++) {
+        const [id, ready] = proofScripts[reloadFrom];
+        await reloadProofScript(id);
+        if (!ready()) throw proofScriptError($(id).src);
+      }
+      return window.HintProver;
+    })().finally(() => { proofReload = undefined; });
+    return proofReload;
+  }
+  function buildProofRows(targetCell) {
+    const N = S.N, rows = [];
+    for (let r = 0; r < N; r++) {
+      let row = '';
+      for (let c = 0; c < N; c++) {
+        const i = r * N + c, p = S.parsed[i], mk = S.marks[i];
+        if (i === targetCell) { row += '.'; continue; }
+        if (p.type === 'clue' || p.type === 'hl') row += E.clueCode(p.value, hasWall()) ?? '?';
+        else if (mk === 1 || (p.type === 'flag' && mk !== 2)) row += 'F';
+        else if (mk === 2 || p.type === 'question') row += '?';
+        else row += '.';
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+  function gatherProofInput() {
+    const ti = getTargetIdx();
+    if (ti < 0 || (S.marks[ti] && S.counterTest?.cell !== ti)) return null;
+    const H = S.hintEnum;
+    const entry = H && S.hintApplied >= 0 ? H.entries[S.hintApplied] : null;
+    if (currentEntry(entry) && entry.targets[0]?.cell === ti) {
+      const ev = S.appliedEvidence || entry.evidence || [];
+      return {
+        ti,
+        evidence: ev.map(e =>
+          e.kind === 'clue' ? { kind: 'clue', cell: e.cell, value: e.value }
+            : (e.kind === 'total' ? { kind: 'total', value: e.value } : { kind: e.kind })),
+        targetVal: entry.targets[0].value,
+      };
+    }
+    // Manual / screenshot hint: use the currently enabled highlighted clues + rules.
+    const all = getAllConstraints();
+    const evidence = [];
+    for (const c of all) {
+      if (S.enabled[c.id] === false) continue;
+      if (c.kind === 'clue') evidence.push({ kind: 'clue', cell: c.cell, value: c.value });
+      else if (c.kind === 'conn') evidence.push({ kind: 'conn' });
+      else if (c.kind === 'outside') evidence.push({ kind: 'outside' });
+      else if (c.kind === 'quad') evidence.push({ kind: 'quad' });
+      else if (c.kind === 'triple') evidence.push({ kind: 'triple' });
+      else if (c.kind === 'total') evidence.push({ kind: 'total', value: c.value });
+    }
+    return { ti, evidence, targetVal: S.highlightMode ? S.result?.highlightTargets.get(ti) ?? null : null };
+  }
+
+  // ---------- review archive ----------
+  const reviewPreference = '14msv-record-viewed-proofs';
+  const developerModePreference = '14msv-developer-mode';
+  const developerMode = $('optDeveloperMode'), recordViewedProof = $('optRecordViewedProof');
+  function reviewSnapshot(source, grid, target, evidence, rules) {
+    const useConn = evidence.some(e => e.kind === 'conn');
+    const useQuad = evidence.some(e => e.kind === 'quad');
+    const useTriple = evidence.some(e => e.kind === 'triple');
+    const proofTotal = evidence.find(e => e.kind === 'total');
+    return {
+      source, grid, target, useConn, useQuad, useTriple, useTotal: Boolean(proofTotal),
+      conn: useConn || rules.some(e => e.kind === 'conn'),
+      outside: rules.some(e=>e.kind==='outside'), useOutside: evidence.some(e=>e.kind==='outside'),
+      quad: useQuad || rules.some(e => e.kind === 'quad'),
+      triple: useTriple || rules.some(e => e.kind === 'triple'),
+      multi: rules.some(e => e.kind === 'multi'),
+      liar: rules.some(e => e.kind === 'liar'),
+      wall: rules.some(e => e.kind === 'wall'),
+      total: proofTotal?.value ?? E.readTotal(grid.length, rules, true).total,
+      clues: evidence.filter(e => e.kind === 'clue').map(e => e.cell),
+    };
+  }
+
+  async function saveReviewProblem(problem, status, prefix = '') {
+    status.textContent = prefix + '正在记录难题…';
+    try {
+      const { added } = await (await replayFetch('review-problems' + modeSuffix(problem.multi, problem.liar, problem.wall), problem)).json();
+      status.textContent = prefix + (added ? '已记录难题' : '已收录此难题');
+      if (added) reviewPage.refreshIfOpen();
+    } catch (e) { status.textContent = prefix + '未记录难题：' + e.message; }
+  }
+
+  async function recordCurrentProblem() {
+    const button = $('btnRecordProblem'), status = $('recordProblemInfo');
+    const boardError = boardInputError();
+    if (boardError) { status.textContent = boardError; return; }
+    const info = gatherProofInput(), target = info?.ti ?? null;
+    const grid = buildProofRows(target);
+    if (grid.every(row => /^\.+$/.test(row)) && !S.rules.length) {
+      status.textContent = '请先载入或填写要记录的盘面。';
+      return;
+    }
+    const evidence = info?.evidence ?? getAllConstraints().filter(c => S.enabled[c.id] !== false);
+    button.disabled = true;
+    try { await saveReviewProblem(reviewSnapshot('manual', grid, target, evidence, S.rules), status); }
+    finally { button.disabled = false; }
+  }
+
+  function openReviewProblem(problem) {
+    if (replayBusy || watchSnapBusy) throw new Error('请先结束当前游戏追踪或游玩操作。');
+    const N = problem.grid.length, clues = new Set(problem.clues);
+    const parsed = [...problem.grid.join('')].map((v, i) => {
+      if (i === problem.target) return { type: 'target', value: null };
+      const value = E.clueValue(v, problem.wall);
+      if (value >= 0) return { type: clues.has(i) ? 'hl' : 'clue', value };
+      return { type: v === 'F' ? 'flag' : v === '?' ? 'question' : 'unknown', value: null };
+    });
+    const rules = [];
+    if (problem.variant.includes('C')) rules.push({ kind: 'conn', value: null });
+    if (problem.variant.includes('O')) rules.push({ kind: 'outside', value: null });
+    if (problem.variant.includes('Q')) rules.push({ kind: 'quad', value: null });
+    if (problem.variant.includes('T')) rules.push({ kind: 'triple', value: null });
+    if (problem.multi) rules.push({ kind: 'multi', value: null });
+    if (problem.liar) rules.push({ kind: 'liar', value: null });
+    if (problem.wall) rules.push({ kind: 'wall', value: null });
+    if (problem.total != null) rules.push({ kind: 'total', value: problem.total });
+    hintQueued = false;
+    if (watchOn) pauseWatch();
+    resetBoard(N, parsed, rules);
+    if (problem.useConn === false) S.enabled.conn = false;
+    if (problem.useOutside === false) S.enabled.outside = false;
+    if (problem.useQuad === false) S.enabled.quad = false;
+    if (problem.useTriple === false) S.enabled.triple = false;
+    if (problem.useTotal === false) S.enabled.total = false;
+    S.useBaseFacts = $('optBase').checked = true;
+    S.geo = S._img = S.lastParsedSig = null;
+    S.parseBase = S.parseMsg = '已载入难题供复习。';
+    S.parseErr = false;
+    renderOverlay();
+    recompute();
+    $('recordProblemInfo').textContent = '已打开复习局面';
+  }
+
+  const proofPreferenceKey = '14msv-proof-preferences';
+  const proofPreferenceItems = [
+    ['avoidRefutation', '尽量不用反证法', '优先从已知事实正向推出结论'],
+    ['avoidCases', '尽量不用分类讨论', '优先无需枚举不同情况的证明'],
+    ['avoidAttention', '尽量不用高观察负担的中间结论', '优先小区域逐步接力，少用大区域饱和、复杂重叠计数'],
+    ['forceRefutation', '强制使用反证法', '只生成以目标反值为反设的证明，与“尽量不用反证法”互斥'],
+  ];
+  let proofPreferences = Object.fromEntries(proofPreferenceItems.map(([key]) => [key, key !== 'forceRefutation']));
+  try {
+    const saved = JSON.parse(localStorage.getItem(proofPreferenceKey) || 'null');
+    if (saved) proofPreferenceItems.forEach(([key]) => { if (typeof saved[key] === 'boolean') proofPreferences[key] = saved[key]; });
+  } catch (_) {}
+  if (proofPreferences.forceRefutation) proofPreferences.avoidRefutation = false;
+  const proofPreferenceRuns = new WeakMap();
+  async function solveAndRenderProof(box, N, rows, info, current) {
+    const host = box, callerCurrent = current, run = {};
+    proofPreferenceRuns.set(host, run);
+    current = () => callerCurrent() && proofPreferenceRuns.get(host) === run;
+    let options = host.querySelector(':scope > .proof-preferences');
+    if (!options) {
+      options = document.createElement('fieldset'); options.className = 'proof-preferences';
+      const legend = document.createElement('legend'); legend.textContent = '证法偏好'; options.append(legend);
+      const controls = document.createElement('div'); controls.className = 'proof-preference-options';
+      proofPreferenceItems.forEach(([key, text, tip]) => {
+        const label = document.createElement('label'), input = document.createElement('input');
+        input.type = 'checkbox'; input.setAttribute('role', 'switch'); input.checked = proofPreferences[key];
+        input.dataset.preference = key; label.title = tip; label.append(input, text); controls.append(label);
+        input.addEventListener('change', () => {
+          if (input.checked && (key === 'forceRefutation' || key === 'avoidRefutation')) {
+            const other = controls.querySelector(`[data-preference="${key === 'forceRefutation' ? 'avoidRefutation' : 'forceRefutation'}"]`);
+            other.checked = false;
+          }
+          proofPreferences = Object.fromEntries([...controls.querySelectorAll('input[data-preference]')]
+            .map(control => [control.dataset.preference, control.checked]));
+          try { localStorage.setItem(proofPreferenceKey, JSON.stringify(proofPreferences)); } catch (_) {}
+          solveAndRenderProof(host, N, rows, info, callerCurrent).catch(e => {
+            if (callerCurrent()) host.querySelector('.proof-output').textContent = '证明生成失败：' + e.message;
+          });
+        });
+      });
+      const note = document.createElement('p'); note.textContent = '切换后自动重新生成；无法满足时会说明回退原因。';
+      options.append(controls, note);
+      const output = document.createElement('div'); output.className = 'proof-output'; host.replaceChildren(options, output);
+    }
+    box = host.querySelector(':scope > .proof-output');
+    box.textContent = '正在按证法偏好生成并校验证明…';
+    const prover = await ensureProofScripts();
+    if (!current()) return null;
+    const t0 = Date.now();
+    let res;
+    try {
+      const prove = value => prover.proveHint({ N, rows, evidence: info.evidence, multi: info.multi, liar: info.liar, wall: info.wall, target: { cell: info.ti, value } },
+        { alternatives: true, preferences: { ...proofPreferences } });
+      if (info.targetVal === 0 || info.targetVal === 1) res = prove(info.targetVal);
+      else {
+        const mine = prove(1);
+        if (mine.ok) res = mine;
+        else {
+          const safe = prove(0);
+          res = safe.ok ? safe : { ok: false, error: '当前启用的限制既不能推出目标格必为雷，也不能推出必为空（目标格在反例中可以取两种值）。' + (mine.error ? '（' + mine.error + '）' : '') };
+        }
+      }
+    } catch (e) { res = { ok: false, error: String(e.message || e) }; }
+    const elapsed = Date.now() - t0, proof = res.proof;
+    const proofHtml = p => prover.renderProofHtml(p) +
+      `<details class="proof-debug"><summary>调试：旧版纯文字坐标证明（无图）</summary><pre>${escapeHtml(prover.renderProofText(p))}</pre></details>`;
+    if (!res.ok) {
+      box.innerHTML = `<div class="proof-err">证明生成失败：${escapeHtml(res.error || '未知错误')}</div>` +
+        (proof ? proofHtml(proof) : '');
+      return null;
+    }
+    box.innerHTML = '<div class="proof-status"><span aria-live="polite"></span></div><div class="proof-content"></div>';
+    const status = box.firstElementChild.firstElementChild, content = box.lastElementChild;
+    const fallback = document.createElement('p'); fallback.className = 'proof-preference-fallback'; fallback.setAttribute('role', 'status'); content.before(fallback);
+    const render = (p, manual = false) => {
+      const { steps, branches } = prover.proofComplexity(p);
+      const structureCalls = p.stats?.structureSatCalls;
+      status.textContent = `✓ 已通过形式化校验 · 展开 ${steps} 步 · ${branches} 个分支 · SAT 预检 ${p.stats?.satCalls || 0} 次` +
+        (structureCalls ? ` · 子结构 SAT ${structureCalls} 次` : '') + ` · 耗时 ${elapsed} ms`;
+      content.innerHTML = proofHtml(p);
+      const unmet = p.selection?.unmet || [];
+      fallback.hidden = !unmet.length;
+      fallback.textContent = unmet.length ? (manual ? '当前所选证法使用了偏好中尽量避免的：' : '本次搜索未找到完全符合偏好的证法，已回退使用：') +
+        unmet.map(key => ({ avoidRefutation: '反证法', avoidCases: '分类讨论', avoidAttention: '观察负担较高的中间结论' })[key]).join('、') + '。' : '';
+      return { proof: p, steps, branches };
+    };
+    if (res.alternatives?.length) {
+      const choices = [res, ...res.alternatives];
+      const label = document.createElement('label'), select = document.createElement('select');
+      label.className = 'proof-method';
+      label.append('证法', select);
+      choices.forEach(({ method }, i) => { select.add(new Option(method + (i === 0 ? '（默认）' : ''), String(i))); });
+      select.addEventListener('change', () => { render(choices[Number(select.value)].proof, true); });
+      content.before(label);
+    }
+    return render(proof);
+  }
+
+  let propertyInput=null,propertySeq=0;
+  function propertyFigure(property,input) {
+    const facts=window.HintProver.parseRows(input.N,input.rows,input.wall),clues=input.evidence.filter(e=>e.kind==='clue');
+    const proof={...input,facts,clues},lab=window.HintProofView.labeler(property.cells);
+    return window.HintProofView.renderFigure(proof,facts,{letters:lab.map,targetCell:input.target?.cell,
+      countRegions:property.cells.length>1?[{cells:property.cells,color:'#3b82f6',label:'蓝区'}]:[],
+      clueBadges:new Map(clues.map((q,i)=>[q.cell,window.HintProofView.caseBadge(i)])),useCells:new Set(clues.map(q=>q.cell))});
+  }
+  function showProperties(result,input) {
+    const status=$('propertyStatus'),host=$('propertyResults');host.replaceChildren();
+    if(!result.ok){status.textContent='搜索失败：'+result.error;return;}
+    const s=result.scope;
+    const evidence=input.evidence.map(e=>e.kind==='clue'?`(${Math.floor(e.cell/input.N)+1},${e.cell%input.N+1})=${e.value}`:e.kind).join(' + ');
+    status.textContent=`证据：${evidence}。找到 ${result.properties.length} 条精确雷数性质。范围：${s.description}（单线索最多 ${s.maxSize} 格）。${s.limited?'本次达到搜索上限，结果不完整。':'已检查本次范围内全部候选。'} SAT ${result.stats.satCalls} 次，${result.stats.ms} ms。`;
+    for(const property of result.properties){
+      const details=document.createElement('details'),summary=document.createElement('summary');
+      summary.textContent=property.cells.map(c=>`(${Math.floor(c/input.N)+1},${c%input.N+1})`).join('、')+` 恰有 ${property.value} 颗雷`+(property.original?' · 原始线索':property.fromSingles?' · 单格结论组合':'');
+      details.append(summary);details.style.marginBottom='8px';
+      details.addEventListener('toggle',()=>{if(!details.open||details.dataset.rendered)return;details.dataset.rendered='true';
+        const body=document.createElement('div');body.className='phtml';body.style.marginTop='6px';body.innerHTML=propertyFigure(property,input);
+        const note=document.createElement('p');note.textContent=`仅依据当前提示证据与盘面事实；没有假设目标格的雷/空状态。已确认不存在该集合少于 ${property.value} 雷或多于 ${property.value} 雷的合法盘面。此处是 SAT 反例校验，不是逐步推导证明。`;
+        body.append(note);details.append(body);});host.append(details);
+    }
+    if(!result.properties.length)host.textContent='本次范围内未找到精确雷数集合，可在下方查询任意指定集合的雷数范围。';
+  }
+  async function runProperties(){
+    const board=syncHintBoard(),info=gatherProofInput(),seq=++propertySeq,panel=$('propertyPanel');panel.style.display='block';
+    if(!info){$('propertyStatus').textContent='请先选择一个提示或启用截图中的证据线索。';return;}
+    propertyInput={N:S.N,rows:buildProofRows(info.ti),evidence:info.evidence,multi:hasMulti(),liar:hasLiar(),wall:hasWall(),target:{cell:info.ti,value:info.targetVal},boardKey:board.key};
+    const input=propertyInput;$('propertyStatus').textContent='正在搜索精确雷数集合并检查反例…';$('propertyResults').replaceChildren();$('propertyQueryResult').textContent='';
+    await ensureProofScripts();await new Promise(resolve=>setTimeout(resolve,0));
+    const result=window.HintProperties.search(input);
+    if(seq===propertySeq&&syncHintBoard()===board)showProperties(result,input);
+  }
+  $('propertyQueryForm').addEventListener('submit',event=>{
+    event.preventDefault();if(!propertyInput){$('propertyQueryResult').textContent='请先搜索当前提示的性质。';return;}
+    try{if(syncHintBoard().key!==propertyInput.boardKey)throw Error('盘面已变化，请重新搜索当前提示');
+      const text=$('propertyCells').value,matches=[...text.matchAll(/\(\s*(\d+)\s*[,，]\s*(\d+)\s*\)/g)];
+      if(!matches.length||text.replace(/\(\s*\d+\s*[,，]\s*\d+\s*\)/g,'').replace(/[\s,，、;；]/g,''))throw Error('请按 (行,列),(行,列) 输入');
+      const cells=matches.map(m=>{const r=Number(m[1]),c=Number(m[2]);if(r<1||r>propertyInput.N||c<1||c>propertyInput.N)throw Error('坐标越界');return (r-1)*propertyInput.N+c-1;});
+      const result=window.HintProperties.query(propertyInput,cells);if(!result.ok)throw Error(result.error);
+      $('propertyQueryResult').textContent=result.exact?`该集合恰有 ${result.value} 颗雷（两侧反例均不存在）。`:`该集合雷数范围为 ${result.min}–${result.max}，不能确定精确雷数。`;
+    }catch(error){$('propertyQueryResult').textContent='查询失败：'+error.message;}
+  });
+
+  function runProof() {
+    const panel = $('proofPanel'), box = $('proofBox');
+    const board = syncHintBoard(), seq = ++proofSeq;
+    if (!board.key) {
+      panel.style.display = 'block';
+      box.textContent = board.error;
+      return;
+    }
+    const info = gatherProofInput();
+    if (!info) { hideProof(); return; }
+    panel.style.display = 'block';
+    if (!info.evidence.length) {
+      box.innerHTML = '<div class="proof-err">当前没有启用的高亮线索或规则，无法针对该目标格生成证明。</div>';
+      return;
+    }
+    const N = S.N;
+    const rows = buildProofRows(info.ti);
+    info.multi = hasMulti();
+    info.liar = hasLiar();
+    info.wall = hasWall();
+    const originalRules = S.rules.map(r => ({ kind: r.kind, value: r.value }));
+    box.innerHTML = '<div class="small muted">正在生成形式化证明并机械校验…</div>';
+    const current = () => syncHintBoard() === board && seq === proofSeq;
+    setTimeout(async () => {
+      let rendered;
+      try {
+        rendered = await solveAndRenderProof(box, N, rows, info, current);
+      } catch (e) {
+        if (current()) box.innerHTML = `<div class="proof-err">证明生成失败：${escapeHtml(e.message)}</div>`;
+      }
+      if (!rendered || !current()) return;
+      const { proof, steps, branches } = rendered;
+      if (proof.verified && replayOrigin && developerMode.checked) {
+        box.querySelector('.proof-status').append(' · 开发者模式：未写入错题本');
+      } else if (proof.verified && replayOrigin && recordViewedProof.checked) {
+        const evidence = proof.clues.map(c => ({ kind: 'clue', cell: c.cell }));
+        if (proof.conn) evidence.push({ kind: 'conn' });
+        if (proof.outside) evidence.push({ kind: 'outside' });
+        if (proof.quad) evidence.push({ kind: 'quad' });
+        if (proof.triple) evidence.push({ kind: 'triple' });
+        if (proof.total != null) evidence.push({ kind: 'total', value: proof.total });
+        const status = document.createElement('span');
+        box.querySelector('.proof-status').append(status);
+        saveReviewProblem(reviewSnapshot('proof', proof.rows, proof.target.cell, evidence, originalRules), status, ' · ');
+      }
+      if (proof.verified && (steps >= 12 || branches >= 4)) {
+        const status = document.createElement('span');
+        box.querySelector('.proof-status').append(status);
+        status.textContent = replayOrigin ? ' · 正在记录长证明…' : ' · 从本地服务页面打开可记录长证明';
+        if (replayOrigin) replayFetch('long-proof', { steps, branches, proof }).then(
+          () => { status.textContent = ' · 已记录长证明'; },
+          e => { status.textContent = ' · 长证明未记录：' + (e.message || e); },
+        );
+      }
+      try { panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+    }, 30);
+  }
+
+  // ---------- live game-window watcher via browser screen capture (getDisplayMedia) ----------
+  let watchOn = false, watchBusy = false, watchTimer = null, captureSeq = 0;
+  let watchRun = 0, capturePending = null;
+  let captureStream = null, captureVideo = null, captureCanvas = null, captureStopping = false;
+  let lastAppliedSeq = 0;
+  function setWatchInfo(t) { const el = $('watchInfo'); if (el) el.textContent = t || ''; }
+  function watchErrText(e) {
+    const n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'AbortError') return '已取消屏幕共享';
+    if (n === 'NotFoundError') return '没有可共享的画面';
+    if (n === 'NotReadableError') return '无法读取屏幕画面';
+    return (e && e.message) ? e.message : String(e);
+  }
+  function captureLive() {
+    return !!(captureStream && captureStream.getVideoTracks().some(t => t.readyState === 'live'));
+  }
+  function syncWatchUi() {
+    const sb = $('btnWatchStop');
+    if (sb) sb.style.display = captureLive() ? '' : 'none';
+    const btn = $('btnWatchSnap');
+    if (btn) btn.title = captureLive()
+      ? '直接抓取当前已共享窗口的一帧画面并识别盘面（不会再次弹出选择窗口）'
+      : '使用浏览器自带的屏幕共享（getDisplayMedia）立即抓取一帧游戏窗口画面并识别盘面（无需开启自动追踪）';
+  }
+  function releaseCapture() {
+    captureStopping = true;
+    try {
+      if (captureStream) for (const t of captureStream.getTracks()) { t.__selfStop = true; t.stop(); }
+    } catch (e) {}
+    if (captureVideo) { try { captureVideo.srcObject = null; } catch (e) {} }
+    captureStream = null;
+    captureCanvas = null;
+    captureStopping = false;
+    syncWatchUi();
+  }
+  function pausedWatchText() {
+    return captureLive() ? '已暂停自动追踪；屏幕共享仍在，可直接恢复或手动抓取' : '已暂停自动追踪';
+  }
+  function pauseWatch(msg) {
+    watchOn = false;
+    const run = ++watchRun;
+    if (watchTimer) { clearTimeout(watchTimer); watchTimer = null; }
+    const cb = $('optWatch'); if (cb) cb.checked = false;
+    setWatchInfo(msg || pausedWatchText());
+    if (!msg && capturePending) {
+      const update = () => { if (run === watchRun && !watchSnapBusy) setWatchInfo(pausedWatchText()); };
+      capturePending.then(update, update);
+    }
+  }
+  function stopSharing(msg) {
+    releaseCapture();
+    pauseWatch(msg);
+  }
+  function ensureCapture() {
+    if (captureLive()) return Promise.resolve();
+    if (!capturePending) capturePending = openCapture().finally(() => { capturePending = null; });
+    return capturePending;
+  }
+  async function openCapture() {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+      throw new Error('当前浏览器不支持屏幕共享（需要 getDisplayMedia；请用新版 Chrome/Edge/Safari）');
+    }
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 10, max: 15 } },
+      audio: false,
+    });
+    if (!stream || !stream.getVideoTracks().length) {
+      try { if (stream) for (const t of stream.getTracks()) t.stop(); } catch (e) {}
+      throw new Error('没有获得视频画面');
+    }
+    let video = $('watchVideo');
+    if (!video) {
+      video = document.createElement('video');
+      video.id = 'watchVideo';
+      video.playsInline = true;
+      video.muted = true;
+      video.autoplay = true;
+      video.style.cssText = 'position:fixed;left:-10000px;top:0;width:2px;height:2px;opacity:0;pointer-events:none;';
+      document.body.appendChild(video);
+    }
+    video.srcObject = stream;
+    try { await video.play(); } catch (e) {}
+    const t0 = Date.now();
+    while (!(video.videoWidth > 0) && Date.now() - t0 < 8000) {
+      await new Promise(r => setTimeout(r, 80));
+    }
+    if (!(video.videoWidth > 0)) {
+      try { for (const t of stream.getTracks()) t.stop(); } catch (e) {}
+      throw new Error('等待录屏画面超时');
+    }
+    const track = stream.getVideoTracks()[0];
+    track.addEventListener('ended', () => {
+      if (captureStopping || track.__selfStop || captureStream !== stream) return;
+      const btn = $('btnWatchSnap'); if (btn) btn.disabled = false;
+      watchSnapBusy = false;
+      stopSharing(watchOn ? '屏幕共享已停止；重新勾选「自动追踪游戏窗口」可再次开始' : '屏幕共享已停止');
+    });
+    captureStream = stream;
+    captureVideo = video;
+    captureCanvas = null;
+    syncWatchUi();
+  }
+  // Grab the current video frame straight from the <video> element into a canvas and
+  // run the normal parser on it (no PNG encoding / decoding needed).
+  // onFinish(msg, applied, err) is used by manual grab; auto mode updates #watchInfo.
+  function parseCapturedFrame(prefix, onFinish) {
+    if (replayBusy) { if (onFinish) onFinish(autoPlayRun ? '正在自动游玩…' : '正在恢复游戏盘面…', false, null); return; }
+    if (watchBusy) { if (onFinish) onFinish('正在处理上一帧，请稍候…', false, null); return; }
+    const v = captureVideo;
+    if (!v || !v.videoWidth) {
+      const msg = '尚未收到录屏画面';
+      if (onFinish) onFinish(msg, false, new Error(msg)); else setWatchInfo(msg);
+      return;
+    }
+    watchBusy = true;
+    captureSeq++;
+    const seq = captureSeq;
+    let ok = true;
+    try {
+      if (!captureCanvas) captureCanvas = document.createElement('canvas');
+      if (captureCanvas.width !== v.videoWidth) captureCanvas.width = v.videoWidth;
+      if (captureCanvas.height !== v.videoHeight) captureCanvas.height = v.videoHeight;
+      captureCanvas.getContext('2d').drawImage(v, 0, 0);
+    } catch (e) {
+      ok = false;
+      watchBusy = false;
+      const msg = '抓取录屏画面失败：' + watchErrText(e);
+      if (onFinish) onFinish(msg, false, e); else setWatchInfo(msg);
+      return;
+    }
+    if (ok) {
+      if (onFinish) setWatchInfo(`${prefix}（第 ${seq} 帧），正在识别盘面并计算提示…`);
+      applyLoadedImage(captureCanvas, '游戏窗口录屏画面', {
+        onlyIfChanged: true,
+        onDone: (applied, err) => {
+          watchBusy = false;
+          const lead = prefix ? `已抓取画面（第 ${seq} 帧）` : `第 ${seq} 帧`;
+          let msg;
+          if (applied) {
+            lastAppliedSeq = seq;
+            msg = prefix ? `已抓取画面（第 ${seq} 帧）并同步游戏盘面，正在计算提示…`
+                         : `已同步游戏盘面（第 ${seq} 帧），正在计算提示…`;
+          } else if (err) {
+            msg = `${lead} 未能识别盘面：${err.message || err}`;
+          } else {
+            msg = prefix ? `${lead}，盘面与当前一致` : `追踪中：盘面未变（第 ${seq} 帧）`;
+          }
+          if (onFinish) onFinish(msg, applied, err);
+          else setWatchInfo(msg);
+        }
+      });
+    }
+  }
+  async function watchPoll(run) {
+    if (run !== watchRun || watchBusy || replayBusy) return;
+    if (!captureLive()) {
+      try { await ensureCapture(); }
+      catch (e) {
+        if (run === watchRun) pauseWatch('无法开始屏幕共享：' + watchErrText(e));
+        return;
+      }
+    }
+    if (run !== watchRun) return;
+    if (!captureVideo || !captureVideo.videoWidth) {
+      setWatchInfo('追踪中：等待录屏画面…');
+      return;
+    }
+    parseCapturedFrame('', null);
+  }
+  function startWatch() {
+    if (watchOn) return;
+    watchOn = true;
+    const run = ++watchRun;
+    setWatchInfo(captureLive() ? '已恢复自动追踪…' : '请在弹出的屏幕共享选择框里选择游戏窗口…');
+    const tick = async () => {
+      if (run !== watchRun) return;
+      watchTimer = null;
+      await watchPoll(run);
+      if (run === watchRun) watchTimer = setTimeout(tick, 650);
+    };
+    tick();
+  }
+  let watchSnapBusy = false;
+  async function watchSnap() {
+    if (watchSnapBusy || replayBusy) return;
+    watchSnapBusy = true;
+    const btn = $('btnWatchSnap');
+    if (btn) btn.disabled = true;
+    const finish = (msg) => {
+      watchSnapBusy = false;
+      if (btn) btn.disabled = false;
+      // Keep the screen-sharing stream alive for manual grabs so the next click
+      // reuses it without another getDisplayMedia prompt. Use 「停止共享」 to end it.
+      const suffix = captureLive() ? '（屏幕共享保持中，再次点击直接抓取；可点「停止共享」结束）' : '';
+      setWatchInfo(msg + suffix);
+    };
+    try {
+      if (!captureLive()) {
+        setWatchInfo('请在弹出的屏幕共享选择框里选择游戏窗口…');
+        await ensureCapture();
+      }
+    } catch (e) {
+      finish('无法开始屏幕共享：' + watchErrText(e));
+      return;
+    }
+    parseCapturedFrame('已抓取画面', finish);
+  }
+
+  function renderAltBox(h) {
+    const A = S.altState;
+    if (!A) return '';
+    const t0 = h.targets && h.targets[0];
+    if (!t0 || A.targetCell !== t0.cell || A.targetVal !== t0.value) return '';
+    const tg = t0.label + (t0.value ? ' 必为雷' : ' 必为安全');
+    let head;
+    if (A.loading) head = `同一目标 ${tg} 的替代提示：正在查找全部最小代价证据…`;
+    else if (A.error) head = `同一目标 ${tg} 的替代提示获取失败：${A.error}（可直接重试点击该提示）`;
+    else head = `同一目标 ${tg} 的最小代价（${A.cost}）证据共 ${A.total} 条（全部列出，可点击换用）：`;
+    let html = `<div class="alt-box"><div class="alt-title">${head}</div>`;
+    if (!A.loading && !A.error && A.list) {
+      const curKey = evidenceKey(S.appliedEvidence || h.evidence);
+      A.list.forEach((alt, ai) => {
+        const active = evidenceKey(alt.evidence) === curKey;
+        const ev = alt.evidence.map(e => e.label).join(' + ');
+        html += `<button type="button" class="alt-item${active ? ' active' : ''}" data-ai="${ai}">` +
+          `<span class="ano">${ai + 1}.</span><span class="hev">${ev}</span>` +
+          `<span class="aact">${active ? '当前证据' : '换用此证据'}</span></button>`;
+      });
+      if (A.total > A.list.length) html += `<div class="alt-note">（数量较多，仅列出前 ${A.list.length} 条）</div>`;
+      if (!A.list.length) html += `<div class="alt-note">该目标没有最小代价证据。</div>`;
+    } else if (!A.loading && A.error) {
+      html += `<div class="alt-note">替代提示需要新版后端（/alts）。</div>`;
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function renderHintList() {
+    const el = $('hintList');
+    const H = S.hintEnum;
+    if (!H || (!H.entries.length && !H.unfound.length)) { el.innerHTML = ''; return; }
+    const total = new Set([...H.entries.flatMap(e=>e.targets),...H.unfound].map(t=>t.cell)).size;
+    let html = `<div class="hl-head">本局面可推出 <b>${total}</b> 个格子：${H.entries.filter(e=>!e.fallback).length} 个已找到最小代价提示` +
+      (H.unfound.length ? `，${H.unfound.length} 个未找到` : '') + `。点击任一提示可切换高亮。</div>`;
+    H.entries.forEach((h, i) => {
+      const tg = h.targets.map(t => `${t.label} 必为${t.value ? '雷' : '安全'}`).join('、');
+      const ev = h.evidence.map(e => e.label).join(' + ');
+      const active = i === S.hintApplied;
+      let row = `<button type="button" class="hint-item${active ? ' active' : ''}" data-hi="${i}">` +
+        `<span class="hno">#${i + 1}</span><span class="hev">${ev}</span><span>→</span><span class="htg">${tg}</span>` +
+        `<span class="hcost">${h.fallback?'完整证据':`最小代价 ${h.cost}`}</span>${active ? '<span class="hgo">当前应用</span>' : '<span class="hgo">应用</span>'}</button>`;
+      if (h.targets.length === 1 && h.targets[0].value === 1) {
+        row += `<button type="button" class="hint-apply" data-apply-hi="${i}" title="把 ${h.targets[0].label} 确认为雷，更新盘面事实并重新计算提示">应用</button>`;
+      }
+      if (active) {
+        row += `<button type="button" class="hint-proof" data-proof-hi="${i}" title="为当前正在浏览的这条提示生成形式化证明">生成证明</button>`;
+      }
+      html += `<div class="hint-row">${row}</div>`;
+      if (active) html += renderAltBox(h);
+    });
+    for (const u of (H.unfound || [])) {
+      if(H.entries.some(e=>e.targets.some(t=>t.cell===u.cell)))continue;
+      html += `<div class="hint-item" style="cursor:default;opacity:.75"><span class="hno">·</span><span class="htg">${u.label} 必为${u.value ? '雷' : '安全'}</span><span class="hcost">未找到最小代价证据</span></div>`;
+    }
+    el.innerHTML = html;
+  }
+
+  let hintBusy = null, hintQueued = false;
+  async function runAutoHint() {
+    if (replayBusy) return;
+    S.highlightMode = false;
+    const board = syncHintBoard();
+    if (hintBusy === board) { hintQueued = true; return; }
+    hintBusy = board;
+    hintQueued = false;
+    try { await runAutoHintOnce(board); }
+    finally {
+      if (hintBusy === board) {
+        hintBusy = null;
+        if (hintQueued) setTimeout(() => { if (syncHintBoard() === board) runAutoHint(); }, 20);
+        hintQueued = false;
+      }
+    }
+  }
+  async function runAutoHintOnce(board, listOnly = false) {
+    S.hintEnum = null;
+    clearHintSelection();
+    const base = S.parseBase || '';
+    const boardError = board.error;
+    if (boardError) {
+      S.parseMsg = base + '　' + boardError;
+      S.parseErr = true;
+      renderAll();
+      return;
+    }
+    S.parseMsg = base + '　正在请求本地原生求解服务（原游戏 CSP 内核）…';
+    S.parseErr = false;
+    renderAll();
+    const t0 = Date.now();
+    let text = null, errMsg = null, usedJsFallback = false;
+    try {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 30000);
+      if (board.triple) { clearTimeout(timer); throw new Error('[T] 使用页面内置求解器'); }
+      const resp = await fetch(BACKEND_URL + '/hint' + board.suffix, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: board.body, signal: ctl.signal
+      });
+      clearTimeout(timer);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      text = await resp.text();
+    } catch (e) {
+      errMsg = e && e.message ? e.message : String(e);
+    }
+    if (syncHintBoard() !== board || replayBusy) return;
+    // Fallback: if the local native service is not reachable, compute the same IHS hints
+    // in the page with the bundled JS kernel (ihs.js -> engine.js / minisat_js.js).
+    if (errMsg || text == null) {
+      try {
+        if (window.HintIhs && typeof window.HintIhs.computeHintsJs === 'function') {
+          const out = window.HintIhs.computeHintsJs(S.N, board.rows, { conn: board.conn, outside:board.outside, quad: board.quad, triple: board.triple,
+            multi: hasMulti(), liar: hasLiar(), wall: hasWall(), ...(board.total != null && { total: board.total }), propagator: true });
+          if (out && out.lines && out.lines.length && !out.lines[0].startsWith('ERR')) {
+            text = out.lines.join('\n');
+            errMsg = null;
+            usedJsFallback = true;
+          } else if (out?.err === 'inconsistent') {
+            text = 'ERR inconsistent';
+            errMsg = null;
+            usedJsFallback = true;
+          }
+        }
+      } catch (e2) { /* keep original errMsg */ }
+    }
+    if (errMsg || text == null) {
+      S.parseMsg = base + '　提示计算失败：无法连接本地原生求解服务（' + errMsg + '）。请先运行 hint-tool/backend/start_backend.sh 启动服务后重试。';
+      S.parseErr = true;
+      renderParseMsg();
+      return;
+    }
+    const engineTxt = usedJsFallback ? '页面内置 JS 求解内核（本地服务未连接）' : '原游戏 CSP 内核';
+    const lines = text.split('\n').map(x => x.trim()).filter(Boolean);
+    if (lines.length === 0 || lines[0].startsWith('ERR')) {
+      const reason = lines[0] === 'ERR inconsistent'
+        ? '识别出的线索、旗子或总雷数互相矛盾，请检查「校对解析结果」。'
+        : (lines[0] || '空响应');
+      S.parseMsg = base + '　提示计算失败：' + reason;
+      S.parseErr = true;
+      renderParseMsg();
+      return;
+    }
+    const entries = [], unfound = [];
+    let serverMs = 0;
+    for (const ln of lines) {
+      const parts = ln.split(' ');
+      if (parts[0] === 'OK') {
+        // OK <ms> <m> <backbone>
+      } else if (parts[0] === 'H') {
+        const cost = parseInt(parts[1], 10), cell = parseInt(parts[2], 10), val = parseInt(parts[3], 10);
+        const ev = parseEvidenceTokens(parts, 4, S.N);
+        entries.push({
+          cost, evidence: ev,
+          targets: [{ cell, value: val, label: `(${Math.floor(cell / S.N) + 1},${cell % S.N + 1})` }]
+        });
+      } else if (parts[0] === 'U') {
+        const cell = parseInt(parts[1], 10), val = parseInt(parts[2], 10);
+        unfound.push({ cell, value: val, label: `(${Math.floor(cell / S.N) + 1},${cell % S.N + 1})` });
+      } else if (parts[0] === 'DONE') {
+        serverMs = parseInt(parts[1], 10) || 0;
+      }
+    }
+    const ms = serverMs || (Date.now() - t0);
+    if(unfound.length) {
+      const evidence=[];
+      board.rows.forEach((row,r)=>[...row].forEach((ch,c)=>{
+        const value=E.clueValue(ch,hasWall()),cell=r*S.N+c;
+        if(value>=0)evidence.push({kind:'clue',cell,value,label:`(${r+1},${c+1})=${displayClue(value)}`});
+      }));
+      for(const [kind,enabled,label]of [['conn',board.conn,'[C] 八连通'],['outside',board.outside,'[O] 外部'],['quad',board.quad,'[Q] 无方'],['triple',board.triple,'[T] 无三连']])if(enabled)evidence.push({kind,label});
+      if(board.total!=null)evidence.push({kind:'total',value:board.total,label:`[R] 总雷数=${board.total}`});
+      for(const target of unfound)if(!entries.some(e=>e.targets.some(t=>t.cell===target.cell)))entries.push({cost:evidence.length,evidence,targets:[target],fallback:true});
+    }
+    // Same ordered entries renderHintList uses, including full-evidence fallbacks.
+    // A screenshot query ends here, before selecting a target or fetching alternatives.
+    if (listOnly) return { entries, engine: usedJsFallback ? 'js' : 'native' };
+    if (!entries.length) {
+      S.hintEnum = null; S.hintApplied = -1;
+      S.parseMsg = base + `　当前局面没有找到可推出的提示（共 ${unfound.length} 个必然格但未找到证据；耗时 ${ms} ms）。`;
+      renderAll();
+      return;
+    }
+    S.hintEnum = { board, entries, unfound, cost: Math.min(...entries.map(e => e.cost)), ms };
+    const n = S.N * S.N;
+    const curHl = [];
+    for (let i = 0; i < n; i++) if (S.parsed[i].type === 'hl') curHl.push(i);
+    const curTg = getTargetIdx();
+    const keyOfEv = (evs) => evs.map(e => e.kind === 'clue' ? ('c' + e.cell + ':' + e.value) : e.kind).sort().join(',');
+    const curKey = keyOfEv(curHl.map(i => ({ kind: 'clue', cell: i, value: S.parsed[i].value })));
+    let matchIdx = -1;
+    for (let k = 0; k < entries.length; k++) {
+      const e = entries[k];
+      if (curTg >= 0 && e.targets[0].cell === curTg && keyOfEv(e.evidence.filter(x => x.kind === 'clue')) === curKey) { matchIdx = k; break; }
+    }
+    const firstTxt = entries.map((e, k) => `#${k + 1} ${e.evidence.map(x => x.label).join(' + ')} → ${e.targets[0].label} 必为${e.targets[0].value ? '雷' : '安全'}（代价 ${e.cost}）`).join('；');
+    const totalCells = entries.length;
+    if (matchIdx >= 0) {
+      S.hintApplied = matchIdx;
+      applyEvidence(entries[matchIdx], entries[matchIdx].evidence);
+      S.parseMsg = base + `　自动计算提示（${engineTxt}）：本局面可推出 ${totalCells} 个格子，各自最小代价提示共 ${entries.length} 个：${firstTxt}（耗时 ${ms} ms）。`;
+      renderAll();
+      loadAlts(entries[matchIdx]);
+      return;
+    }
+    const first = entries[0];
+    S.parseMsg = base + `　自动计算提示（${engineTxt}）：本局面可推出 ${totalCells} 个格子，各自最小代价提示共 ${entries.length} 个：${firstTxt}。默认应用 #1（耗时 ${ms} ms）。`;
+    S.hintApplied = 0;
+    applyEvidence(first, first.evidence);
+    recomputeAsync();
+    loadAlts(first);
+  }
+
+  function renderParseMsg() {
+    const el = $('parseMsg');
+    el.textContent = S.parseMsg || '尚未载入截图。';
+    el.className = 'parse-msg' + (S.parseErr ? ' err' : '');
+  }
+
+  function renderEditGrid() {
+    const el = $('egrid');
+    const N = S.N, multi = hasMulti();
+    el.style.setProperty('--n', N);
+    el.style.gridTemplateColumns = `repeat(${N}, 1fr)`;
+    el.style.gridTemplateRows = `repeat(${N}, 1fr)`;
+    let html = '';
+    for (let i = 0; i < N * N; i++) {
+      const p = S.parsed[i];
+      let txt = '';
+      if (p.type === 'clue' || p.type === 'hl') txt = displayClueOnBoard(p.value);
+      else if (p.type === 'flag') txt = '⚑';
+      else if (p.type === 'question') txt = '?';
+      else if (p.type === 'target') txt = '!';
+      const [r, c] = cellRC(i);
+      const colored = E.mineWeight(r, c, multi) === 2;
+      html += `<div class="ecell t-${p.type}${colored ? ' weight-two' : ''}${hasWall() && p.value >= 11 ? ' wall-segments' : ''}${i === S.editSel ? ' sel' : ''}" data-i="${i}" title="(${r + 1},${c + 1})${colored ? ' 染色格' : ''}">${txt}</div>`;
+    }
+    el.innerHTML = html;
+    const digit = $('editDigit');
+    const mode = hasWall() ? 'wall' : 'count';
+    if (digit.dataset.mode !== mode) {
+      digit.dataset.mode = mode;
+      const values = hasWall() ? E.WALL_VALUES : Array.from({ length: 14 }, (_, i) => i);
+      digit.innerHTML = values.map(v => `<option value="${v}">${displayClue(v)}</option>`).join('');
+    }
+    // toolbar state
+    const sel = S.editSel;
+    const lbl = $('editSelLabel');
+    if (sel >= 0) {
+      const [r, c] = cellRC1(sel);
+      lbl.textContent = `已选 (${r},${c})`;
+      const p = S.parsed[sel];
+      if ((p.type === 'clue' || p.type === 'hl') && E.clueCode(p.value ?? -1, hasWall())) digit.value = String(p.value);
+    } else lbl.textContent = '未选中格子';
+    for (const b of $('editTypes').querySelectorAll('button')) {
+      b.classList.toggle('on', sel >= 0 && S.parsed[sel].type === b.dataset.t);
+    }
+  }
+
+  function renderRules() {
+    const box = $('rulesBox');
+    if (!S.rules.length) {
+      box.innerHTML = '<div class="empty-note">未检测到高亮规则条。如果截图里确实有高亮规则（例如橄榄色底的 [C] 八連通），可点下方按钮手动添加。</div>';
+      return;
+    }
+    let html = '';
+    S.rules.forEach((r, k) => {
+      html += `<div class="rule-row" data-k="${k}">`;
+      if (r.img) html += `<img src="${r.img}" alt="高亮规则条">`;
+      html += `<select class="rule-kind">
+          <option value="conn"${r.kind === 'conn' ? ' selected' : ''}>[C] 八连通（雷区连通）</option>
+          <option value="outside"${r.kind === 'outside' ? ' selected' : ''}>[O] 外部（空区四连通，雷区四连到板外）</option>
+          <option value="quad"${r.kind === 'quad' ? ' selected' : ''}>[Q] 无方（每个 2×2 区域至少有一颗雷）</option>
+          <option value="triple"${r.kind === 'triple' ? ' selected' : ''}>[T] 无三连（横、竖、斜向不能三雷相连）</option>
+          <option value="multi"${r.kind === 'multi' ? ' selected' : ''}>[M] 多雷（染色格在线索中计 2）</option>
+          <option value="liar"${r.kind === 'liar' ? ' selected' : ''}>[L] 误差（显示值与实际值恰差 1）</option>
+          <option value="wall"${r.kind === 'wall' ? ' selected' : ''}>[W] 数墙（数字表示连续雷段的长度）</option>
+          <option value="total"${r.kind === 'total' ? ' selected' : ''}>[R] 总雷数</option>
+          <option value="none"${r.kind === 'none' ? ' selected' : ''}>不参与计算 / 其他规则</option>
+        </select>`;
+      if (r.kind === 'total') {
+        html += `<input type="number" class="rule-total" min="0" max="${S.N * S.N}" value="${r.value == null ? '' : r.value}" placeholder="总雷数">`;
+      }
+      html += `<button type="button" class="del" title="移除">移除</button></div>`;
+    });
+    box.innerHTML = html;
+  }
+
+  function renderConstraintList() {
+    const box = $('clist');
+    const all = S.result ? S.result.all : getAllConstraints();
+    if (!all.length) {
+      box.innerHTML = '<div class="empty-note">当前没有限制：可添加高亮线索或变体规则。</div>';
+      return;
+    }
+    let html = '';
+    for (const c of all) {
+      const checked = S.enabled[c.id] !== false;
+      const tag = c.kind === 'clue' ? '线索' : (c.kind === 'conn' ? '规则' : '规则');
+      html += `<label><input type="checkbox" data-id="${c.id}"${checked ? ' checked' : ''}><span>${c.label}</span><span class="tag">${tag}</span></label>`;
+    }
+    box.innerHTML = html;
+  }
+
+  function renderHeaderInfo() {
+    // rule bars
+    const rb = $('rulebars');
+    const all = S.result ? S.result.all : [];
+    let html = hasMulti() ? '<div class="rulebar">[M] 多雷：染色格内的雷在线索中计 2；总雷数仍按实际雷格计。</div>' : '';
+    if (hasLiar()) html += '<div class="rulebar">[L] 误差：每条线索的实际值为显示值减 1 或加 1。</div>';
+    if (hasWall()) html += '<div class="rulebar">[W] 数墙：沿八个邻位围成的环，每个数字是一段连续雷的长度。</div>';
+    for (const c of all) {
+      const on = S.enabled[c.id] !== false;
+      if (c.kind === 'conn') html += `<div class="rulebar${on ? '' : ' off'}">[C] 八連通：所有雷的區域是連在一起的（對角相鄰也算連線）</div>`;
+      if (c.kind === 'outside') html += `<div class="rulebar${on ? '' : ' off'}">[O] 外部：非雷区域四方向连通，雷区域与题板外部四方向连通</div>`;
+      else if (c.kind === 'quad') html += `<div class="rulebar${on ? '' : ' off'}">[Q] 无方：每个 2×2 区域至少有一颗雷</div>`;
+      else if (c.kind === 'triple') html += `<div class="rulebar${on ? '' : ' off'}">[T] 无三连：雷不能在横、竖、斜向构成三连</div>`;
+      else if (c.kind === 'total') html += `<div class="rulebar r-total${on ? '' : ' off'}">[R] 總雷數：${c.value}</div>`;
+    }
+    rb.innerHTML = html;
+    // evidence summary
+    const ev = $('evSum');
+    if (!all.length) { ev.innerHTML = '<span class="muted">限制集为空。</span>'; }
+    else {
+      ev.innerHTML = '限制集：' + all.map(c => `<span class="chip${S.enabled[c.id] === false ? ' off' : ''}">${c.short || c.label}</span>`).join('');
+    }
+    // hint box
+    const hb = $('hintBox');
+    const ti = getTargetIdx();
+    if (ti >= 0) {
+      const [r, c] = cellRC1(ti);
+      const testing = S.counterTest?.cell === ti;
+      const cm = getCounterMark(ti);
+      const cmTxt = cm === 1 ? '雷' : '空';
+      const en = all.filter(c2 => S.enabled[c2.id] !== false);
+      const allTxt = en.map(c2 => c2.short || c2.label).join(' + ') || '（无启用的限制）';
+      let autoLine = '';
+      if (S.autoHintInfo) {
+        const info = S.autoHintInfo;
+        const tg = info.targets.map(t => `${t.label} ${t.value ? '必为雷' : '必为安全'}`).join('、');
+        autoLine = `<div class="auto-hint-line">自动计算提示：证据 ${info.evidence.join(' + ')} → ${tg}（耗时 ${info.ms} ms）</div>`;
+      }
+      hb.style.display = 'block';
+      hb.innerHTML = `<b>提示目标格：(${r},${c})</b>　启用的高亮证据：${allTxt}。` +
+        (testing
+          ? ` 当前已把目标格标为「${cmTxt}」——若提示推理成立，启用的限制将无法同时满足。`
+          : ` 可点下面按钮做反例测试：把目标格标成「${cmTxt}」，看最多还能满足几条限制。`) +
+        autoLine +
+        `<br><button type="button" id="btnCounter" class="primary" style="margin-top:6px">` +
+        (testing ? `撤销反例测试，恢复 (${r},${c}) 的标注` : `反例测试：把 (${r},${c}) 标为「${cmTxt}」`) + `</button>` +
+        `<button type="button" id="btnProof" style="margin-top:6px;margin-left:6px" title="针对当前提示生成可机械校验的直接证明或反证">生成形式化证明</button>`+
+        `<button type="button" id="btnProperties" style="margin-top:6px;margin-left:6px">搜索局部性质</button>`;
+    } else if (S.highlightMode && S.useBaseFacts && !S.calcPending && S.result) {
+      const n = S.result.highlightTargets.size;
+      hb.style.display = 'block';
+      hb.textContent = S.result.highlightError || (n ? `高亮线索可确定 ${n} 格。点击棋盘上的 ! 查看证明。` : '当前高亮线索没有可确定的未知格。');
+    } else hb.style.display = 'none';
+
+    $('boardMode').textContent = S.view === 'witness' ? '见证盘面（只读）' : S.highlightMode && S.useBaseFacts
+      ? '点 ! 查看证明，其余格可标注' : '标注模式（点击格子：无 → 雷 → 空；右键反向）';
+    $('btnReturn').style.display = S.view === 'witness' ? '' : 'none';
+    const ci = $('calcInfo');
+    ci.textContent = S.calcPending ? '正在重新计算…' : (S.result && S.result.res ? `最近一次计算：SAT 调用 ${S.result.res.calls} 次${S.lastCalcMs != null ? `（${S.lastCalcMs} ms）` : ''}` : '');
+  }
+
+  // 八连通分量（用于见证盘面显示 [C] 的雷区块）
+  function mineComponents(witness, N) {
+    const n = N * N, cid = new Int16Array(n).fill(-1), sizes = [];
+    for (let i = 0; i < n; i++) {
+      if (!witness[i] || cid[i] >= 0) continue;
+      const id = sizes.length; let cnt = 0; const q = [i]; cid[i] = id;
+      while (q.length) {
+        const v = q.pop(); cnt++;
+        const r0 = Math.floor(v / N), c0 = v % N;
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const rr = r0 + dr, cc = c0 + dc;
+          if (rr < 0 || rr >= N || cc < 0 || cc >= N) continue;
+          const u = rr * N + cc;
+          if (witness[u] && cid[u] < 0) { cid[u] = id; q.push(u); }
+        }
+      }
+      sizes.push(cnt);
+    }
+    return { cid, sizes };
+  }
+
+  function renderBoard() {
+    const el = $('board');
+    const N = S.N, n = N * N, multi = hasMulti(), liar = hasLiar(), wall = hasWall();
+    el.className = 'board' + (S.view === 'witness' ? ' witness' : '');
+    el.style.gridTemplateColumns = `repeat(${N}, 1fr)`;
+    el.style.gridTemplateRows = `repeat(${N}, 1fr)`;
+    el.style.setProperty('--fs', (44 / N) + 'cqw');
+    const witnessRes = S.view === 'witness' ? getSelectedResult() : null;
+    // [C] 相关：雷区块划分（多块时用不同底色标出）
+    let compInfo = null;
+    if (witnessRes && S.result && S.result.cons.some(c => c.kind === 'conn')) {
+      compInfo = mineComponents(witnessRes.witness, N);
+    }
+    const multiComp = !!(compInfo && compInfo.sizes.length > 1);
+    // Check the witness using the active clue semantics.
+    const clueMismatch = new Uint8Array(n), clueCount = new Int16Array(n);
+    if (witnessRes) {
+      for (let i = 0; i < n; i++) {
+        const p = S.parsed[i];
+        if ((p.type === 'hl' || p.type === 'clue') && p.value != null) {
+          const sum = wall ? E.wallClue(witnessRes.witness, N, N, i) : E.clueSum(witnessRes.witness, N, i, multi);
+          clueCount[i] = sum;
+          if (!E.clueMatches(p.value, sum, liar && !wall)) clueMismatch[i] = 1;
+        }
+      }
+    }
+    const targets=new Map();
+    const highlightTargets = S.highlightMode && !S.calcPending && !witnessRes ? S.result?.highlightTargets : null;
+    const selectedTarget = getTargetIdx();
+    if(S.view!=='witness'&&S.hintEnum?.board===hintBoard)S.hintEnum.entries.forEach((entry,hi)=>{
+      for(const target of entry.targets)if(!targets.has(target.cell))targets.set(target.cell,{hi,target});
+    });
+    let html = '';
+    for (let i = 0; i < n; i++) {
+      const p = S.parsed[i];
+      const [r, c] = cellRC1(i);
+      let cls = wall && p.value >= 11 ? 'cell wall-segments' : 'cell', txt = '', title = `(${r},${c})`;
+      if (E.mineWeight(r - 1, c - 1, multi) === 2) { cls += ' weight-two'; title += ' 染色格'; }
+      if (witnessRes) {
+        const w = witnessRes.witness[i];
+        if (p.type === 'hl') {
+          // 提示证据线索：保留橄榄底与数字，并在 title 标明见证盘面状态
+          cls += ' hl w-clue' + (S.enabled['c' + i] === false ? ' off' : '');
+          txt = displayClueOnBoard(p.value);
+          title += `：高亮线索 =${displayClue(p.value)}（提示证据）；见证盘面中安全`;
+          if (clueMismatch[i]) cls += ' w-unsat';
+          title += `；见证盘面${wall ? '雷段长度' : multi ? '相邻雷的权重和' : '相邻雷数'}=${displayClue(clueCount[i])}` +
+            (liar ? `，与显示值相差 ${Math.abs(clueCount[i] - p.value)}` : '') + (clueMismatch[i] ? '（不满足）' : '');
+        } else if (p.type === 'target') {
+          // 提示目标格：保留 "!" 与绿框；底色区分见证盘面中的雷/安全
+          cls += ' w-target' + (w ? ' w-mine' : ' w-safe');
+          txt = '!';
+          title += w ? '：提示目标格；见证盘面中为雷' : '：提示目标格；见证盘面中安全';
+        } else if (p.type === 'flag') {
+          // 截图原有的旗（已知雷）：用 ⚑ 与推演出的雷区分
+          cls += ' w-flag' + (w ? ' w-mine' : ' w-safe');
+          txt = '⚑';
+          title += w ? '：截图中的旗（原有已知雷）；见证中为雷' : '：截图中的旗，但见证中为安全（未启用盘面事实）';
+        } else if (p.type === 'clue' || p.type === 'question') {
+          // 截图中已翻开/已知为空的格子：仍显示数字或 ?，右下角标 × 表示已知空白
+          cls += ' w-known known-x' + (w ? ' w-mine' : ' w-safe');
+          txt = p.type === 'clue' ? displayClueOnBoard(p.value) : '?';
+          title += (p.type === 'clue' ? `：截图中已翻开的线索 =${p.value}（已知空白格，角标×）` : '：截图中的问号格（已知空白格，角标×）') +
+            (w ? '；但见证盘面中为雷' : '；见证盘面中安全');
+          // 带 × 的已知空白数字不是提示约束，见证盘面中即使相邻雷数不同也不标红
+        } else {
+          cls += w ? ' w-mine' : ' w-safe';
+          txt = w ? '雷' : '·';
+          title += w ? '：见证盘面中为雷' : '：见证盘面中安全';
+          if (S.marks[i] === 1) { cls += ' w-mark-mine'; title += '；你的标注：雷'; }
+        }
+        if (multiComp && witnessRes.witness[i]) {
+          const cidx = compInfo.cid[i];
+          cls += ' comp-' + (cidx % 4);
+          title += `；所在雷区块 ${String.fromCharCode(65 + cidx)}（${compInfo.sizes[cidx]} 颗）`;
+        }
+      } else {
+        const isHl = p.type === 'hl';
+        const mk = S.marks[i];
+        if (isHl) { cls += ' hl' + (S.enabled['c' + i] === false ? ' off' : ''); txt = displayClueOnBoard(p.value); title += `：高亮线索 =${displayClue(p.value)}`; }
+        if (i === selectedTarget) { cls += ' target-cell'; title += '：提示目标格'; }
+        if (mk === 1) { cls += ' mark-mine'; if (!isHl) txt = '雷'; title += '；你的标注：雷'; }
+        else if (mk === 2) { cls += ' mark-empty'; if (!isHl) txt = '空'; title += '；你的标注：空'; }
+        else if (!isHl) {
+          if (i === selectedTarget) txt = '!';
+          else if (S.useBaseFacts) {
+            if (p.type === 'flag') { cls += ' base-flag'; txt = '⚑'; title += '：截图中的旗（已知雷）'; }
+            else if (p.type === 'clue') { cls += ' base-known base-clue known-x'; txt = displayClueOnBoard(p.value); title += `：截图中已翻开的线索 =${displayClue(p.value)}（已知空白格，角标×；盘面事实，不是本次约束）`; }
+            else if (p.type === 'question') { cls += ' base-known known-x'; txt = '?'; title += '：截图中的问号格（已知空白格，角标×；盘面事实）'; }
+          }
+        }
+        if (isHl && mk) title += mk === 1 ? '；你的标注：雷' : '；你的标注：空';
+      }
+      const deduced=targets.get(i);
+      if(highlightTargets?.has(i) && !S.marks[i]) {
+        txt=`<button type="button" class="highlight-hint" aria-pressed="${i === selectedTarget}" aria-label="查看此格的高亮线索证明" title="点击查看证明">!</button>`;
+      } else if(deduced&&p.type==='unknown'&&!S.marks[i]) {
+        const label=`切换到 (${r},${c}) 的提示`;
+        txt=`<button type="button" class="deduced-hint" data-hint-index="${deduced.hi}" aria-label="${label}" title="${label}">!</button>`;
+      }
+      html += `<div class="${cls}" data-i="${i}" title="${title}">${txt}</div>`;
+    }
+    el.innerHTML = html;
+
+    // legend
+    const lg = $('legend');
+    if (S.view === 'witness') {
+      lg.innerHTML = `<span><i class="sw mine"></i>雷（见证推演）</span><span><i class="sw flag"></i>⚑ 截图原有的旗（原有已知雷）</span><span><i class="sw dim"></i>· 安全</span><span>右下角 × = 已知空白格（仍显示数字 / ?，不计入提示，不变红）</span><span><i class="sw olive"></i>橄榄底数字 = 提示证据线索</span><span style="color:#ff4d4d">红色数字 = 提示证据中不满足的线索</span><span><i class="sw green"></i>绿框 ! = 提示目标格</span>` +
+        (multiComp ? `<span><i class="sw comp0"></i><i class="sw comp1"></i><i class="sw comp2"></i>不同底色 = 不同雷区块（互不相连，[C] 未满足）</span>` : '');
+    } else {
+      lg.innerHTML = `<span><i class="sw olive"></i>高亮线索（约束）</span><span><i class="sw mine"></i>雷（我的标注）</span><span><i class="sw empty"></i>空（我的标注）</span><span><i class="sw green"></i>! 提示目标格</span><span>右下角 × = 已知空白格（仍显示数字 / ?）</span><span>⚑ = 截图中的旗</span>`;
+    }
+    if (multi) lg.insertAdjacentHTML('beforeend', '<span>灰底或灰边 = 染色格（线索中计 2）</span>');
+  }
+
+  function renderResult() {
+    const box = $('resultBox');
+    if (S.calcPending) {
+      box.innerHTML = `<div class="res-big" style="color:#ffe58a">正在重新计算…</div><div class="res-note">盘面标注已更新，正在求解 SAT / MaxSAT（含 [C]/[R] 时可能需要 1–4 秒；相同局面会命中缓存）。</div>`;
+      return;
+    }
+    const R = S.result;
+    if (!R) { box.innerHTML = ''; return; }
+    if (R.err) { box.innerHTML = `<div class="err-box">计算失败：${escapeHtml(R.err)}</div>`; return; }
+    const res = R.res;
+    if (!res || res.max < 0) {
+      box.innerHTML = `<div class="err-box">没有满足硬约束（事实 + 标注）的布雷方案。</div>`;
+      return;
+    }
+    const cons = R.cons;
+    const m = cons.length;
+    let html = '';
+    if (m === 0) {
+      html += `<div class="res-big">最多满足 <b>0</b> / 0 条限制</div><div class="res-note">当前没有启用的限制，见证盘面只是满足事实/标注的任意一种布雷。</div>`;
+    } else {
+      const ok = res.max === m;
+      html += `<div class="res-big">最多满足 <b>${res.max}</b> / ${m} 条限制<span class="badge ${ok ? 'ok' : 'bad'}">${ok ? '✓ 全部限制可同时满足' : '✗ 无法同时满足全部'}</span></div>`;
+      html += `<div class="res-note">${ok ? '存在同时满足全部启用限制的布雷方案。' : `在保留的限制与你的标注下，任意布雷最多只能同时满足 ${res.max} 条；下面列出所有达到上限的限制子集。`}</div>`;
+      html += `<div class="subsets-title">最优满足子集（共 ${res.results.length} 个，点击查看对应见证盘面）</div><div class="subsets">`;
+      res.results.forEach((r, k) => {
+        const active = S.view === 'witness' && r.mask === S.selectedMask;
+        const items = r.satisfied.map(i => `<span class="it${cons[i].kind === 'clue' ? '' : ' rule'}">${cons[i].short || cons[i].label}</span>`).join('');
+        html += `<button type="button" class="subset${active ? ' active' : ''}" data-mask="${r.mask}">
+          <span class="idx">#${k + 1}</span><span class="items">${items}</span>
+          <span class="go">${active ? '正在查看见证 →' : '查看见证盘面 →'}</span></button>`;
+      });
+      html += '</div>';
+    }
+    // witness info
+    const wr = getSelectedResult();
+    if (S.view === 'witness' && wr) {
+      const sat = wr.satisfied.map(i => `<span class="it ok">${cons[i].short || cons[i].label}</span>`).join('');
+      const unsatIdx = [];
+      for (let i = 0; i < m; i++) if (!wr.satisfied.includes(i)) unsatIdx.push(i);
+      const unsat = unsatIdx.map(i => `<span class="it no">${cons[i].short || cons[i].label}</span>`).join('');
+      const mines = wr.witness.reduce((a, b) => a + b, 0);
+      let origFlags = 0;
+      for (let i = 0; i < S.N * S.N; i++) if (S.parsed[i].type === 'flag' && wr.witness[i]) origFlags++;
+      let hintLine = '';
+      const ti = getTargetIdx();
+      if (ti >= 0) {
+        const [tr, tc] = cellRC1(ti);
+        const wm = wr.witness[ti] === 1;
+        const evTxt = cons.map(c2 => `<span class="it${wr.satisfied.includes(cons.indexOf(c2)) ? ' ok' : ' no'}">${c2.short || c2.label}</span>`).join('');
+        hintLine = `<div class="witness-hint">提示证据：${evTxt || '（无）'} → 目标格 (${tr},${tc})；见证盘面中该格为 <b class="${wm ? 'wm' : 'ws'}">${wm ? '雷' : '安全'}</b></div>`;
+      }
+      let connLine = '';
+      if (cons.some(c2 => c2.kind === 'conn')) {
+        const ci2 = mineComponents(wr.witness, S.N);
+        if (ci2.sizes.length > 1) {
+          const letters = ci2.sizes.map((sz, k) => `${String.fromCharCode(65 + k)}（${sz} 颗）`).join('、');
+          connLine = `<div class="witness-conn bad">[C] 八连通未满足：雷被分成 ${ci2.sizes.length} 块 — ${letters}，块与块之间没有八方向相邻（盘面上用不同底色标出）。</div>`;
+        } else if (ci2.sizes.length === 1) {
+          connLine = `<div class="witness-conn ok">[C] 八连通满足：全部 ${ci2.sizes[0]} 颗雷连成 1 块。</div>`;
+        }
+      }
+      html += `<div class="witness-info">当前见证盘面：满足 ${sat || '（无）'}${unsat ? `；未满足 ${unsat}` : ''}。共 ${mines} 颗雷，其中 <b>⚑ 原有旗（截图已知雷）${origFlags} 颗</b>、雷（见证推演）${mines - origFlags} 颗。${connLine}${hintLine}</div>`;
+    }
+    box.innerHTML = html;
+  }
+
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
+
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1600);
+  }
+
+  // =====================================================================
+  //  EVENTS
+  // =====================================================================
+  // Isolated CLI page: no sample, screen watcher or game controls are started.
+  if (new URLSearchParams(location.search).has('first-hint')) {
+    window.firstHintFromFile = async file => {
+      const url = URL.createObjectURL(file);
+      try {
+        const error = await new Promise(resolve => loadImageUrl(url, file.name, {
+          skipAutoHint: true, onDone: (ok, err) => resolve(ok ? null : err?.message || S.parseMsg)
+        }));
+        if (error) return { status: 'error', stage: 'parse', error };
+        const b = syncHintBoard(), board = { size: S.N, rows: b.rows, total: b.total ?? null,
+          rules: S.rules.map(({ kind, value }) => kind === 'total' ? { kind, value } : { kind }) };
+        if (b.error) return { status: 'error', stage: 'board', board, error: b.error };
+        const result = await runAutoHintOnce(b, true);
+        if (!result) return { status: 'error', stage: 'solve', board, error: S.parseMsg.slice(S.parseBase.length).trim() };
+        const first = result.entries[0];
+        if (!first) return { status: 'no-hint', board, engine: result.engine, firstHint: null };
+        const t = first.targets[0], [row, column] = cellRC1(t.cell);
+        return { status: 'ok', board, engine: result.engine, firstHint: { rank: 1,
+          target: { cell: t.cell, row, column, value: t.value, state: t.value ? 'mine' : 'safe' },
+          evidence: first.evidence, cost: first.cost, fallback: first.fallback === true } };
+      } finally { URL.revokeObjectURL(url); }
+    };
+    return;
+  }
+  // --- upload ---
+  const drop = $('drop'), fileInput = $('fileInput');
+  $('btnPick').addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
+  drop.addEventListener('click', () => fileInput.click());
+  $('btnDemo').addEventListener('click', (e) => { e.stopPropagation(); loadImageUrl(window.HINT_SAMPLE_DATAURL, 'sample.png'); });
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files && fileInput.files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => loadImageUrl(rd.result, f.name);
+    rd.readAsDataURL(f);
+    fileInput.value = '';
+  });
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (e) => {
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f && f.type.startsWith('image/')) {
+      const rd = new FileReader(); rd.onload = () => loadImageUrl(rd.result, f.name); rd.readAsDataURL(f);
+    }
+  });
+  document.addEventListener('paste', (e) => {
+    if ($('toolPage').hidden) return;
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (const it of items) {
+      if (it.type && it.type.startsWith('image/')) {
+        const f = it.getAsFile(); if (f) { const rd = new FileReader(); rd.onload = () => loadImageUrl(rd.result, 'paste'); rd.readAsDataURL(f); }
+        break;
+      }
+    }
+  });
+
+  // --- edit grid (校对) ---
+  $('egrid').addEventListener('click', (e) => {
+    const c = e.target.closest('.ecell'); if (!c) return;
+    S.editSel = parseInt(c.dataset.i, 10);
+    renderEditGrid();
+  });
+  $('editTypes').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (S.editSel < 0) { toast('请先在上面的小盘面里点选一个格子'); return; }
+    const i = S.editSel, t = b.dataset.t;
+    if (S.parsed[i].type !== t) clearHintSelection();
+    const digit = parseInt($('editDigit').value, 10);
+    if (t === 'clue' || t === 'hl') {
+      const cur = S.parsed[i];
+      const val = (cur.type === 'clue' || cur.type === 'hl') && cur.value != null ? cur.value : digit;
+      S.parsed[i] = { type: t, value: val };
+    } else {
+      if (t === 'target') { for (let k = 0; k < S.parsed.length; k++) if (S.parsed[k].type === 'target') S.parsed[k] = { type: 'unknown', value: null }; }
+      S.parsed[i] = { type: t, value: null };
+    }
+    recompute();
+  });
+  $('editDigit').addEventListener('change', () => {
+    if (S.editSel < 0) return;
+    const p = S.parsed[S.editSel];
+    if (p.type === 'clue' || p.type === 'hl') {
+      p.value = parseInt($('editDigit').value, 10);
+      recompute();
+    }
+  });
+
+  // --- rules editor ---
+  function updateTotalInput(e) {
+    const input = e.target;
+    if (!input.classList.contains('rule-total')) return;
+    const r = S.rules[Number(input.closest('.rule-row').dataset.k)];
+    const value = input.validity.badInput ? NaN : input.value === '' ? null : input.valueAsNumber;
+    if (Object.is(r.value, value)) return;
+    r.value = value;
+    recompute(true); // Keep the live number input (including incomplete/invalid text) while typing.
+  }
+  $('rulesBox').addEventListener('input', updateTotalInput);
+  $('rulesBox').addEventListener('change', (e) => {
+    const row = e.target.closest('.rule-row'); if (!row) return;
+    const k = parseInt(row.dataset.k, 10), r = S.rules[k]; if (!r) return;
+    if (e.target.classList.contains('rule-kind')) {
+      r.kind = e.target.value;
+      if (r.kind === 'total' && r.value == null) r.value = Math.min(26, S.N * S.N);
+      recompute();
+    } else updateTotalInput(e);
+  });
+  $('rulesBox').addEventListener('click', (e) => {
+    if (!e.target.classList.contains('del')) return;
+    const row = e.target.closest('.rule-row'); if (!row) return;
+    S.rules.splice(parseInt(row.dataset.k, 10), 1);
+    recompute();
+  });
+  $('btnAddConn').addEventListener('click', () => { S.rules.push({ kind: 'conn', value: null, img: null }); recompute(); });
+  $('btnAddQuad').addEventListener('click', () => { S.rules.push({ kind: 'quad', value: null, img: null }); recompute(); });
+  $('btnAddTriple').addEventListener('click', () => { S.rules.push({ kind: 'triple', value: null, img: null }); recompute(); });
+  for (const [button, kind, hasRule] of [['btnAddMulti', 'multi', hasMulti], ['btnAddLiar', 'liar', hasLiar], ['btnAddWall', 'wall', hasWall]]) {
+    $(button).addEventListener('click', () => {
+      if (hasRule()) return;
+      S.rules.push({ kind, value: null, img: null });
+      recompute();
+    });
+  }
+  $('btnAddTotal').addEventListener('click', () => {
+    if (!S.rules.some(r => r.kind === 'total')) S.rules.push({ kind: 'total', value: Math.min(26, S.N * S.N), img: null });
+    recompute();
+    $('rulesBox').querySelector('.rule-total')?.focus();
+  });
+
+  // --- constraint checkboxes & options ---
+  $('clist').addEventListener('change', (e) => {
+    if (e.target.tagName !== 'INPUT') return;
+    S.enabled[e.target.dataset.id] = e.target.checked;
+    clearHintSelection();
+    recompute();
+  });
+  $('optBase').addEventListener('change', () => {
+    S.useBaseFacts = $('optBase').checked;
+    if (S.highlightMode) clearHintSelection();
+    recompute();
+  });
+
+  // --- board clicks (annotation) ---
+  function cycleMark(i, dir) {
+    if (S.view === 'witness') { toast('当前是见证盘面，点「返回标注」后再修改'); return; }
+    S.marks[i] = (S.marks[i] + dir + 3) % 3;
+    if (S.counterTest?.cell === i) S.counterTest = null;
+    recomputeAsync();
+  }
+  $('board').addEventListener('click', (e) => {
+    const highlighted = e.target.closest('.highlight-hint');
+    if (highlighted) {
+      const cell = Number(highlighted.closest('.cell').dataset.i);
+      if (S.highlightMode && !S.calcPending && S.result?.highlightTargets.has(cell)) {
+        S.highlightCell = cell;
+        renderBoard(); renderHeaderInfo(); runProof();
+      }
+      return;
+    }
+    const hint=e.target.closest('.deduced-hint');
+    if(hint) {
+      const hi=Number(hint.dataset.hintIndex),entry=S.hintEnum?.entries[hi];
+      if(currentEntry(entry)){S.view='annot';applyHintEntry(entry,hi);}
+      return;
+    }
+    const c = e.target.closest('.cell'); if (!c) return;
+    cycleMark(parseInt(c.dataset.i, 10), 1);
+  });
+  $('board').addEventListener('contextmenu', (e) => {
+    const c = e.target.closest('.cell'); if (!c) return;
+    e.preventDefault();
+    cycleMark(parseInt(c.dataset.i, 10), -1);
+  });
+  $('btnClear').addEventListener('click', () => {
+    S.counterTest = null;
+    S.marks.fill(0); S.view = 'annot'; recomputeAsync();
+    if (!S.highlightMode) runAutoHint();
+  });
+  $('btnReturn').addEventListener('click', () => { S.view = 'annot'; renderAll(); });
+
+  // --- subset chips ---
+  $('resultBox').addEventListener('click', (e) => {
+    const b = e.target.closest('.subset'); if (!b) return;
+    S.selectedMask = parseInt(b.dataset.mask, 10);
+    S.view = 'witness';
+    renderAll();
+  });
+
+  // --- window resize: redraw overlay ---
+  let rzT = null;
+  window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(renderOverlay, 120); });
+
+  // =====================================================================
+  //  INIT
+  // =====================================================================
+  resetBoard(8, defaultParsed(64), []);
+  S.parseMsg = '尚未载入截图。点击上方「载入示例截图」可立即看到效果。';
+  // hint-box 里的反例测试按钮（内容由 renderHeaderInfo 生成，用事件委托）
+  $('hintBox').addEventListener('click', (e) => {
+    if(e.target.closest('#btnProperties')){runProperties().catch(error=>{$('propertyStatus').textContent='搜索失败：'+error.message;});return;}
+    if (e.target.closest('#btnProof')) { runProof(); return; }
+    if (!e.target.closest('#btnCounter')) return;
+    const ti = getTargetIdx(); if (ti < 0) return;
+    const cm = getCounterMark(ti);
+    if (S.counterTest?.cell === ti) {
+      S.marks[ti] = S.counterTest.previous;
+      S.counterTest = null;
+    } else {
+      if (S.counterTest) S.marks[S.counterTest.cell] = S.counterTest.previous;
+      S.counterTest = { cell: ti, previous: S.marks[ti], mark: cm };
+      S.marks[ti] = cm;
+    }
+    S.view = 'annot';
+    recomputeAsync();
+  });
+  $('btnAutoHint').addEventListener('click', () => runAutoHint());
+  $('optWatch').addEventListener('change', (e) => {
+    if (e.target.checked) startWatch(); else pauseWatch();
+  });
+  $('btnWatchSnap').addEventListener('click', () => watchSnap());
+  $('btnReplay').addEventListener('click', restoreGame);
+  $('btnAutoPlay').addEventListener('click', toggleAutoPlay);
+  if (replayOrigin) {
+    $('reviewShelf').hidden = false;
+    try {
+      recordViewedProof.checked = localStorage.getItem(reviewPreference) !== 'off';
+      developerMode.checked = localStorage.getItem(developerModePreference) === 'on';
+    } catch (_) {}
+    recordViewedProof.disabled = developerMode.checked;
+    recordViewedProof.addEventListener('change', () => {
+      try { localStorage.setItem(reviewPreference, recordViewedProof.checked ? 'on' : 'off'); } catch (_) {}
+    });
+    developerMode.addEventListener('change', () => {
+      recordViewedProof.disabled = developerMode.checked;
+      try { localStorage.setItem(developerModePreference, developerMode.checked ? 'on' : 'off'); } catch (_) {}
+    });
+    $('btnRecordProblem').addEventListener('click', recordCurrentProblem);
+    refreshReplayButton();
+    window.addEventListener('focus', refreshReplayButton);
+    setInterval(refreshReplayButton, 15000);
+  }
+  $('btnWatchStop').addEventListener('click', () => {
+    stopSharing('已停止屏幕共享；再次追踪会重新请求选择窗口');
+  });
+  $('hintList').addEventListener('click', (e) => {
+    const proofBtn = e.target.closest('.hint-proof[data-proof-hi]');
+    if (proofBtn && currentEntry(S.hintEnum?.entries[S.hintApplied]) && Number(proofBtn.dataset.proofHi) === S.hintApplied) { runProof(); return; }
+    const applyBtn = e.target.closest('.hint-apply[data-apply-hi]');
+    if (applyBtn && S.hintEnum) {
+      const hi = parseInt(applyBtn.dataset.applyHi, 10);
+      const entry = S.hintEnum.entries[hi];
+      if (entry) applyMineHint(entry);
+      return;
+    }
+    const altBtn = e.target.closest('.alt-item[data-ai]');
+    if (altBtn && S.altState && S.altState.list && S.hintEnum) {
+      const ai = parseInt(altBtn.dataset.ai, 10);
+      const alt = S.altState.list[ai];
+      const entry = S.hintEnum.entries[S.hintApplied];
+      const target = entry?.targets[0];
+      if (!alt || !target || alt.targetCell !== target.cell || alt.targetVal !== target.value || !currentEntry(entry)) return;
+      applyEvidence(entry, alt.evidence);
+      recomputeAsync();
+      return;
+    }
+    const btn = e.target.closest('.hint-item[data-hi]');
+    if (!btn || !S.hintEnum) return;
+    const hi = parseInt(btn.dataset.hi, 10);
+    const entry = S.hintEnum.entries[hi];
+    if (!entry) return;
+    applyHintEntry(entry, hi);
+  });
+  let toolInitialized = false;
+  const reviewPage = window.HintReview.mount({
+    available: replayOrigin,
+    load: async () => (await replayFetch('review-problems', null, 5000)).json(),
+    open: openReviewProblem,
+    renderProof: (box, problem, evidence, current) => solveAndRenderProof(
+      box, problem.grid.length, problem.grid, { ti: problem.target, evidence, multi: problem.multi, liar: problem.liar, wall: problem.wall },
+      current,
+    ),
+    showTool: openedOriginal => {
+      if (toolInitialized) return;
+      toolInitialized = true;
+      if (openedOriginal) return;
+      if (window.HINT_SAMPLE_DATAURL) loadImageUrl(window.HINT_SAMPLE_DATAURL, 'sample.png');
+      else recompute();
+    },
+  });
+})();
+</script>
+</body>
+</html>
