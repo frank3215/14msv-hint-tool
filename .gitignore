@@ -17,3 +17,6 @@ hint-tool/assets/
 *.pck
 *.dll
 hint-tool/watcher/findwin
+
+# Local game mod (not distributed)
+/better-hints/
