@@ -15,6 +15,11 @@
   } catch (e) {
     document.documentElement.setAttribute('data-theme', 'dark');
   }
+  // 实时屏幕追踪、「问心无愧」重放与自动游玩只服务本地 8769 工具源（依赖本机 watcher/8765）；
+  // 在首屏绘制前打好标记，Pages 等静态源据此隐藏整组入口，避免先闪一下再消失。
+  if (location.origin === 'http://127.0.0.1:8769' || location.origin === 'http://localhost:8769') {
+    document.documentElement.classList.add('live-origin');
+  }
 })();
 </script>
 <meta name="description" content="上传 14 Minesweeper Variants 扫雷截图，自动识别棋盘与高亮线索，给出下一步提示和可逐格核对的形式化证明。识别与计算均在浏览器本地完成。">
@@ -179,6 +184,9 @@
   #replayInfo.err { color: var(--red); }
   .watch-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: #dcdcdc; cursor: pointer; user-select: none; }
   .watch-toggle:has(input:disabled) { color: var(--dim); cursor: default; }
+  /* 实时屏幕追踪 / 问心无愧 / 自动游玩：仅本地 8769 源可见（html.live-origin 由 head 脚本按源设置）；
+     其他来源（GitHub Pages、任意静态服务器、file://）整组隐藏。元素与事件绑定保留在 DOM 中，不影响其他流程。 */
+  html:not(.live-origin) .live-only { display: none !important; }
 
   /* result */
   .res-big { font-size: 19px; font-weight: 600; margin: 2px 0 4px; }
@@ -535,13 +543,13 @@
           <button type="button" id="btnAutoHint">自动计算提示</button>
           <button type="button" id="btnClear">清空我的标注</button>
           <button type="button" id="btnReturn" style="display:none">← 返回标注（继续修改）</button>
-          <label class="watch-toggle" title="勾选后自动识别共享窗口的盘面；取消勾选只暂停追踪，保留屏幕共享"><input type="checkbox" id="optWatch"> 自动追踪游戏窗口</label>
-          <button type="button" id="btnWatchSnap" title="使用浏览器自带的屏幕共享（getDisplayMedia）立即抓取一帧游戏窗口画面并识别盘面（无需开启自动追踪）">手动追踪游戏窗口</button>
-          <button type="button" id="btnWatchStop" style="display:none" title="停止浏览器屏幕共享；之后再次追踪会重新请求选择窗口">停止共享</button>
-          <button type="button" id="btnReplay" class="primary" hidden title="重试同一关并恢复当前旗子和已翻开的格子；如有红色误点会跳过">问心无愧</button>
-          <button type="button" id="btnAutoPlay" class="primary" hidden title="每轮批量点击确定格；只有一个确定格且无法一步推出时，记录难题并停下">自动游玩</button>
-          <span class="small muted" id="replayInfo" role="status"></span>
-          <span class="small muted" id="watchInfo"></span>
+          <label class="watch-toggle live-only" title="勾选后自动识别共享窗口的盘面；取消勾选只暂停追踪，保留屏幕共享"><input type="checkbox" id="optWatch"> 自动追踪游戏窗口</label>
+          <button type="button" id="btnWatchSnap" class="live-only" title="使用浏览器自带的屏幕共享（getDisplayMedia）立即抓取一帧游戏窗口画面并识别盘面（无需开启自动追踪）">手动追踪游戏窗口</button>
+          <button type="button" id="btnWatchStop" class="live-only" style="display:none" title="停止浏览器屏幕共享；之后再次追踪会重新请求选择窗口">停止共享</button>
+          <button type="button" id="btnReplay" class="primary live-only" hidden title="重试同一关并恢复当前旗子和已翻开的格子；如有红色误点会跳过">问心无愧</button>
+          <button type="button" id="btnAutoPlay" class="primary live-only" hidden title="每轮批量点击确定格；只有一个确定格且无法一步推出时，记录难题并停下">自动游玩</button>
+          <span class="small muted live-only" id="replayInfo" role="status"></span>
+          <span class="small muted live-only" id="watchInfo"></span>
           <span class="small muted" id="calcInfo"></span>
         </div>
         <div id="reviewShelf" hidden>
@@ -633,7 +641,7 @@
               <option value="">全部来源</option>
               <option value="proof">证明归档</option>
               <option value="manual">手动记录</option>
-              <option value="autoplay">自动游玩</option>
+              <option value="autoplay" class="live-only">自动游玩</option>
             </select>
           </label>
           <label class="rv-check"><input type="checkbox" id="reviewOnlyPending"> 仅未复习</label>
@@ -1683,6 +1691,8 @@
   let replayBusy = false;
   let autoPlayRun = null;
   const replayOrigin = location.origin === 'http://127.0.0.1:8769' || location.origin === 'http://localhost:8769';
+  // 与 head 预-paint 脚本同源门控：只有本地 8769 工具源暴露屏幕追踪/重放/自动游玩 UI（.live-only）。
+  document.documentElement.classList.toggle('live-origin', replayOrigin);
   // 只有页面由本机回环源（本地 8769 工具）打开时，才可能使用 8765 原生内核；
   // GitHub Pages 等线上静态源与 file:// 一律直接使用浏览器内置 JS 求解内核。
   const nativeHintOrigin = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
