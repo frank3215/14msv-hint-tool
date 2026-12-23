@@ -1767,6 +1767,10 @@
 
   function applyLoadedImage(img, name, opts) {
     opts = opts || {};
+    // Record the source before parsing: a failed parse still came from this window,
+    // so 「重新识别」 must capture the window again instead of opening a file picker.
+    S._imgSource = /游戏窗口|录屏画面/.test(name || '') ? 'window' : 'image';
+    if (S._imgSource !== 'window') S.reRecognizeTries = 0;
     try {
       const p = parseImage(opts.analysisImage || img);
       const sig = parsedSignature(p);
@@ -1792,8 +1796,6 @@
       S.lastParsedSig = sig;
       // store source image for overlay & re-recognition source
       S._img = img;
-      S._imgSource = /游戏窗口|录屏画面/.test(name || '') ? 'window' : 'image';
-      if (S._imgSource !== 'window') S.reRecognizeTries = 0;
       renderOverlay();
       if (opts.onDone) opts.onDone(true);
       // 试用图，或没有高亮线索/提示格的截图 -> 自动计算全部提示供试用
@@ -3476,7 +3478,7 @@
       const coreLine = core.length
         ? `<div class="inc-core">红框标出的矛盾项：${escapeHtml(core.map(c => c.label).join('、'))}</div>`
         : '';
-      const hoverHint = S._imgSource === 'window' && captureLive() && S.reRecognizeTries > 0
+      const hoverHint = captureLive() && S.reRecognizeTries > 0
         ? `<div class="inc-hover">重新识别后盘面仍然不自洽：可能是游戏里鼠标正悬停在格子上，悬停高亮会干扰识别。请切回游戏，把鼠标移到棋盘外，再回来点「重新识别」。</div>`
         : '';
       inc.hidden = false;
@@ -3915,7 +3917,7 @@
     if (e.target.closest('#btnMarkNoticeClear')) clearMarksAndRestore();
   });
   function reRecognizeBoard() {
-    if (S._imgSource === 'window') {
+    if (captureLive() || S._imgSource === 'window') {
       if (captureLive() && S.ocrInconsistent && !watchSnapBusy && !replayBusy)
         S.reRecognizeTries = (S.reRecognizeTries || 0) + 1;
       watchSnap().then(() => { if (!replayBusy && S.ocrInconsistent) renderHeaderInfo(); });
