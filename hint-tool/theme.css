@@ -242,6 +242,8 @@ body {
   color: #e8e8e8;
 }
 .hero-cta-secondary:hover { background: #242424; border-color: #6a6a6a; }
+.hero-cta-record { display: inline-flex; align-items: center; gap: 8px; }
+.rec-dot { width: 9px; height: 9px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 3px rgba(229, 72, 77, .18); flex: 0 0 auto; }
 
 .hero-wiki {
   font-size: 13.5px;
