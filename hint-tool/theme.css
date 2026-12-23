@@ -252,6 +252,15 @@ body {
 .hero-cta-secondary:hover { background: #242424; border-color: #6a6a6a; }
 .hero-btn-icon { flex: none; }
 
+.hero-review {
+  font-size: 13.5px;
+  color: #9fd8bf;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+  white-space: nowrap;
+}
+.hero-review:hover { color: #c8f0dd; }
+
 .hero-points {
   list-style: none;
   margin: 24px 0 0;
@@ -485,6 +494,7 @@ body {
   .hero-actions { align-items: stretch; }
   .hero-cta,
   .hero-cta-secondary { width: 100%; }
+  .hero-review { width: 100%; text-align: center; }
   .hero-points { gap: 8px 14px; }
   .site-footer-inner { flex-direction: column; gap: 20px; }
   .rv-nav-right { gap: 8px; }

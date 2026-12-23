@@ -244,6 +244,15 @@ html[data-theme="paper"] .hero-cta-secondary {
 }
 html[data-theme="paper"] .hero-cta-secondary:hover { background: #eef4ea; border-color: var(--pine); }
 
+html[data-theme="paper"] .hero-review {
+  font-size: 13.5px;
+  color: var(--pine);
+  text-decoration: underline;
+  text-underline-offset: .22em;
+  white-space: nowrap;
+}
+html[data-theme="paper"] .hero-review:hover { color: var(--pine-deep); }
+
 html[data-theme="paper"] .hero-points {
   list-style: none;
   margin: 24px 0 0;
@@ -935,6 +944,7 @@ html[data-theme="paper"] .site-footer-links a:hover { color: #fff; text-decorati
   html[data-theme="paper"] .hero-actions { align-items: stretch; }
   html[data-theme="paper"] .hero-cta,
 html[data-theme="paper"] .hero-cta-secondary { width: 100%; }
+  html[data-theme="paper"] .hero-review { width: 100%; text-align: center; }
   html[data-theme="paper"] .hero-points { gap: 8px 14px; }
   html[data-theme="paper"] .panel { padding: 13px 12px 12px; }
   html[data-theme="paper"] .site-footer-inner { flex-direction: column; gap: 20px; }
