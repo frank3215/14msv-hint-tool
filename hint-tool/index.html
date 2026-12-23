@@ -196,6 +196,8 @@
   .inconsistent-notice .inc-title { font-size: 16px; font-weight: 700; color: #ff9a9a; margin-bottom: 4px; }
   .inconsistent-notice .inc-body { font-size: 13px; margin-bottom: 12px; }
   .inconsistent-notice .inc-core { font-size: 13px; font-weight: 600; margin: -4px 0 12px; }
+  .inconsistent-notice .inc-hover { font-size: 12.5px; line-height: 1.55; margin: -4px 0 12px; padding: 8px 10px; border-left: 3px solid #d9a441; border-radius: 3px; background: #3a2a12; color: #ffd58a; }
+  html[data-theme="paper"] .inconsistent-notice .inc-hover { background: #f8edd5; border-left-color: #b99a4a; color: #6f4c0c; }
   .inconsistent-notice .inc-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .inconsistent-notice a { color: #ffd0a0; text-decoration: underline; font-size: 12.5px; }
   #btnReRecognize { font-size: 17px; font-weight: 700; padding: 12px 30px; border-radius: 6px; border: 2px solid #e06c6c; background: #b83232; color: #fff; }
@@ -1791,6 +1793,7 @@
       // store source image for overlay & re-recognition source
       S._img = img;
       S._imgSource = /游戏窗口|录屏画面/.test(name || '') ? 'window' : 'image';
+      if (S._imgSource !== 'window') S.reRecognizeTries = 0;
       renderOverlay();
       if (opts.onDone) opts.onDone(true);
       // 试用图，或没有高亮线索/提示格的截图 -> 自动计算全部提示供试用
@@ -3465,16 +3468,21 @@
       !!(R0 && R0.highlightError) ||
       !!(S.parseMsg && S.parseMsg.includes('互相矛盾'))
     );
+    S.ocrInconsistent = ocrInconsistent;
+    if (!ocrInconsistent) S.reRecognizeTries = 0;
     const inc = $('inconsistentNotice');
     if (ocrInconsistent) {
       const core = (R0 && R0.unsatCore) || [];
       const coreLine = core.length
         ? `<div class="inc-core">红框标出的矛盾项：${escapeHtml(core.map(c => c.label).join('、'))}</div>`
         : '';
+      const hoverHint = S._imgSource === 'window' && captureLive() && S.reRecognizeTries > 0
+        ? `<div class="inc-hover">重新识别后盘面仍然不自洽：可能是游戏里鼠标正悬停在格子上，悬停高亮会干扰识别。请切回游戏，把鼠标移到棋盘外，再回来点「重新识别」。</div>`
+        : '';
       inc.hidden = false;
       inc.innerHTML = `<div class="inc-title">盘面不自洽：识别结果互相矛盾</div>` +
         `<div class="inc-body">线索、旗子或规则无法同时成立，多半是 OCR 认错了数字或规则条。点下面按钮重新识别，或展开「校对解析结果」逐格改正（红框为矛盾位置）。</div>` +
-        coreLine +
+        coreLine + hoverHint +
         `<div class="inc-actions"><button type="button" id="btnReRecognize">重新识别</button>` +
         `<a href="#panel-edit" id="incEditLink">校对解析结果</a>` +
         `<a href="#panel-upload">换一张截图</a></div>`;
@@ -3907,8 +3915,11 @@
     if (e.target.closest('#btnMarkNoticeClear')) clearMarksAndRestore();
   });
   function reRecognizeBoard() {
-    if (S._imgSource === 'window') watchSnap();
-    else $('fileInput').click();
+    if (S._imgSource === 'window') {
+      if (captureLive() && S.ocrInconsistent && !watchSnapBusy && !replayBusy)
+        S.reRecognizeTries = (S.reRecognizeTries || 0) + 1;
+      watchSnap().then(() => { if (!replayBusy && S.ocrInconsistent) renderHeaderInfo(); });
+    } else $('fileInput').click();
   }
   $('inconsistentNotice').addEventListener('click', (e) => {
     if (e.target.closest('#btnReRecognize')) reRecognizeBoard();
