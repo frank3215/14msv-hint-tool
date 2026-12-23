@@ -2675,8 +2675,9 @@
   // 浏览器若不识别该约束而直接拒绝则退回原约束；拿到轨道后再尽力 applyConstraints，并记录是否仍被带入光标。
   let captureCursorIgnored = false, captureCursorTipShown = false;
   async function requestDisplayStream() {
-    // 默认指向「整个屏幕」：Chrome 仅对整屏共享遵守 cursor:'never'，单窗口共享会强制带入光标。
-    const base = { frameRate: { ideal: 10, max: 15 }, displaySurface: 'monitor' };
+    // 默认窗口选择：cursor:'never' 仅在整屏共享生效，单窗口共享 Chrome 会强制带入光标；
+    // 这里只用 displaySurface 作为页签偏好，不限制用户改选其他来源。
+    const base = { frameRate: { ideal: 10, max: 15 }, displaySurface: 'window' };
     try {
       return await navigator.mediaDevices.getDisplayMedia({ video: { ...base, cursor: 'never' }, audio: false });
     } catch (e) {
@@ -2839,7 +2840,7 @@
     };
     try {
       if (!captureLive()) {
-        setWatchInfo('请在屏幕共享选择框里选「整个屏幕」（已设为不录光标；单窗口共享 Chrome 会强制带入鼠标光标）…');
+        setWatchInfo('请在屏幕共享选择框里选择游戏窗口（已默认切到「窗口」页签；单窗口共享 Chrome 会强制带入鼠标光标）…');
         await ensureCapture();
       }
     } catch (e) {
