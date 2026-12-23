@@ -1,9 +1,17 @@
 // Node test for prover.js: user example proof + verifier soundness + all-samples check.
 'use strict';
 const P = require('./prover.js');
+const E = require('./engine.js');
+const Core = require('./proof_core.js');
+const Rules = require('./proof_rules.js');
 const assert = require('assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const N = 8;
 const at = (r, c) => (r - 1) * N + c - 1;
+const plain = html => html.replace(/<[^>]+>/g, '');
+const displayOnly = html => html.replace(/<details class="wr-details">[\s\S]*?<\/details>/g, '');
 
 // (1) The example from the user: (4,3)=3 + (4,5)=3 + [C] => (1,5) is a mine.
 const rows = ['........', '3F3.3.FF', 'F?213.42', 'F43.3F?0', '......?1', '......F2', '.....4F?', '........'];
@@ -18,7 +26,7 @@ const html = P.renderProofHtml(r.proof);
 assert(!/\(\d+\s*,\s*\d+\)/.test(html), 'visual proof must not show coordinates');
 assert((html.match(/class="pfig"/g) || []).length >= 4, 'proof should contain board figures');
 assert(html.includes('必为雷'));
-assert(html.includes('A</b> 必为雷'));
+assert.match(displayOnly(html), /<b class="pstep-title">结论 1：.*?wr-token.*?为(?:雷|空)<\/b><br>/);
 console.log('user example proof (visual HTML) OK, figures:', (html.match(/class="pfig"/g) || []).length);
 
 // (2) Verifier rejects tampered proofs.
@@ -61,14 +69,17 @@ const evC = [
 const rc = P.proveHint({ N, rows: rowsC, evidence: evC, target: { cell: 2 * N + 3, value: 0 } });
 assert(rc.ok && rc.proof.verified && rc.proof.mode === 'direct', 'path-split should give a verified direct proof');
 assert(rc.proof.root.steps.length === 1 && rc.proof.root.steps[0].rule.type === 'path-split', 'should be one path-split step');
-assert.deepStrictEqual(P.proofComplexity(rc.proof), { steps: 1, branches: 2 });
+assert.deepStrictEqual(P.proofComplexity(rc.proof), { steps: 4, branches: 2 });
 assert(P.hasOneStepProof({ N, rows: rowsC, evidence: evC, target: { cell: at(3, 4), value: 0 } }));
 const rcText = P.renderProofText(rc.proof);
 assert(rcText.includes('分类讨论') && !rcText.includes('证明（反证）'), 'debug text should be a case-analysis proof');
 const rcHtml = P.renderProofHtml(rc.proof);
 assert(!/反证/.test(rcHtml), 'visual proof should not mention refutation');
-assert.strictEqual((rcHtml.match(/\bpreached\b/g) || []).length, 9, 'show the 9 cells reachable without triggering either case');
-assert.strictEqual((rcHtml.match(/\bpfrontier\b/g) || []).length, 4, 'mark the possible exits from those cells');
+const rcMain = displayOnly(rcHtml);
+assert.strictEqual((rcMain.match(/\bpreached\b/g) || []).length, 9, 'show the 9 cells reachable without triggering either case');
+assert.strictEqual((rcMain.match(/\bpfrontier\b/g) || []).length, 4, 'mark the possible exits from those cells');
+assert.doesNotMatch(rcMain, /class="pbadge">[A-Z]/);
+assert.match(rcHtml, /<details class="wr-details"><summary>逐格核对路径<\/summary>[\s\S]+class="pbadge">[A-Z]/);
 assert(rcText.includes('(1,4)、(2,4)、(5,5)、(5,6)'), 'the text identifies the four exit cells');
 const badPath = JSON.parse(JSON.stringify(rc.proof));
 badPath.root.steps[0].rule.pair = [2 * N + 6, 2 * N + 0]; // second endpoint is not a mine
@@ -102,16 +113,17 @@ for (const c of openCert.root.steps[0].rule.clues) {
 }
 assert(P.verifyProof(openCert).errors.some(e => e.includes('未覆盖所有路径')), 'the verifier must keep the still-unknown target passable');
 
-// Use a path case split as an intermediate deduction, not only for a safe target.
+// A path split can be an intermediate deduction. Prefer the short refutation
+// that establishes the mine without discussing both mine-path cases.
 const chainRows = rowsC.slice();
 chainRows[3] = '..7.3.?0';
 const chain = P.proveHint({
   N, rows: chainRows, evidence: [...evC, { kind: 'clue', cell: at(4, 3), value: 7 }],
   target: { cell: at(3, 2), value: 1 },
 });
-assert(chain.ok && chain.proof.verified && chain.proof.mode === 'direct');
-assert.deepStrictEqual(chain.proof.root.steps.map(s => s.rule.type), ['path-split', 'clue-unit']);
-assert.deepStrictEqual(chain.proof.root.steps[0].conclusions, [{ cell: at(3, 4), val: 0 }]);
+assert(chain.ok && chain.proof.verified);
+assert.deepStrictEqual(P.proofComplexity(chain.proof), { steps: 3, branches: 0 });
+assert.strictEqual(chain.proof.root.conflict.type, 'path-clue-conflict');
 console.log('direct path-split proof OK');
 
 // (2d) Screenshot: carry a two-cell mine group through connectivity and clue saturation.
@@ -153,18 +165,59 @@ const quotaEv = [
   { kind: 'conn' },
 ];
 const quotaInput = { N, rows: quotaRows, evidence: quotaEv, target: { cell: at(4, 4), value: 0 } };
-const quota = P.proveHint(quotaInput);
-assert(quota.ok && quota.proof.verified && quota.proof.mode === 'direct');
-assert.deepStrictEqual(P.proofComplexity(quota.proof), { steps: 1, branches: 2 });
-const quotaRule = quota.proof.root.steps[0].rule;
+const quotaPreferred = P.proveHint(quotaInput);
+assert(quotaPreferred.ok && quotaPreferred.proof.verified);
+assert.deepStrictEqual(P.proofComplexity(quotaPreferred.proof), { steps: 2, branches: 0 });
+const quotaFacts = Int8Array.from(quotaPreferred.proof.facts);
+const quotaRule = Rules.createLocalRules({ ...quotaPreferred.proof, n: N * N, adj: Core.buildAdj(N), facts: quotaFacts })
+  .findPathQuota(quotaFacts, quotaInput.target.cell, Core.knownMinesArr(quotaFacts), { left: Core.PATH_SPLIT_BUDGET });
+const quota = { proof: { ...quotaPreferred.proof, mode: 'direct', root: { assume: null, direct: true,
+  steps: [{ kind: 'derive', rule: quotaRule, conclusions: [{ cell: quotaInput.target.cell, val: 0 }] }] } } };
+assert(P.verifyProof(quota.proof).ok);
+assert.deepStrictEqual(P.proofComplexity(quota.proof), { steps: 4, branches: 2 });
 assert.strictEqual(quotaRule.type, 'path-quota');
 assert.deepStrictEqual(quotaRule.group, [at(2, 3), at(2, 4)]);
 assert.deepStrictEqual(quotaRule.rest, [at(3, 2), at(3, 4)]);
 assert(P.hasOneStepProof(quotaInput));
 const quotaHtml = P.renderProofHtml(quota.proof);
 assert(!quotaHtml.includes('反证'));
-assert.strictEqual((quotaHtml.match(/class="proute"[^>]*#4ea3ff/g) || []).length, 2);
-assert.strictEqual((quotaHtml.match(/class="proute"[^>]*#ff9f43/g) || []).length, 2);
+const quotaMain = displayOnly(quotaHtml);
+assert.strictEqual((quotaMain.match(/class="proute"[^>]*#4ea3ff/g) || []).length, 4);
+assert.strictEqual((quotaMain.match(/class="proute"[^>]*#ff9f43/g) || []).length, 4);
+
+// A case block establishes its conclusion on the merge page only, both in the
+// browser card and after the mod's sidebar separates the sections.
+const pagesScript = fs.readFileSync(path.join(__dirname, '../better-hints/proof/pages.js'), 'utf8');
+for (const [certificate, main] of [[rc.proof, rcMain], [quota.proof, quotaMain]]) {
+  assert.doesNotMatch(main,/data-proof-part=/);
+  assert.match(main, /class="pstep-title">结论 4：.*?必为空/);
+  const worker = { HintProver: { renderProofHtml: P.renderProofHtml,
+    proveHint: () => ({ ok: true, method: '分类讨论', proof: certificate, alternatives: [] }) } };
+  vm.runInNewContext(pagesScript, worker);
+  const { methods } = JSON.parse(worker.makeSidebarProof(JSON.stringify({ cell: certificate.target.cell })));
+  const sections = methods[0].pages.slice(0, -1);
+  assert.deepStrictEqual(sections.map(page => page.title),
+    ['第 1 步 · 分类讨论', '第 2 步 · 情况①', '第 3 步 · 情况②', '推导']);
+  const copy = sections.map(page => page.text.map(run => run.text).join(''));
+  assert(copy.slice(0, 3).every(part => !/结论 \d+：|必为空/.test(part)));
+  assert.match(copy[3], /^结论 4：.*必为空/);
+  assert.equal(new Set(sections.map(p=>JSON.stringify(p.figure))).size,4);
+  const t=certificate.target.cell;
+  for (const p of sections.slice(0,3)) {
+    assert(!p.figure.cells.some(c=>c.marks.includes('new')));
+    assert.equal(p.figure.cells[t].text,'!');
+  }
+  assert(sections[3].figure.cells[t].marks.includes('new'));
+  const rule=certificate.root.steps[0].rule;
+  sections.slice(1,3).forEach(({figure},i)=>{
+    const cs=rule.type==='path-split'?rule.clues[i].outside:rule.rest;
+    assert.deepEqual(figure.cells.flatMap((c,k)=>c.marks.includes('pbound')?[k]:[]),cs.slice().sort((a,b)=>a-b));
+    assert.equal(figure.cells.find(c=>c.text.startsWith('路')).text,rule.type==='path-split'?'路≥'+rule.clues[i].need:
+      (i?'路≥':'路<')+rule.remaining);
+  });
+  assert.equal(P.proofComplexity(certificate).steps,sections.length);
+  assert.match(P.renderProofText(certificate),/^4\. 结论 4：/m);
+}
 
 const badQuota = JSON.parse(JSON.stringify(quota.proof));
 badQuota.root.steps[0].rule.rest = [at(3, 4)];
@@ -216,11 +269,13 @@ console.log('two-step shortest path refutation and longer bypass rejection OK');
 // (2g) [C]8x8-26-10386: the conflict is between the two newly derived mine groups.
 // Paths from either group to some known mines can still fit the quota.
 const splitMinesRows = ['...11121','...22F3F','4.4..?..','........','F44.5...','F3?FFF..','F32F6?..','F??2FF..'];
-const splitMines = P.proveHint({
+const splitMinesInput = {
   N, rows: splitMinesRows, target: { cell: at(3, 2), value: 1 },
   evidence: [{ kind: 'clue', cell: at(3, 1), value: 4 }, { kind: 'clue', cell: at(3, 3), value: 4 }, { kind: 'conn' }],
-});
+};
+const splitMines = P.proveHint(splitMinesInput);
 assert(splitMines.ok && splitMines.proof.verified);
+assert.equal(P.hasOneStepProof(splitMinesInput), false);
 assert.deepStrictEqual(P.proofComplexity(splitMines.proof), { steps: 2, branches: 0 });
 const { steps: splitMinesSteps, conflict: splitMinesConflict } = splitMines.proof.root;
 assert.deepStrictEqual(splitMinesSteps[0].conclusions, [at(2, 1), at(2, 2), at(4, 1), at(4, 2)].map(cell => ({ cell, val: 1 })));
@@ -332,17 +387,15 @@ const coverHtml = P.renderProofHtml(covered);
 const [comparisonCard, coverageCard, resolveCard] = coverHtml.split(/<div class="pstep pmine-(?:clue-comparison|cover|resolve)">/).slice(1);
 assert(comparisonCard && coverageCard && resolveCard, 'each checked fact has a separate proof card');
 assert.doesNotMatch(coverHtml, /下面用反证法|下界相加|算式|蓝色虚线框|class="pc [^"]*\bfocus\b/);
-const plain = html => html.replace(/<[^>]+>/g, '');
-const displayOnly = html => html.replace(/<details class="wr-details">[\s\S]*?<\/details>/g, '');
-assert.match(plain(comparisonCard), /橙区比蓝区多 1 颗雷。.*必须填满它的 2 格，其中包括绿框。.*结论 1：A 格有雷，绿框就一定有雷/);
+assert.match(plain(comparisonCard), /结论 1.*橙区比蓝区多 1 颗雷。.*必须填满它的 2 格，其中包括绿框。.*A 格有雷，绿框就一定有雷/);
 assert.match(comparisonCard, /class="pc flag wr wr-shared"/);
 for (const [card, cls] of [[comparisonCard, ' wr wr-blue'], [coverageCard, ''], [resolveCard, '']]) {
   assert(card.includes(`class="pc blank${cls}" style="grid-row:2;grid-column:2"><span class="pbadge">A</span>`));
 }
 assert.match(plain(coverageCard), /如果A 格和绿框都没有雷，按 \[Q\]，方块 \[1\]、\[2\]、\[3\]仍各需要一颗雷/);
-assert.match(plain(coverageCard), /候选格都在金区，且互不重叠，.*需要 3 颗不同的雷。.*只剩 2 个雷名额，矛盾。.*结论 2：A 格和绿框中至少有一颗雷/);
+assert.match(plain(coverageCard), /结论 2.*候选格都在金区，且互不重叠，.*需要 3 颗不同的雷。.*只剩 2 个雷名额，矛盾。.*A 格和绿框中至少有一颗雷/);
 assert.match(coverageCard, /class="pc blank target" style="grid-row:2;grid-column:5">!/);
-assert.match(plain(resolveCard), /由结论 2，.*即使雷在A 格，由结论 1，绿框也有雷。.*结论 3：绿框必为雷/);
+assert.match(plain(resolveCard), /结论 3：绿框必为雷由结论 2，.*即使雷在A 格，由结论 1，绿框也有雷。.*绿框必为雷/);
 assert.match(resolveCard, /class="pc mine target" style="grid-row:2;grid-column:5">雷/);
 assert.match(P.renderProofText(covered), /结论 1：\(2,2\) 有雷，则 \(2,5\) 有雷/);
 assert.match(P.renderProofText(covered), /如果\(2,2\)、\(2,5\)都没有雷，.*需要 3 颗不同的雷。.*只剩 2 个雷名额，矛盾/);
@@ -357,7 +410,7 @@ for (const remap of [i => (i % N) * N + (N - 1 - (i >> 3)), i => (i >> 3) * N + 
   assert(r.ok && r.proof.verified && r.proof.mode === 'direct');
   assert.strictEqual(r.proof.root.steps[0].rule.type, 'clue-comparison');
   assert.strictEqual(r.proof.root.steps[2].rule.type, 'resolve');
-  assert.match(plain(P.renderProofHtml(r.proof)), /如果A 格和绿框都没有雷，.*结论 2：A 格和绿框中至少有一颗雷/);
+  assert.match(plain(P.renderProofHtml(r.proof)), /结论 2：A 格和绿框中至少有一颗雷如果A 格和绿框都没有雷，/);
 }
 const fewerCandidates = P.proveHint({ ...coverInput, rows: ['.?..2...', ...coverRows.slice(1)] }).proof;
 assert(fewerCandidates?.verified && fewerCandidates.root.steps[0].rule.type === 'clue-comparison');
@@ -371,7 +424,7 @@ const archive026 = P.proveHint({
 assert(archive026?.verified && archive026.mode === 'direct');
 assert.deepStrictEqual(archive026.root.steps.map(s => s.rule.type), ['clue-comparison', 'group-source', 'resolve']);
 assert.deepStrictEqual(archive026.root.steps[1].fact.cells, [at(2, 2), at(3, 2)]);
-assert.match(plain(P.renderProofHtml(archive026)), /只有A 格和B 格还可能有雷。.*结论 2：A 格和B 格中至少有一颗雷。.*结论 3：无论这颗雷在A 格还是B 格，由结论 1 都能推出绿框必为雷/);
+assert.match(plain(P.renderProofHtml(archive026)), /结论 2.*只有A 格和B 格还可能有雷。.*A 格和B 格中至少有一颗雷。.*结论 3.*无论这颗雷在A 格还是B 格，由结论 1 都能推出绿框必为雷/);
 assert.strictEqual((P.renderProofHtml(archive026).match(/class="pquadbox"/g) || []).length, 1);
 
 // The two renderers use the current step and its references, even with an
@@ -385,7 +438,7 @@ prefixedCover.root.steps.unshift({
   rule: { type: 'linear-combination', from: [{ kind: 'clue', cell: 63, side: 'min' }] },
 });
 assert(P.verifyProof(prefixedCover).ok);
-assert.match(plain(P.renderProofHtml(prefixedCover)), /结论 2：A 格有雷.*由结论 3，.*由结论 2，绿框也有雷。.*结论 4：绿框必为雷/);
+assert.match(plain(P.renderProofHtml(prefixedCover)), /结论 2.*A 格有雷.*结论 4：绿框必为雷由结论 3，.*由结论 2，绿框也有雷。.*绿框必为雷/);
 assert.match(P.renderProofText(prefixedCover), /由结论 3，无论哪格有雷：\(2,2\) 经结论 2/);
 
 // A total budget with two overlapping squares pins their shared cell
@@ -402,7 +455,7 @@ assert.deepStrictEqual(totalCover.root.steps, [{
   rule: { type: 'cover', cap: { kind: 'total' }, groups: [{ kind: 'quad', top: 0 }, { kind: 'quad', top: 1 }] },
   conclusions: [{ cell: 1, val: 1 }],
 }]);
-assert.match(plain(P.renderProofHtml(totalCover)), /如果绿框没有雷，.*方块 \[1\]、\[2\]仍各需要一颗雷。.*需要 2 颗不同的雷。.*按 \[R\] 总雷数，.*只剩 1 个雷名额，矛盾。.*结论 1：绿框必为雷/);
+assert.match(plain(P.renderProofHtml(totalCover)), /结论 1：绿框必为雷如果绿框没有雷，.*方块 \[1\]、\[2\]仍各需要一颗雷。.*需要 2 颗不同的雷。.*按 \[R\] 总雷数，.*只剩 1 个雷名额，矛盾。.*绿框必为雷/);
 const flaggedGroup = structuredClone(totalCover);
 flaggedGroup.root.steps[0].rule.groups[0].top = 3;
 assert(!P.verifyProof(flaggedGroup).ok, 'a square already served by a known mine needs no quota');
@@ -421,7 +474,7 @@ oldTotal.root.steps = [{
   conclusions: [{ cell: 1, val: 1 }],
 }];
 assert(P.verifyProof(oldTotal).ok);
-assert.match(plain(P.renderProofHtml(oldTotal)), /如果绿框没有雷，.*方块 \[1\]、\[2\]仍各需要一颗雷。.*需要 2 颗不同的雷。.*只剩 1 个雷名额，矛盾。.*结论 1：绿框必为雷/);
+assert.match(plain(P.renderProofHtml(oldTotal)), /结论 1：绿框必为雷如果绿框没有雷，.*方块 \[1\]、\[2\]仍各需要一颗雷。.*需要 2 颗不同的雷。.*只剩 1 个雷名额，矛盾。.*绿框必为雷/);
 const emptySquare = { ...oldTotal, rows: ['?.?', '??.', '?F?'] };
 emptySquare.facts = Array.from(P.parseRows(emptySquare.N, emptySquare.rows));
 assert(P.verifyProof(emptySquare).ok);
@@ -463,7 +516,7 @@ assert.deepStrictEqual(linearSafe.root.steps.map(s => s.bound), [
   { terms: [[5, 1], [6, 1], [23, -1]], min: 1 },
   { terms: [[23, -1]], min: 0 },
 ]);
-assert.match(P.renderProofHtml(linearSafe), /结论 2：<\/b><b>A<\/b> 必为空/);
+assert.match(P.renderProofHtml(linearSafe), /<summary>逐格算式<\/summary>[\s\S]*?<b>A<\/b> 必为空/);
 const linearSafeMain = displayOnly(P.renderProofHtml(linearSafe));
 assert.strictEqual((linearSafeMain.match(/class="pquadbox"/g) || []).length, 1);
 assert.match(plain(linearSafeMain), /结论 2：绿框 必为空/);
@@ -540,7 +593,7 @@ assert.deepStrictEqual(transfer?.bound, { cells: [at(3, 5), at(3, 6)], side: 'mi
 const consumer = joint.root.steps.find(s => s.rule.from.some(ref => ref.kind === 'bound' && ref.id === transfer.id));
 assert.deepStrictEqual(consumer?.bound, { cells: [at(1, 7), at(2, 7), at(3, 7)], side: 'max', value: 1 });
 assert.match(P.renderProofText(joint), /格组 \(3,5\)、\(3,6\) 至少有 1 颗雷/);
-assert.match(P.renderProofHtml(joint), /结论 2：[\s\S]+由结论 2/);
+assert.match(P.renderProofHtml(joint), /<b class="pstep-title">结论 2：.*?<\/b><br>[\s\S]+由结论 2/);
 assert.match(P.renderProofHtml(joint), /共有格算两次。[\s\S]+2 × \(<b>A<\/b> \+ <b>B<\/b>\) ≥ 2 − 1 = 1/);
 const jointMain = displayOnly(P.renderProofHtml(joint));
 assert.match(plain(jointMain), /2 × 条纹区 ≥ 2 − 1 = 1。.*向上取整，得 条纹区 ≥ 1/);
@@ -648,6 +701,17 @@ assert.deepStrictEqual(singleQuad.root.steps.map(s => s.rule.type), ['intersecti
 assert.deepStrictEqual(singleQuad.root.steps[0].bound, { cells: [1], side: 'min', value: 1 });
 assert.match(P.renderProofHtml(singleQuad), /并集 .* ≤ 1，相减得 <b>A<\/b> ≥ 2 − 1 = 1/);
 
+// One clue counts only the shared area, even when the clues are not adjacent.
+const numericDiff = P.proveHint({
+  N: 5, rows: ['??...', '?1.3?', '?????', '?????', '?????'],
+  evidence: [{ kind: 'clue', cell: 6, value: 1 }, { kind: 'clue', cell: 8, value: 3 }],
+  target: { cell: 4, value: 1 },
+}).proof;
+assert(numericDiff?.verified && numericDiff.root.steps[0].rule.type === 'clue-diff');
+const numericDiffMain = plain(displayOnly(P.renderProofHtml(numericDiff)));
+assert.match(numericDiffMain, /结论 1：橙区 全为雷将线索②和线索①相减，得 橙区 = 3 − 1 = 2。所以 橙区 必全为雷/);
+
+
 // Plain clues, no variant rules: one upper bound and one lower bound pass
 // between three different clues. Neither intermediate group determines a cell.
 const numericChain = P.proveHint({
@@ -665,6 +729,72 @@ assert(numericChain.root.steps.slice(0, -1).every(s => !s.conclusions));
 assert.deepStrictEqual(numericChain.root.steps[1].rule.from[1], { kind: 'bound', id: 1 });
 assert.deepStrictEqual(numericChain.root.steps[2].rule.from[1], { kind: 'bound', id: 2 });
 console.log('reusable bounds on real [Q], a single clue, and three chained plain clues OK');
+
+// Neither rule family can prove the target alone. In the joint proof, a new
+// mine from one family is read by the other, then passed back to the clues.
+const mixedCases = [
+  {
+    rows: ['..5.', '?4..', '.?.?', '?.?.'], multi: true, extra: 'quad', target: { cell: 3, value: 1 },
+    chain: ['weighted-clue-unit', 'quad-unit', 'weighted-count'],
+  },
+  {
+    rows: ['...2', '2..?', '?.6?', '.?..'], multi: true, extra: 'conn', target: { cell: 0, value: 0 },
+    chain: ['weighted-clue-unit', 'weighted-clue-unit', 'weighted-count', 'weighted-count', 'conn-cut', 'weighted-clue-unit'],
+  },
+  {
+    rows: ['0..1', '23.?', '....', '....'], liar: true, extra: 'conn', target: { cell: 2, value: 1 },
+    chain: ['liar-clue-unit', 'weighted-parity', 'weighted-parity', 'conn-cut', 'liar-clue-unit'],
+  },
+];
+for (const { rows, multi, liar, extra, target, chain } of mixedCases) {
+  const N = rows.length;
+  const clues = [...rows.join('')].flatMap((ch, cell) => /^\d$/.test(ch) ? [{ kind: 'clue', cell, value: Number(ch) }] : []);
+  const evidence = [...clues, { kind: extra }];
+  const facts = P.parseRows(N, rows), unknown = [...facts.keys()].filter(cell => facts[cell] < 0);
+  const possible = [new Set(), new Set(), new Set()];
+  const board = facts.slice();
+  for (let mask = 0; mask < (1 << unknown.length); mask++) {
+    unknown.forEach((cell, i) => { board[cell] = (mask >> i) & 1; });
+    const numeric = clues.every(c => E.checkConstraint({ ...c, multi, liar }, board, N));
+    const spatial = E.checkConstraint({ kind: extra }, board, N);
+    if (numeric) possible[0].add(board[target.cell]);
+    if (spatial) possible[1].add(board[target.cell]);
+    if (numeric && spatial) possible[2].add(board[target.cell]);
+  }
+  assert.deepStrictEqual(possible, [new Set([0, 1]), new Set([0, 1]), new Set([target.value])]);
+  const input = { N, rows, multi, liar, evidence, target };
+  const result = P.proveHint(input);
+  assert(result.ok && result.proof.verified && result.proof.root.direct, result.error);
+  assert(!P.hasOneStepProof(input));
+  const proof = result.proof;
+  const steps = proof.root.steps;
+  assert.deepStrictEqual(steps.map(s => s.kind === 'derive' ? s.rule.type : s.kind), chain);
+  const numbered = [...P.renderProofHtml(proof).matchAll(/<b class="pstep-title">结论 (\d+)：.+?<\/b><br>/g)]
+    .map(([, n]) => Number(n));
+  assert.deepStrictEqual(numbered, steps.map((_, i) => i + 1));
+  const coordinateText = P.renderProofText(proof);
+  assert.deepStrictEqual([...coordinateText.matchAll(/^\d+\. 结论 (\d+)：/gm)].map(([, n]) => Number(n)), numbered);
+  assert.strictEqual(P.proofComplexity(proof).steps, steps.length);
+  assert(!P.verifyProof({ ...proof, [extra]: false }).ok, 'removing the spatial rule must invalidate the handoff');
+  const changed = structuredClone(proof);
+  const cut = changed.root.steps.find(s => s.rule.type === 'conn-cut' || s.rule.type === 'quad-unit');
+  const by = changed.root.steps.indexOf(cut);
+  changed.root.steps.splice(by, 1);
+  assert(!P.verifyProof(changed).ok, 'the tail must depend on the spatial deduction');
+  if (multi && extra === 'conn') {
+    assert.deepStrictEqual(steps.filter(s => s.kind === 'weighted-count').map(s => s.id), [1, 2]);
+    const wrongId = structuredClone(proof);
+    wrongId.root.steps.find(s => s.kind === 'weighted-count' && s.id === 2).id = 1;
+    assert(!P.verifyProof(wrongId).ok, 'each appended segment needs a fresh fact ID');
+  }
+  if (liar) {
+    assert.match(coordinateText, /结论 2：.*的雷数为偶数。.*\n3\. 结论 3：.*由结论 2，.*的雷数为偶数/);
+    const forward = structuredClone(proof);
+    forward.root.steps.find(s => s.rule.type === 'parity-transfer').rule.from = 2;
+    assert(!P.verifyProof(forward).ok, 'facts can only reference an earlier step in the same family');
+  }
+}
+console.log('mixed [M]+[Q], [M]+[C] and [L]+[C]: direct handoff, numbering and tamper checks OK');
 
 // (3) Invalid hint (evidence cannot force the target) is refused by the SAT pre-check.
 const bad = P.proveHint({ N, rows, evidence: [ev[0]], target: { cell: 0, value: 1 } });

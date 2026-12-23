@@ -2,3 +2,25 @@ bin/
 obj/
 .DS_Store
 *.user
+
+# 本地 agent / IDE 数据与分享打包产物
+.trae/
+.trae-html-share-packages/
+
+# 审计、验证与复盘产物（体积大、含 zip/日志/截图，仅本地留存，不入库）
+reports/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# 仓库根目录的临时证明截图与导出 HTML（交付物留本地）
+/14msv-*.png
+/14msv-*.jpg
+/14msv-*.jpeg
+/14msv-*.gif
+/14msv-*.html
+/外部规则-*.png
+/无三连-*.png
+/无三连-*.jpg
+/无三连-*.html

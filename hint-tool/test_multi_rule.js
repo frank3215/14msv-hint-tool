@@ -149,7 +149,8 @@ assert.equal(quotaViews.length, 2);
 assert.deepEqual(regionCells(quotaViews[0], 'shared'), [10, 11, 26, 27]);
 assert.deepEqual(regionCells(quotaViews[1], 'shared'), regionCells(quotaViews[0], 'shared'));
 assert.deepEqual(regionCells(quotaViews[1], 'orange'), [12, 28]);
-assert.match(stripTags(quotaViews[0]), /条纹区至少计 3 点。.*金区.*最多计 2 点；蓝区最多计 1 点/);
+assert.match(quotaViews[0], /<b class="pstep-title">结论 1：.*?条纹区<\/span> 至少计 3 点<\/b><br>/);
+assert.match(stripTags(quotaViews[0]), /金区.*最多计 2 点；蓝区最多计 1 点/);
 assert.match(stripTags(quotaViews[1]), /橙区最多计 4 − 3 = 1 点。.*有雷就至少计 2 点/);
 for (const removed of quotaInput.evidence) {
   assert.match(P.proveHint({ ...quotaInput, evidence: quotaInput.evidence.filter(c => c !== removed) }).error, /反例盘面/);
@@ -186,8 +187,8 @@ for (const [rows, values, value] of [
   assert.deepEqual(regionCells(first, 'shared', 5), [1, 11]);
   assert.deepEqual(regionCells(second, 'shared', 5), [1, 11]);
   assert.deepEqual(regionCells(second, 'orange', 5), [0, 2, 5]);
-  assert.match(stripTags(second), value ? /橙区的染色格必为雷。.*橙区至少计 5 − 2 = 3 点/
-    : /橙区的染色格必为空。.*橙区最多计 3 − 2 = 1 点/);
+  assert.match(stripTags(second), value ? /橙区的染色格 必为雷.*橙区至少计 5 − 2 = 3 点/
+    : /橙区的染色格 必为空.*橙区最多计 3 − 2 = 1 点/);
   const tampered = structuredClone(proof);
   tampered.root.steps[1].conclusions.unshift({ cell: 0, val: value });
   assert(!P.verifyProof(tampered).ok);

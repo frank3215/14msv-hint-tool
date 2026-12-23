@@ -25,9 +25,15 @@ namespace HintServer
         public int N;
         public string[] Grid; // '.' unknown, '?' question, 'F' flag, 0-9/A-C clue
         public bool Conn;
+        public bool Outside;
         public bool Quad;
+        public bool Triple;
+        public bool Domino;
         public bool Multi;
         public bool Liar;
+        public bool WallMode;
+        public bool Cancellation; // [N] signed difference of checker-color mine counts
+        public bool Cross; // [X] plus-line region: centre + axis distances 1..2
         internal static int ClueValue(char ch) => "0123456789ABCD".IndexOf(ch);
         public int Total;
         public int TargetCell = -1, TargetVal = -1, Cost = 0, Limit = 60;
@@ -81,9 +87,9 @@ namespace HintServer
             var req = ctx.Request;
             if (req.Url.AbsolutePath.StartsWith("/replay/", StringComparison.Ordinal)) { Replay.Handle(ctx); return; }
             if (req.HttpMethod == "OPTIONS") { Respond(ctx, 200, ""); return; }
-            if (req.Url.AbsolutePath == "/health") { Respond(ctx, 200, "OK HintServer\n"); return; }
+            if (req.Url.AbsolutePath == "/health") { Respond(ctx, 200, "OK HintServer triple domino cancellation cross\n"); return; }
             var path = req.Url.AbsolutePath;
-            if (path is not ("/hint" or "/alts" or "/hint/multi" or "/alts/multi" or
+            if (path is not ("/hint" or "/alts" or "/hint/wall" or "/alts/wall" or "/hint/multi" or "/alts/multi" or
                 "/hint/liar" or "/alts/liar" or "/hint/multi-liar" or "/alts/multi-liar") ||
                 req.HttpMethod != "POST") { Respond(ctx, 404, "not found\n"); return; }
             string body;
@@ -92,6 +98,7 @@ namespace HintServer
             var board = ParseBoard(body);
             board.Multi = path.EndsWith("/multi", StringComparison.Ordinal) || path.EndsWith("/multi-liar", StringComparison.Ordinal);
             board.Liar = path.EndsWith("/liar", StringComparison.Ordinal) || path.EndsWith("/multi-liar", StringComparison.Ordinal);
+            board.WallMode = path.EndsWith("/wall", StringComparison.Ordinal);
             string res = path.StartsWith("/alts", StringComparison.Ordinal) ? ComputeAlts(board, sw) : ComputeHints(board, sw);
             Respond(ctx, 200, res);
         }
@@ -116,7 +123,12 @@ namespace HintServer
                 {
                     if (parts[0] == "N") { b.N = int.Parse(parts[1]); b.Grid = new string[b.N]; }
                     else if (parts[0] == "CONN") b.Conn = parts[1] == "1";
+                    else if (parts[0] == "OUTSIDE") b.Outside = parts[1] == "1";
                     else if (parts[0] == "QUAD") b.Quad = parts[1] == "1";
+                    else if (parts[0] == "TRIPLE") b.Triple = parts[1] == "1";
+                    else if (parts[0] == "DOMINO") b.Domino = parts[1] == "1";
+                    else if (parts[0] == "CANCELLATION" || parts[0] == "NEG") b.Cancellation = parts[1] == "1" || parts[1] == "true";
+                    else if (parts[0] == "CROSS" || parts[0] == "X") b.Cross = parts[1] == "1" || parts[1] == "true";
                     else if (parts[0] == "TOTAL") b.Total = int.Parse(parts[1]);
                     else if (parts[0] == "TARGET") { b.TargetCell = int.Parse(parts[1]); b.TargetVal = int.Parse(parts[2]); }
                     else if (parts[0] == "COST") b.Cost = int.Parse(parts[1]);
@@ -134,24 +146,31 @@ namespace HintServer
             public int[,] Facts; // -1 unknown, 0 safe, 1 mine
             public bool Multi;
             public bool Liar;
+            public bool WallMode;
+            public bool Cancellation;
+            public bool Cross;
             public int M;
         }
 
         static Ctx BuildCtx(Board b)
         {
             int N = b.N;
-            var c = new Ctx { N = N, Grid = b.Grid, Facts = new int[N, N], Multi = b.Multi, Liar = b.Liar };
+            var c = new Ctx { N = N, Grid = b.Grid, Facts = new int[N, N], Multi = b.Multi, Liar = b.Liar, WallMode = b.WallMode, Cancellation = b.Cancellation, Cross = b.Cross };
             for (int r = 0; r < N; r++) for (int cc = 0; cc < N; cc++)
             {
                 char ch = b.Grid[r][cc];
-                int value = Board.ClueValue(ch);
+                int value = b.WallMode ? Wall.Decode(ch) : Board.ClueValue(ch);
                 if (value >= 0) { c.Facts[r, cc] = 0; c.Cands.Add(new Candidate { Kind = 'C', Cell = r * N + cc, Value = value, R = r, C = cc }); }
                 else if (ch == '?') c.Facts[r, cc] = 0;
                 else if (ch == 'F') c.Facts[r, cc] = 1;
-                else c.Facts[r, cc] = -1;
+                else if (ch == '.') c.Facts[r, cc] = -1;
+                else throw new FormatException("Invalid clue code.");
             }
             if (b.Conn) c.Cands.Add(new Candidate { Kind = 'K' });
+            if (b.Outside) c.Cands.Add(new Candidate { Kind = 'O' });
             if (b.Quad) c.Cands.Add(new Candidate { Kind = 'Q' });
+            if (b.Triple) c.Cands.Add(new Candidate { Kind = 'X' });
+            if (b.Domino) c.Cands.Add(new Candidate { Kind = 'D' });
             if (b.Total >= 0) c.Cands.Add(new Candidate { Kind = 'T', Value = b.Total });
             c.M = c.Cands.Count;
             return c;
@@ -172,11 +191,17 @@ namespace HintServer
             {
                 if (mask is BigInteger selected && (selected & (BigInteger.One << i)).IsZero) continue;
                 var cd = c.Cands[i];
-                if (cd.Kind == 'C') s.Ensure(MakeClue(isBomb, N, cd.R, cd.C, cd.Value, c.Multi, c.Liar));
+                if (cd.Kind == 'C') s.Ensure(c.WallMode ? Wall.Constraint(isBomb, N, cd.R, cd.C, cd.Value)
+                    : MakeClue(isBomb, N, cd.R, cd.C, cd.Value, c.Multi, c.Liar, c.Cancellation, c.Cross));
                 else if (cd.Kind == 'K') s.Ensure(MakeConn(isBomb, N));
+                else if (cd.Kind == 'O') EnsureOutside(s, isBomb, N);
                 else if (cd.Kind == 'Q')
                     for (int r = 0; r < N - 1; r++) for (int q = 0; q < N - 1; q++)
                         s.Ensure(isBomb[r, q] | isBomb[r + 1, q] | isBomb[r, q + 1] | isBomb[r + 1, q + 1]);
+                else if (cd.Kind == 'X')
+                    foreach (var (a, b, d) in TripleBlocks(N))
+                        s.Ensure(~isBomb[a / N, a % N] | ~isBomb[b / N, b % N] | ~isBomb[d / N, d % N]);
+                else if (cd.Kind == 'D') EnsureDomino(s, isBomb, N);
                 else if (cd.Kind == 'T') s.Ensure(MakeTotal(isBomb, N, cd.Value));
             }
             if (flipCell >= 0)
@@ -203,21 +228,59 @@ namespace HintServer
             return moves;
         }
         static int MineWeight(int r, int c, bool multi) => multi && (r + c) % 2 == 1 ? 2 : 1;
-        static BoolExpr MakeClue(BoolArray2D isBomb, int N, int r, int c, int val, bool multi, bool liar)
+        static int CancellationSign(int r, int c) => ((r + c) & 1) == 0 ? 1 : -1;
+        // [X] plus-line region: centre plus the four axis arms at distances 1..2,
+        // boundary-clipped. The four arms never overlap except at the centre.
+        static List<(int r, int c)> CrossCells(int N, int r, int c)
+        {
+            var cells = new List<(int, int)> { (r, c) };
+            for (int d = 1; d <= 2; d++)
+                foreach (var (rr, cc) in new[] { (r - d, c), (r + d, c), (r, c - d), (r, c + d) })
+                    if (rr >= 0 && rr < N && cc >= 0 && cc < N) cells.Add((rr, cc));
+            return cells;
+        }
+        static BoolExpr MakeClue(BoolArray2D isBomb, int N, int r, int c, int val, bool multi, bool liar, bool cancellation = false, bool cross = false)
         {
             var terms = new List<IntExpr>();
+            if (cross)
+            {
+                foreach (var (rr, cc) in CrossCells(N, r, c))
+                    terms.Add(isBomb[rr, cc].Cond(1, 0));
+                var crossSum = new IntArray1D(terms).Sum();
+                return crossSum == val;
+            }
             for (int dr = -1; dr <= 1; dr++) for (int dc = -1; dc <= 1; dc++)
             {
                 if (dr == 0 && dc == 0) continue;
                 int rr = r + dr, cc = c + dc;
-                if (rr >= 0 && rr < N && cc >= 0 && cc < N) terms.Add(isBomb[rr, cc].Cond(MineWeight(rr, cc, multi), 0));
+                if (rr >= 0 && rr < N && cc >= 0 && cc < N)
+                    terms.Add(isBomb[rr, cc].Cond(cancellation ? CancellationSign(rr, cc) : MineWeight(rr, cc, multi), 0));
             }
             var sum = new IntArray1D(terms).Sum();
+            if (cancellation) return (sum == val) | (sum == -val);
             return liar ? (sum == val - 1) | (sum == val + 1) : sum == val;
         }
         static BoolExpr MakeConn(BoolArray2D isBomb, int N)
         {
             return Graph.ActiveVerticesConnected(isBomb, true);
+        }
+        static void EnsureOutside(Solver s, BoolArray2D mines, int n)
+        {
+            var safe = s.BoolArray(n, n);
+            var extended = s.BoolArray(n + 2, n + 2);
+            for (int r=0;r<n-1;r++) for (int c=0;c<n-1;c++) {
+                var a=mines[r,c]; var b=mines[r,c+1]; var d=mines[r+1,c]; var e=mines[r+1,c+1];
+                s.Ensure(a | ~b | ~d | e); s.Ensure(~a | b | d | ~e);
+            }
+            for (int r = 0; r < n; r++) for (int c = 0; c < n; c++)
+            {
+                s.Ensure((safe[r,c] & ~mines[r,c]) | (~safe[r,c] & mines[r,c]));
+                s.Ensure((extended[r+1,c+1] & mines[r,c]) | (~extended[r+1,c+1] & ~mines[r,c]));
+            }
+            for (int r = 0; r < n + 2; r++) for (int c = 0; c < n + 2; c++)
+                if (r == 0 || c == 0 || r == n + 1 || c == n + 1) s.Ensure(extended[r,c]);
+            s.Ensure(Graph.ActiveVerticesConnected(safe, false));
+            s.Ensure(Graph.ActiveVerticesConnected(extended, false));
         }
         static BoolExpr MakeTotal(BoolArray2D isBomb, int N, int val)
         {
@@ -237,17 +300,77 @@ namespace HintServer
                 model[r * c.N + q] = ((BoolVar)isBomb[r, q]).Solution.Value;
             return model;
         }
-        static bool CheckCandidate(Candidate cd, bool[] model, int N, bool multi, bool liar)
+        static IEnumerable<(int, int, int)> TripleBlocks(int N)
+        {
+            for (int r = 0; r < N; r++) for (int c = 0; c < N; c++)
+                foreach (var (dr, dc) in new[] { (0, 1), (1, 0), (1, 1), (1, -1) })
+                {
+                    int rr = r + 2 * dr, cc = c + 2 * dc;
+                    if (rr >= 0 && rr < N && cc >= 0 && cc < N)
+                        yield return (r * N + c, (r + dr) * N + c + dc, rr * N + cc);
+                }
+        }
+
+        // [D] every mine has exactly one in-board orthogonal mine neighbour.
+        // Same clauses as engine.js addDominoClauses: for each cell v,
+        // -x_v OR (at least one orth neighbour), plus one pairwise
+        // -x_v -x_u -x_w clause for every pair of orth neighbours.
+        static void EnsureDomino(Solver s, BoolArray2D isBomb, int N)
+        {
+            for (int r = 0; r < N; r++) for (int c = 0; c < N; c++)
+            {
+                var nb = new List<(int r, int c)>();
+                if (r > 0) nb.Add((r - 1, c));
+                if (r + 1 < N) nb.Add((r + 1, c));
+                if (c > 0) nb.Add((r, c - 1));
+                if (c + 1 < N) nb.Add((r, c + 1));
+                BoolExpr atLeast = ~isBomb[r, c];
+                foreach (var (nr, nc) in nb) atLeast = atLeast | isBomb[nr, nc];
+                s.Ensure(atLeast);
+                for (int i = 0; i < nb.Count; i++) for (int j = i + 1; j < nb.Count; j++)
+                {
+                    var (r1, c1) = nb[i]; var (r2, c2) = nb[j];
+                    s.Ensure(~isBomb[r, c] | ~isBomb[r1, c1] | ~isBomb[r2, c2]);
+                }
+            }
+        }
+
+        static bool CheckDomino(bool[] model, int N)
+        {
+            for (int r = 0; r < N; r++) for (int c = 0; c < N; c++)
+            {
+                int v = r * N + c;
+                if (!model[v]) continue;
+                int partners = 0;
+                if (r > 0 && model[v - N]) partners++;
+                if (r + 1 < N && model[v + N]) partners++;
+                if (c > 0 && model[v - 1]) partners++;
+                if (c + 1 < N && model[v + 1]) partners++;
+                if (partners != 1) return false;
+            }
+            return true;
+        }
+        static bool CheckCandidate(Candidate cd, bool[] model, int N, bool multi, bool liar, bool wall, bool cancellation = false, bool cross = false)
         {
             if (cd.Kind == 'C')
             {
+                if (wall) return Wall.Read(model, N, cd.R, cd.C) == cd.Value;
+                if (cross)
+                {
+                    int crossCount = 0;
+                    foreach (var (rr, cc) in CrossCells(N, cd.R, cd.C))
+                        if (model[rr * N + cc]) crossCount++;
+                    return crossCount == cd.Value;
+                }
                 int sum = 0;
                 for (int dr = -1; dr <= 1; dr++) for (int dc = -1; dc <= 1; dc++)
                 {
                     if (dr == 0 && dc == 0) continue;
                     int rr = cd.R + dr, cc = cd.C + dc;
-                    if (rr >= 0 && rr < N && cc >= 0 && cc < N && model[rr * N + cc]) sum += MineWeight(rr, cc, multi);
+                    if (rr >= 0 && rr < N && cc >= 0 && cc < N && model[rr * N + cc])
+                        sum += cancellation ? CancellationSign(rr, cc) : MineWeight(rr, cc, multi);
                 }
+                if (cancellation) return sum == cd.Value || sum == -cd.Value;
                 return liar ? Math.Abs(sum - cd.Value) == 1 : sum == cd.Value;
             }
             if (cd.Kind == 'T')
@@ -262,6 +385,29 @@ namespace HintServer
                 {
                     int i = r * N + c;
                     if (!model[i] && !model[i + 1] && !model[i + N] && !model[i + N + 1]) return false;
+                }
+                return true;
+            }
+            if (cd.Kind == 'X') return TripleBlocks(N).All(t => !model[t.Item1] || !model[t.Item2] || !model[t.Item3]);
+            if (cd.Kind == 'D') return CheckDomino(model, N);
+            if (cd.Kind == 'O')
+            {
+                var visited = new bool[N*N]; int safeComponents = 0;
+                for (int i = 0; i < N*N; i++) if (!visited[i])
+                {
+                    bool mine = model[i], edge = false; var queue = new Queue<int>(); queue.Enqueue(i); visited[i] = true;
+                    while (queue.Count > 0)
+                    {
+                        int v = queue.Dequeue(), r = v/N, c = v%N;
+                        edge |= r == 0 || c == 0 || r == N-1 || c == N-1;
+                        foreach (var (dr,dc) in new[] { (-1,0),(1,0),(0,-1),(0,1) })
+                        {
+                            int rr = r+dr, cc = c+dc;
+                            if (rr < 0 || cc < 0 || rr >= N || cc >= N) continue;
+                            int u = rr*N+cc; if (!visited[u] && model[u] == mine) { visited[u] = true; queue.Enqueue(u); }
+                        }
+                    }
+                    if (mine && !edge || !mine && ++safeComponents > 1) return false;
                 }
                 return true;
             }
@@ -356,7 +502,7 @@ namespace HintServer
                     BigInteger viol = 0;
                     for (int ci = 0; ci < c.M; ci++)
                     {
-                        if (!CheckCandidate(c.Cands[ci], model, N, c.Multi, c.Liar)) viol |= BigInteger.One << ci;
+                        if (!CheckCandidate(c.Cands[ci], model, N, c.Multi, c.Liar, c.WallMode, c.Cancellation, c.Cross)) viol |= BigInteger.One << ci;
                     }
                     if (viol != 0 && seenSets.Add(viol)) sets.Add(viol);
                     if (sets.Count == 0) break;
@@ -385,7 +531,10 @@ namespace HintServer
                     var cd = c.Cands[ci];
                     if (cd.Kind == 'C') toks.Add($"clue:{cd.Cell}:{cd.Value}");
                     else if (cd.Kind == 'K') toks.Add("conn");
+                    else if (cd.Kind == 'O') toks.Add("outside");
                     else if (cd.Kind == 'Q') toks.Add("quad");
+                    else if (cd.Kind == 'X') toks.Add("triple");
+                    else if (cd.Kind == 'D') toks.Add("domino");
                     else toks.Add($"total:{cd.Value}");
                 }
                 sb.Append("H " + h.Cost + " " + h.Cell + " " + h.Value + " " + string.Join(" ", toks) + "\n");
@@ -443,7 +592,10 @@ namespace HintServer
                     var cd = c.Cands[ci];
                     if (cd.Kind == 'C') toks.Add($"clue:{cd.Cell}:{cd.Value}");
                     else if (cd.Kind == 'K') toks.Add("conn");
+                    else if (cd.Kind == 'O') toks.Add("outside");
                     else if (cd.Kind == 'Q') toks.Add("quad");
+                    else if (cd.Kind == 'X') toks.Add("triple");
+                    else if (cd.Kind == 'D') toks.Add("domino");
                     else toks.Add($"total:{cd.Value}");
                 }
                 sb.Append("A " + r.k + " " + cell + " " + val + " " + string.Join(" ", toks) + "\n");

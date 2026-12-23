@@ -22,7 +22,7 @@ namespace HintServer
         static HardRoundCandidate hardRoundCandidate;
         const string HardRoundsEnv = "MSV_HARD_ROUNDS_PATH", HardRoundsFile = "hard-rounds.jsonl";
         record ReviewProblem(DateTimeOffset timestamp, string source, string level, string variant, int? total,
-            string[] grid, int? target, int[] clues, bool? useConn, bool? useTotal, bool? useQuad);
+            string[] grid, int? target, int[] clues, bool? useConn, bool? useTotal, bool? useQuad, bool? useTriple = null, bool? useOutside = null);
 
         internal static void Handle(HttpListenerContext ctx)
         {
@@ -43,7 +43,7 @@ namespace HintServer
             if (req.HttpMethod == "OPTIONS") { Reply(204); return; }
             var path = req.Url.AbsolutePath;
             if (path is not ("/replay/long-proof" or "/replay/review-problems" or "/replay/review-problems/multi" or
-                "/replay/review-problems/liar" or "/replay/review-problems/multi-liar") &&
+                "/replay/review-problems/liar" or "/replay/review-problems/multi-liar" or "/replay/review-problems/wall") &&
                 (!OperatingSystem.IsMacOS() || !File.Exists(Helper)))
             {
                 Reply(503, "本地后端没有原生重放组件。");
@@ -54,6 +54,10 @@ namespace HintServer
                 switch ((req.HttpMethod, path))
                 {
                     case ("GET", "/replay/health"):
+                        Send(200, "application/json", JsonSerializer.SerializeToUtf8Bytes(new {
+                            rules = new[] { "conn", "outside", "quad", "triple", "multi", "liar", "wall" }
+                        }));
+                        break;
                     case ("GET", "/replay/health/multi"):
                     case ("GET", "/replay/health/liar"):
                         Reply(200, "OK");
@@ -67,15 +71,14 @@ namespace HintServer
                             var grid = obj.GetProperty("grid").EnumerateArray().Select(row => row.GetString()).ToArray();
                             int n = grid.Length;
                             int total = obj.GetProperty("total").GetInt32();
-                            bool multi = path == "/replay/moves/multi";
-                            bool liar = path == "/replay/moves/liar";
-                            if (!ValidGrid(grid, multi, liar) || total < -1 || total > n * n)
+                            bool multi = path == "/replay/moves/multi" || ReadOptionalFlag(obj, "multi");
+                            bool liar = path == "/replay/moves/liar" || ReadOptionalFlag(obj, "liar");
+                            bool wall = ReadOptionalFlag(obj, "wall");
+                            if ((wall && (multi || liar)) || !ValidGrid(grid, multi, liar, wall) || total < -1 || total > n * n)
                                 throw new FormatException();
-                            var board = new Board { N = n, Grid = grid, Total = total, Multi = multi, Liar = liar,
-                                Conn = obj.GetProperty("conn").GetBoolean(), Quad = ReadOptionalFlag(obj, "quad") };
+                            var board = new Board { N = n, Grid = grid, Total = total, Multi = multi, Liar = liar, WallMode = wall,
+                                Conn = ReadOptionalFlag(obj, "conn"), Outside = ReadOptionalFlag(obj, "outside"), Quad = ReadOptionalFlag(obj, "quad"), Triple = ReadOptionalFlag(obj, "triple") };
                             var autoplay = obj.TryGetProperty("autoplay", out var meta) ? ReadAutoplay(meta) : null;
-                            if ((multi || liar) && (board.Conn || board.Quad || autoplay != null))
-                                throw new FormatException();
                             var moves = Program.ForcedMoves(board);
                             if (autoplay != null)
                                 hardRoundCandidate = moves.Count(v => v != -1) == 1
@@ -122,16 +125,20 @@ namespace HintServer
                     case ("POST", "/replay/review-problems/multi"):
                     case ("POST", "/replay/review-problems/liar"):
                     case ("POST", "/replay/review-problems/multi-liar"):
+                    case ("POST", "/replay/review-problems/wall"):
                         using (var json = ReadRequest())
                         {
                             var problem = ReadReviewProblem(json.RootElement,
                                 path is "/replay/review-problems/multi" or "/replay/review-problems/multi-liar",
-                                path is "/replay/review-problems/liar" or "/replay/review-problems/multi-liar");
+                                path is "/replay/review-problems/liar" or "/replay/review-problems/multi-liar",
+                                path == "/replay/review-problems/wall");
                             var added = !ReadReviewProblems().Any(p => p.target == problem.target &&
                                 p.variant == problem.variant && p.total == problem.total &&
                                 (p.clues ?? Array.Empty<int>()).SequenceEqual(problem.clues) &&
                                 p.useConn == problem.useConn && p.useTotal == problem.useTotal &&
                                 (p.useQuad ?? false) == (problem.useQuad ?? false) &&
+                                (p.useTriple ?? false) == (problem.useTriple ?? false) &&
+                                (p.useOutside ?? false) == (problem.useOutside ?? false) &&
                                 p.grid.SequenceEqual(problem.grid));
                             if (added) AppendArchive(HardRoundsEnv, HardRoundsFile, "难题", problem);
                             Send(200, "application/json", JsonSerializer.SerializeToUtf8Bytes(new { added }));
@@ -227,41 +234,45 @@ namespace HintServer
 
         record AutoplayRound(Guid RunId, int Round, string Level);
 
-        static bool ValidGrid(string[] grid, bool multi = false, bool liar = false) => grid?.Length is >= 2 and <= 16 &&
-            grid.All(row => row?.Length == grid.Length && row.All(ch => ch is '.' or '?' or 'F' || IsClue(ch, multi, liar)));
+        static bool ValidGrid(string[] grid, bool multi = false, bool liar = false, bool wall = false) => grid?.Length is >= 2 and <= 16 &&
+            grid.All(row => row?.Length == grid.Length && row.All(ch => ch is '.' or '?' or 'F' || IsClue(ch, multi, liar, wall)));
 
-        static bool IsClue(char ch, bool multi, bool liar) =>
+        static bool IsClue(char ch, bool multi, bool liar, bool wall) => wall ? Wall.Decode(ch) >= 0 :
             Board.ClueValue(ch) is int v && v >= 0 && v <= (multi ? 12 : 8) + (liar ? 1 : 0);
 
         static bool ReadOptionalFlag(JsonElement obj, string name) =>
             obj.TryGetProperty(name, out var flag) && flag.GetBoolean();
 
-        static string Variant(bool conn, bool quad, bool multi = false, bool liar = false)
+        static string Variant(bool conn, bool quad, bool multi = false, bool liar = false, bool wall = false, bool triple = false, bool outside = false)
         {
-            var rules = (conn ? "C" : "") + (quad ? "Q" : "") + (multi ? "M" : "") + (liar ? "L" : "");
+            var rules = (conn ? "C" : "") + (outside ? "O" : "") + (quad ? "Q" : "") + (multi ? "M" : "") + (liar ? "L" : "") + (wall ? "W" : "") + (triple ? "T" : "");
             return rules.Length == 0 ? "V" : rules;
         }
 
-        static ReviewProblem ReadReviewProblem(JsonElement obj, bool multi, bool liar)
+        static ReviewProblem ReadReviewProblem(JsonElement obj, bool multi, bool liar, bool wall)
         {
             var source = obj.GetProperty("source").GetString();
             var grid = obj.GetProperty("grid").EnumerateArray().Select(row => row.GetString()).ToArray();
-            if (source is not ("manual" or "proof") || !ValidGrid(grid, multi, liar)) throw new FormatException();
+            if (source is not ("manual" or "proof") || !ValidGrid(grid, multi, liar, wall)) throw new FormatException();
             var n = grid.Length;
             var conn = obj.GetProperty("conn").GetBoolean();
             var quad = ReadOptionalFlag(obj, "quad");
+            var triple = ReadOptionalFlag(obj, "triple");
+            var outside = ReadOptionalFlag(obj, "outside");
             int? total = obj.GetProperty("total").Deserialize<int?>();
             int? target = obj.GetProperty("target").Deserialize<int?>();
             var clues = obj.GetProperty("clues").EnumerateArray().Select(c => c.GetInt32()).Distinct().Order().ToArray();
             var useConn = obj.GetProperty("useConn").GetBoolean();
             var useQuad = ReadOptionalFlag(obj, "useQuad");
+            var useTriple = ReadOptionalFlag(obj, "useTriple");
+            var useOutside = ReadOptionalFlag(obj, "useOutside");
             var useTotal = obj.GetProperty("useTotal").GetBoolean();
-            if (total < 0 || total > n * n || (useConn && !conn) || (useQuad && !quad) || (useTotal && total == null) ||
+            if (total < 0 || total > n * n || (useConn && !conn) || (useOutside && !outside) || (useQuad && !quad) || (useTriple && !triple) || (useTotal && total == null) ||
                 (source == "proof" && target == null) ||
                 (target is int i && (!InBoard(i) || grid[i / n][i % n] != '.')) ||
-                clues.Any(c => !InBoard(c) || !IsClue(grid[c / n][c % n], multi, liar)))
+                clues.Any(c => !InBoard(c) || !IsClue(grid[c / n][c % n], multi, liar, wall)))
                 throw new FormatException();
-            return new(DateTimeOffset.UtcNow, source, null, Variant(conn, quad, multi, liar), total, grid, target, clues, useConn, useTotal, useQuad);
+            return new(DateTimeOffset.UtcNow, source, null, Variant(conn, quad, multi, liar, wall, triple, outside), total, grid, target, clues, useConn, useTotal, useQuad, useTriple, useOutside);
             bool InBoard(int cell) => cell >= 0 && cell < n * n;
         }
 
@@ -274,7 +285,8 @@ namespace HintServer
                 ReviewProblem entry;
                 try { entry = JsonSerializer.Deserialize<ReviewProblem>(line); }
                 catch (JsonException) { continue; }
-                if (entry != null && ValidGrid(entry.grid, entry.variant?.Contains('M') == true))
+                if (entry != null && ValidGrid(entry.grid, entry.variant?.Contains('M') == true,
+                    entry.variant?.Contains('L') == true, entry.variant?.Contains('W') == true))
                     yield return entry.source == null ? entry with { source = "autoplay" } : entry;
             }
         }
@@ -298,7 +310,7 @@ namespace HintServer
                 runId = autoplay.RunId,
                 round = autoplay.Round,
                 level = autoplay.Level,
-                variant = Variant(board.Conn, board.Quad),
+                variant = Variant(board.Conn, board.Quad, board.Multi, board.Liar, board.WallMode, board.Triple, board.Outside),
                 total = board.Total >= 0 ? (int?)board.Total : null,
                 grid = board.Grid,
                 move = new { row = i / board.N + 1, col = i % board.N + 1, isMine = moves[i] == 1 },

@@ -14,17 +14,22 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./engine.js'), require('./minisat_js.js'), require('./theory_conn.js'));
+    module.exports = factory(require('./engine.js'), require('./minisat_js.js'), require('./theory_conn.js'),require('./outside_rules.js'));
   } else {
-    root.HintIhs = factory(root.HintEngine, root.HintMiniSat, root.HintConnTheory);
+    root.HintIhs = factory(root.HintEngine, root.HintMiniSat, root.HintConnTheory,root.HintOutside);
   }
-})(typeof self !== 'undefined' ? self : this, function (E, MS, CT) {
+})(typeof self !== 'undefined' ? self : this, function (E, MS, CT,Outside) {
 'use strict';
 const { SatSolver, encodeConstraints } = E;
 const { FastSatSolver } = MS;
 
 function buildCtx(N, rows, opts) {
   opts = opts || {};
+  if (opts.wall && (opts.multi || opts.liar)) throw new Error('[W] 不能与 [M] 或 [L] 同时解释线索');
+  if (opts.cancellation && (opts.multi || opts.liar || opts.wall))
+    throw new Error('[N] 相消不能与 [M]、[L] 或 [W] 同时解释线索');
+  if (opts.cross && (opts.multi || opts.liar || opts.wall || opts.cancellation || opts.domino))
+    throw new Error('[X] 十字线不能与 [M]、[L]、[W]、[N] 或 [D] 同时解释线索');
   const n = N * N;
   const facts = new Int8Array(n).fill(-1);
   const cands = [];
@@ -32,16 +37,22 @@ function buildCtx(N, rows, opts) {
     for (let c = 0; c < N; c++) {
       const ch = rows[r][c];
       const idx = r * N + c;
-      const value = E.clueValue(ch);
+      const value = E.clueValue(ch, opts.wall);
       if (value >= 0) {
         facts[idx] = 0;
-        cands.push({ kind: 'clue', cell: idx, value, multi: opts.multi === true, liar: opts.liar === true });
+        cands.push({ kind: 'clue', cell: idx, value, multi: opts.multi === true, liar: opts.liar === true, wall: opts.wall === true,
+          cancellation: opts.cancellation === true, coloring: opts.coloring || 'checker',
+          ...(opts.cross ? { cross: true, reach: Number.isInteger(opts.reach) && opts.reach > 0 ? opts.reach : 2 } : {}) });
       } else if (ch === '?') facts[idx] = 0;
       else if (ch === 'F') facts[idx] = 1;
+      else if (ch !== '.') throw new Error('棋盘含无效线索');
     }
   }
   if (opts.conn !== false) cands.push({ kind: 'conn' });
+  if (opts.outside) cands.push({ kind: 'outside' });
   if (opts.quad) cands.push({ kind: 'quad' });
+  if (opts.triple) cands.push({ kind: 'triple' });
+  if (opts.domino) cands.push({ kind: 'domino' });
   if (Number.isInteger(opts.total)) cands.push({ kind: 'total', value: opts.total });
   return { N, n, facts, cands, M: cands.length };
 }
@@ -77,7 +88,7 @@ function minHittingSet(sets, m) {
 // Exact port of Program.cs CheckCandidate.
 function checkCandidate(cd, model, N) {
   if (cd.kind === 'clue') return E.checkConstraint(cd, model, N);
-  if (cd.kind === 'quad') return E.checkConstraint(cd, model, N);
+  if (cd.kind === 'quad' || cd.kind === 'triple' || cd.kind === 'outside' || cd.kind === 'domino') return E.checkConstraint(cd, model, N);
   const mines = [];
   for (let i = 0; i < N * N; i++) if (model[i]) mines.push(i);
   if (cd.kind === 'total') return mines.length === cd.value;
@@ -108,11 +119,19 @@ function checkCandidate(cd, model, N) {
  *              hs = minHittingSet(sets); test = solve(hs, flip)
  *              UNSAT => evidence; SAT => model = test, repeat
  */
-function computeHintsJs(N, rows, opts) {
+function computeHintsJs(N, rows, opts = {}) {
   opts = opts || {};
+  return solveContext(buildCtx(N, rows, opts), opts, false);
+}
+// All and only the cells forced by these facts and this particular evidence
+// set. Do not search subsets or consult numbers outside the selected clues.
+function computeBackbone(N, facts, constraints) {
+  return solveContext({N, n:N*N, facts, cands:constraints, M:constraints.length},
+    {propagator:true, outside:constraints.some(c=>c.kind==='outside')}, true);
+}
+function solveContext(c, opts, backboneOnly) {
   const t0 = Date.now();
-  const c = buildCtx(N, rows, opts);
-  const n = c.n, M = c.M;
+  const {N, n, M} = c;
   const flags = c.cands.map((_, i) => 1n << BigInt(i));
   const allMask = (1n << BigInt(M)) - 1n;
 
@@ -121,9 +140,11 @@ function computeHintsJs(N, rows, opts) {
   // With opts.propagator, [C] is NOT encoded: it runs as a theory propagator
   // (theory_conn.js), mirroring C#'s native ActiveVerticesConnected.
   const connTheory = (opts.propagator && CT && CT.makeConnTheory) ? CT.makeConnTheory(N) : null;
+  const outsideTheory = opts.propagator && opts.outside ? Outside.makeOutsideTheory(N) : null;
   let varCount = n;
   const pre = c.cands.map(cd => {
     if (connTheory && cd.kind === 'conn') return null;
+    if (outsideTheory && cd.kind === 'outside') return null;
     const e = encodeConstraints(N, [cd]);
     const offset = varCount - n;
     varCount += e.varCount - n;
@@ -137,10 +158,10 @@ function computeHintsJs(N, rows, opts) {
     stats.calls++;
     const bits = [];
     let mv = n;
-    let useConn = false;
+    let useConn = false, useOutside = false;
     for (let i = 0; i < M; i++) {
       if (mask & flags[i]) {
-        if (pre[i] === null) { useConn = true; continue; }
+        if (pre[i] === null) { if(c.cands[i].kind==='outside')useOutside=true;else useConn = true; continue; }
         bits.push(i);
         if (pre[i].varCount > mv) mv = pre[i].varCount;
       }
@@ -149,13 +170,17 @@ function computeHintsJs(N, rows, opts) {
     const s = useFast ? new FastSatSolver() : new SatSolver();
     s.nVars = mv;
     const pushClause = useFast ? (cl) => s.addClause(cl) : (cl) => s.clauses.push(cl.slice());
+    if (useOutside) for (let r=0;r<N-1;r++) for(let col=0;col<N-1;col++) {
+      const a=r*N+col+1,b=a+1,d=a+N,e=d+1;
+      pushClause([a,-b,-d,e]); pushClause([-a,b,d,-e]);
+    }
     for (let i = 0; i < n; i++) {
       if (c.facts[i] === 1) pushClause([i + 1]);
       else if (c.facts[i] === 0) pushClause([-(i + 1)]);
     }
     for (const i of bits) for (const cl of pre[i].clauses) pushClause(cl.slice());
     if (flipCell >= 0) pushClause([flipVal ? flipCell + 1 : -(flipCell + 1)]);
-    if (useConn) s.theory = connTheory;
+    s.theory = Outside.combineTheories(useConn?connTheory:null,useOutside?outsideTheory:null);
     const tbMs = Date.now() - tb;
     stats.buildMs += tbMs;
 
@@ -175,14 +200,17 @@ function computeHintsJs(N, rows, opts) {
   const baseModel = solve(allMask, -1, -1);
   if (!baseModel) return { err: 'inconsistent', stats };
   const backbone = [];
+  const variable = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const r = (i / N) | 0, q = i % N;
-    if (c.facts[r * N + q] !== -1) continue;
+    if (variable[i] || c.facts[r * N + q] !== -1) continue;
     stats.backboneCalls++;
     const fm = solve(allMask, i, 1 - baseModel[i]);
     if (!fm) backbone.push({ cell: i, value: baseModel[i] });
+    else for (let j=i+1;j<n;j++) if (fm[j] !== baseModel[j]) variable[j]=1;
   }
   const tBackbone = Date.now() - tb0;
+  if (backboneOnly) return {backbone, stats};
 
   // 2) per-target minimal evidence
   const hints = [];
@@ -198,7 +226,7 @@ function computeHintsJs(N, rows, opts) {
     const sets = [];
     const seenSets = new Set();
     let found = null, iters = 0;
-    const maxIters = opts.maxIters || (opts.quad ? 1200 : 300);
+    const maxIters = opts.maxIters || ((opts.quad || opts.domino) ? 1200 : 300);
     for (let iter = 0; iter < maxIters; iter++) {
       iters++;
       if (opts.verbose && iter % 10 === 0) console.error('  iter', iter, 'sets', sets.length, 'calls', stats.calls, 'ms', Date.now() - tt0);
@@ -248,5 +276,5 @@ function computeHintsJs(N, rows, opts) {
   };
 }
 
-return { computeHintsJs, buildCtx, checkCandidate, minHittingSet };
+return { computeHintsJs, computeBackbone, buildCtx, checkCandidate, minHittingSet };
 });

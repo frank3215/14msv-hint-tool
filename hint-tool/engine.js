@@ -394,10 +394,217 @@
 
   // One symbol per cell keeps archived rows and cell indices stable for clues 10–13.
   const CLUE_CODES = '0123456789ABCD';
-  const clueValue = ch => ch && ch.length === 1 ? CLUE_CODES.indexOf(ch) : -1;
-  const clueCode = value => CLUE_CODES[value];
+  const WALL_VALUES = Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 22, 23, 24, 33, 111, 112, 113, 122, 1111]);
+  const WALL_CODES = '012345678abcdefghijklmn';
+  const clueValue = (ch, wall = false) => ch && ch.length === 1
+    ? (wall ? (WALL_VALUES[WALL_CODES.indexOf(ch)] ?? -1) : CLUE_CODES.indexOf(ch)) : -1;
+  const clueCode = (value, wall = false) => wall ? WALL_CODES[WALL_VALUES.indexOf(value)] : CLUE_CODES[value];
   const mineWeight = (row, col, multi) => multi && (row + col) % 2 === 1 ? 2 : 1;
-  const clueMatches = (value, actual, liar) => liar ? Math.abs(actual - value) === 1 : actual === value;
+  const clueMatches = (value, actual, liar, cancellation = false, cross = false) => {
+    if (cross) return actual === value; // [X] 十字线普通雷数，精确相等
+    if (cancellation) return actual === value || actual === -value;
+    if (liar) return Math.abs(actual - value) === 1;
+    return actual === value;
+  };
+
+  // [X] cross-line clue: the clue cell plus the four axis directions at
+  // distances 1..reach (default 2). Horizontal and vertical arms overlap only
+  // at the centre, so the result is sorted and de-duplicated. Boundary cells
+  // are clipped; an 8x8 interior clue covers at most 9 cells.
+  function crossRegion(N, cell, reach = 2) {
+    const r = Math.floor(cell / N), c = cell % N;
+    const out = new Set([cell]);
+    for (let d = 1; d <= reach; d++) {
+      const candidates = [[r - d, c], [r + d, c], [r, c - d], [r, c + d]];
+      for (const [rr, cc] of candidates) {
+        if (rr >= 0 && rr < N && cc >= 0 && cc < N) out.add(rr * N + cc);
+      }
+    }
+    return [...out].sort((a, b) => a - b);
+  }
+
+  function crossSum(board, N, cell, reach = 2) {
+    let sum = 0;
+    for (const i of crossRegion(N, cell, reach)) if (board[i]) sum++;
+    return sum;
+  }
+
+  // [X] CNF: ordinary exact sum over the cross-line region literals. The region
+  // has at most 9 cells for reach 2, so the subset enumeration in addEqualsK
+  // stays small.
+  function addCrossClue(cls, lits, value) {
+    addEqualsK(cls, lits, value);
+  }
+
+  // [X] is mutually exclusive with the other clue-semantics variants.
+  function crossConflict(c) {
+    return c && (c.multi === true || c.liar === true || c.wall === true ||
+      c.cancellation === true || c.kind === 'cancellation-clue');
+  }
+
+  // [N] cancellation variant: checker coloring Coloring[r,c]=(r+c)%2.
+  // Even-color mines carry sign +1, odd-color mines -1, i.e. weight 1-2*color.
+  // The clue value is the absolute signed sum (difference of the two color counts).
+  function cancellationSign(N, cell, coloring = 'checker') {
+    const r = Math.floor(cell / N), c = cell % N;
+    if (coloring !== 'checker') throw new Error('暂只支持 checker 相消染色');
+    return ((r + c) & 1) === 0 ? 1 : -1;
+  }
+
+  function cancellationSum(board, N, cell) {
+    const r = Math.floor(cell / N), col = cell % N;
+    let sum = 0;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      const rr = r + dr, cc = col + dc;
+      if (rr >= 0 && rr < N && cc >= 0 && cc < N && board[rr * N + cc])
+        sum += cancellationSign(N, rr * N + cc);
+    }
+    return sum;
+  }
+
+  // [N] CNF: the signed neighbour sum must equal +value or -value (for value 0
+  // this is just sum == 0). Neighbour count is at most 8, so enumerate every
+  // assignment mask and forbid the ones whose signed sum is not allowed.
+  function addCancellationClue(cls, lits, signs, value) {
+    const m = lits.length;
+    for (let mask = 0; mask < 1 << m; mask++) {
+      let sum = 0;
+      for (let i = 0; i < m; i++) if (mask & (1 << i)) sum += signs[i];
+      if (sum !== value && sum !== -value)
+        cls.push(lits.map((lit, i) => mask & (1 << i) ? -lit : lit));
+    }
+  }
+
+  function readTotal(N, items, editor = false) {
+    let total = null;
+    for (const { kind, value } of items) {
+      if (kind !== 'total' || (editor && (value == null || value === ''))) continue;
+      if (!Number.isInteger(value) || value < 0 || value > N * N) return { error: '[R] 总雷数须为 0 至 ' + N * N + ' 的整数' };
+      if (total !== null && total !== value) return { error: '[R] 总雷数冲突' };
+      total = value;
+    }
+    return { total };
+  }
+
+  const wallOffsets = [[-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1]];
+  function wallRing(height, width, cell) {
+    const r = Math.floor(cell / width), c = cell % width;
+    return wallOffsets.map(([dr, dc]) => {
+      const rr = r + dr, cc = c + dc;
+      return rr < 0 || rr >= height || cc < 0 || cc >= width ? -1 : rr * width + cc;
+    });
+  }
+  const wallValuesByMask = Array.from({ length: 256 }, (_, mask) => {
+    if (mask === 255) return 8;
+    const lengths = [];
+    for (let k = 0; k < 8; k++) {
+      const bit = i => mask & (1 << (i & 7));
+      if (!bit(k) || bit(k - 1)) continue;
+      let length = 1;
+      while (bit(k + length)) length++;
+      lengths.push(length);
+    }
+    return Number(lengths.sort((a, b) => a - b).join(''));
+  });
+  const wallMasksByValue = new Map(WALL_VALUES.map(v => [v, []]));
+  wallValuesByMask.forEach((v, m) => wallMasksByValue.get(v).push(m));
+  function wallDomain(ring, value, state) {
+    let mines = 0, empty = 0;
+    ring.forEach((cell, k) => {
+      if (cell < 0 || state[cell] === 0) empty |= 1 << k;
+      else if (state[cell] === 1) mines |= 1 << k;
+    });
+    return (wallMasksByValue.get(value) || []).filter(mask => (mask & mines) === mines && !(mask & empty));
+  }
+  const wallCount = value => [...String(value)].reduce((sum, digit) => sum + Number(digit), 0);
+  const wallLabel = (value, stacked = false) => {
+    const digits = [...String(value)];
+    return stacked && digits.length > 2 ? digits.slice(0, 2).join(' ') + '\n' + digits.slice(2).join(' ') : digits.join(' ');
+  };
+  function wallClue(board, height, width, cell) {
+    return wallValuesByMask[wallRing(height, width, cell).reduce((m, i, k) => i >= 0 && board[i] ? m | (1 << k) : m, 0)];
+  }
+  function addWallClue(cls, height, width, cell, value) {
+    const ring = wallRing(height, width, cell);
+    const present = ring.reduce((m, i, k) => i >= 0 ? m | (1 << k) : m, 0);
+    // Forbid only complete assignments to the in-board neighbours. Off-board sites stay empty.
+    for (let mask = present; ; mask = (mask - 1) & present) {
+      if (wallValuesByMask[mask] !== value)
+        cls.push(ring.flatMap((i, k) => i < 0 ? [] : [mask & (1 << k) ? -(i + 1) : i + 1]));
+      if (!mask) break;
+    }
+  }
+
+  // [D] domino: every mine has exactly one in-board orthogonal mine neighbour.
+  // Orthogonal neighbours only; diagonal contact is allowed. Off-board sites
+  // are not counted, so boundary cells use their in-board neighbours alone.
+  function orthNeighbors(N, cell) {
+    const r = Math.floor(cell / N), c = cell % N;
+    const out = [];
+    if (r > 0) out.push(cell - N);
+    if (r + 1 < N) out.push(cell + N);
+    if (c > 0) out.push(cell - 1);
+    if (c + 1 < N) out.push(cell + 1);
+    return out;
+  }
+
+  // Reusable CNF for the global [D] constraint. Only the shared x_i variables
+  // are used: for each v, if v is a mine then at least one orth neighbour is a
+  // mine (pairing), and no pair of orth neighbours can both be mines (at most
+  // one partner). When v is safe all clauses built for v are tautological via
+  // -x_v, so safe cells impose nothing.
+  function addDominoClauses(cls, N) {
+    const n = N * N;
+    for (let v = 0; v < n; v++) {
+      const nb = orthNeighbors(N, v);
+      cls.push([-(v + 1), ...nb.map(u => u + 1)]);
+      for (let i = 0; i < nb.length; i++) {
+        for (let j = i + 1; j < nb.length; j++) {
+          cls.push([-(v + 1), -(nb[i] + 1), -(nb[j] + 1)]);
+        }
+      }
+    }
+  }
+
+  function dominoClauses(N) {
+    const cls = [];
+    addDominoClauses(cls, N);
+    return cls;
+  }
+
+  function checkDomino(board, N) {
+    const n = N * N;
+    for (let v = 0; v < n; v++) {
+      if (!board[v]) continue;
+      let partners = 0;
+      for (const u of orthNeighbors(N, v)) if (board[u]) partners++;
+      if (partners !== 1) return false;
+    }
+    return true;
+  }
+
+  // [D] Three-cell runs: one center cell plus any two distinct orthogonal
+  // neighbours. Opposite neighbours form a straight three; perpendicular
+  // neighbours form an L. Diagonal triples are never included. Each block is
+  // sorted and deduplicated by its cell set.
+  function dominoRunBlocks(N) {
+    const blocks = [];
+    const seen = new Set();
+    for (let v = 0; v < N * N; v++) {
+      const nb = orthNeighbors(N, v);
+      for (let i = 0; i < nb.length; i++) {
+        for (let j = i + 1; j < nb.length; j++) {
+          const block = [v, nb[i], nb[j]].sort((a, b) => a - b);
+          const key = block.join(',');
+          if (seen.has(key)) continue;
+          seen.add(key);
+          blocks.push(block);
+        }
+      }
+    }
+    return blocks;
+  }
 
   function addWeightedClue(cls, lits, weights, value, liar) {
     // At most eight distinct neighbours. Forbid assignments with a disallowed sum.
@@ -512,9 +719,50 @@
     return [top, top + 1, top + N, top + N + 1];
   }
 
+  // Independent layered CNF for [O]. All boundary mines share the exterior;
+  // safe reachability instead starts at the first safe cell, inside the board.
+  function addOutside(cls,N,newVar){
+    const n=N*N,adj=Array.from({length:n},(_,c)=>{
+      const r=Math.floor(c/N),k=c%N;
+      return [r?c-N:-1,k?c-1:-1,k+1<N?c+1:-1,r+1<N?c+N:-1].filter(u=>u>=0);
+    }),edge=c=>c<N||c>=n-N||c%N===0||c%N===N-1;
+    for(const sign of [-1,1]){
+      const lit=c=>sign*(c+1),roots=Array.from({length:n},()=>newVar());
+      for(let c=0;c<n;c++){
+        cls.push([-roots[c],lit(c)]);
+        if(sign===1){if(edge(c))cls.push([-lit(c),roots[c]]);else cls.push([-roots[c]]);}
+        else {for(let u=0;u<c;u++)cls.push([-roots[c],-lit(u)]);
+          cls.push([-lit(c),roots[c],...Array.from({length:c},(_,u)=>lit(u))]);}
+      }
+      let prev=roots;
+      for(let t=1;t<n;t++){
+        const cur=Array.from({length:n},()=>newVar());
+        for(let c=0;c<n;c++){
+          cls.push([-cur[c],lit(c)],[-cur[c],prev[c],...adj[c].map(u=>prev[u])]);
+          for(const u of [c,...adj[c]])cls.push([-lit(c),-prev[u],cur[c]]);
+        }
+        prev=cur;
+      }
+      for(let c=0;c<n;c++)cls.push([-lit(c),prev[c]]);
+    }
+  }
+
   function quadBlocks(N) {
     const blocks = [];
     for (let r = 0; r < N - 1; r++) for (let c = 0; c < N - 1; c++) blocks.push(quadBlock(N, r * N + c));
+    return blocks;
+  }
+
+  // Every consecutive length-three segment, including both diagonals.
+  function tripleBlocks(N) {
+    const blocks = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+        const rr = r + 2 * dr, cc = c + 2 * dc;
+        if (rr >= 0 && rr < N && cc >= 0 && cc < N)
+          blocks.push([r * N + c, (r + dr) * N + c + dc, rr * N + cc]);
+      }
+    }
     return blocks;
   }
 
@@ -525,9 +773,22 @@
     let varCount = n;
     const newVar = () => ++varCount;
     const enc = [];
+    const hasCross = constraints.some(c => c.cross === true || c.kind === 'cross-clue');
+    if (hasCross && constraints.some(c => c.kind === 'domino'))
+      throw new Error('[X] 十字线不能与 [D] 多米诺同时启用');
     for (const c of constraints) {
       const cls = [];
-      if (c.kind === 'clue') {
+      const isCross = c.cross === true || c.kind === 'cross-clue';
+      if (isCross && crossConflict(c))
+        throw new Error('[X] 十字线不能与 [M]、[L]、[N] 或 [W] 同时解释线索');
+      if (c.kind === 'clue' && c.wall) {
+        addWallClue(cls, N, N, c.cell, c.value);
+      } else if (c.kind === 'clue' || c.kind === 'cancellation-clue' || isCross) {
+        if (isCross) {
+          const reach = Number.isInteger(c.reach) && c.reach > 0 ? c.reach : 2;
+          const lits = crossRegion(N, c.cell, reach).map(i => i + 1);
+          addCrossClue(cls, lits, c.value);
+        } else {
         const r = Math.floor(c.cell / N), col = c.cell % N;
         const lits = [];
         for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
@@ -535,19 +796,29 @@
           const rr = r + dr, cc = col + dc;
           if (rr >= 0 && rr < N && cc >= 0 && cc < N) lits.push(rr * N + cc + 1);
         }
-        if (c.multi || c.liar) {
+        if (c.cancellation === true || c.kind === 'cancellation-clue') {
+          const signs = lits.map(lit => cancellationSign(N, lit - 1, c.coloring));
+          addCancellationClue(cls, lits, signs, c.value);
+        } else if (c.multi || c.liar) {
           const weights = lits.map(l => mineWeight(Math.floor((l - 1) / N), (l - 1) % N, c.multi));
           addWeightedClue(cls, lits, weights, c.value, c.liar);
         }
         else addEqualsK(cls, lits, c.value);
+        }
       } else if (c.kind === 'conn') {
         addConnected8(cls, N, newVar);
+      } else if (c.kind === 'outside') {
+        addOutside(cls,N,newVar);
+      } else if (c.kind === 'triple') {
+        for (const block of tripleBlocks(N)) cls.push(block.map(i => -(i + 1)));
       } else if (c.kind === 'quad') {
         for (const block of quadBlocks(N)) cls.push(block.map(i => i + 1));
       } else if (c.kind === 'total') {
         const lits = [];
         for (let i = 0; i < n; i++) lits.push(i + 1);
         addEqualsKCard(cls, lits, c.value, newVar);
+      } else if (c.kind === 'domino') {
+        addDominoClauses(cls, N);
       } else {
         throw new Error('unknown constraint kind ' + c.kind);
       }
@@ -570,8 +841,28 @@
   // Check whether a constraint holds on a complete board (1 = mine, 0 = safe).
   function checkConstraint(c, board, N) {
     const n = N * N;
-    if (c.kind === 'clue') return clueMatches(c.value, clueSum(board, N, c.cell, c.multi), c.liar);
+    const isCross = c.cross === true || c.kind === 'cross-clue';
+    if (c.kind === 'clue' || c.kind === 'cancellation-clue' || isCross) {
+      if (c.wall) return wallClue(board, N, N, c.cell) === c.value;
+      if (isCross)
+        return clueMatches(c.value, crossSum(board, N, c.cell, c.reach || 2), false, false, true);
+      if (c.cancellation === true || c.kind === 'cancellation-clue')
+        return clueMatches(c.value, cancellationSum(board, N, c.cell), false, true);
+      return clueMatches(c.value, clueSum(board, N, c.cell, c.multi), c.liar);
+    }
+    if (c.kind === 'triple') return tripleBlocks(N).every(block => block.some(i => !board[i]));
     if (c.kind === 'quad') return quadBlocks(N).every(block => block.some(i => board[i]));
+    if(c.kind==='outside'){
+      const seen=new Set();let safes=0;
+      const adj=c=>{const r=Math.floor(c/N),k=c%N;return [r?c-N:-1,k?c-1:-1,k+1<N?c+1:-1,r+1<N?c+N:-1].filter(u=>u>=0);};
+      for(let i=0;i<n;i++)if(!seen.has(i)){
+        const val=!!board[i],q=[i];seen.add(i);let edge=false;
+        for(let j=0;j<q.length;j++){const v=q[j];edge||=v<N||v>=n-N||v%N===0||v%N===N-1;
+          for(const u of adj(v))if(!!board[u]===val&&!seen.has(u)){seen.add(u);q.push(u);}}
+        if(val&&!edge||!val&&++safes>1)return false;
+      }
+      return true;
+    }
     if (c.kind === 'total') {
       let s = 0;
       for (let i = 0; i < n; i++) s += board[i] ? 1 : 0;
@@ -600,6 +891,7 @@
       }
       return cnt === mines.length;
     }
+    if (c.kind === 'domino') return checkDomino(board, N);
     throw new Error('unknown constraint kind ' + c.kind);
   }
 
@@ -851,8 +1143,15 @@
     SatSolver,
     encodeConstraints,
     checkConstraint,
+    ruleFlags: Object.freeze(['conn', 'outside', 'quad', 'triple', 'multi', 'liar', 'wall', 'domino', 'cancellation', 'cross']),
+    tripleBlocks,
     quadBlock,
     quadBlocks,
+    orthNeighbors,
+    addDominoClauses,
+    dominoClauses,
+    checkDomino,
+    dominoRunBlocks,
     solveMax,
     addEqualsK,
     addWeightedEqualsK: (cls, lits, weights, value) => addWeightedClue(cls, lits, weights, value, false),
@@ -862,7 +1161,21 @@
     clueCode,
     clueValue,
     clueMatches,
+    readTotal,
     clueSum,
+    crossRegion,
+    crossSum,
+    addCrossClue,
+    cancellationSign,
+    cancellationSum,
+    addCancellationClue,
+    WALL_VALUES,
+    wallClue,
+    wallCount,
+    wallLabel,
+    wallRing,
+    wallDomain,
+    addWallClue,
     mineWeight,
     addConnected8,
     computeHint,

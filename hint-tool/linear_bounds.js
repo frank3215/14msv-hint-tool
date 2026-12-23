@@ -218,6 +218,10 @@
   // bound every remaining cell except the target by its own capacity.
   // Single clues and pairs already have their own exact weighted search.
   function proveClueCombination(ctx, st, target, limit = 1) {
+    if (!ctx.multi) {
+      for (const step of clueCombinationCandidates(ctx, st, target)) if (step) return { assume: null, direct: true, steps: [step] };
+      return null;
+    }
     if (ctx.clues.length < 3) return null;
     const MAX_CLUES = 4, MAX_SETS_PER_SIZE = 2048;
     const { cell } = target;
@@ -263,6 +267,52 @@
       }
     }
     return integerProof;
+  }
+
+  // Connected clue sets, arbitrary signs, no board layouts or SAT oracle.
+  // Null yields charge discovery work and let the shared scheduler resume.
+  function* clueCombinationCandidates(ctx, st, target, options = {}) {
+    if (ctx.multi || ctx.liar || ctx.wall || ctx.clues.length < 3) return;
+    const maxClues = Math.min(8, options.maxClues ?? 8), maxSets = options.maxSets ?? 256;
+    let work = options.work ?? 30000;
+    const parts = new Map(), links = new Map();
+    for (const clue of [...ctx.clues].sort((a,b) => a.cell-b.cell)) {
+      yield null;
+      const ref = plain('clue', clue.cell, 'min'), form = read(ref, ctx, st);
+      if (form.terms.length) parts.set(clue.cell, [
+        { ref: plain('clue', clue.cell, 'max'), form: { min: -form.min, terms: form.terms.map(([c,k]) => [c,-k]) } },
+        { ref, form },
+      ]);
+    }
+    const neighbors = cell => {
+      if (!links.has(cell)) links.set(cell, new Set(parts.get(cell)[1].form.terms
+        .flatMap(([c]) => ctx.adj[c].filter(q => parts.has(q)))));
+      return links.get(cell);
+    };
+    const seeds = target ? ctx.adj[target.cell].filter(c => parts.has(c)) : [...parts.keys()];
+    let frontier = seeds.map(c => [c]);
+    for (let size = 2; size <= maxClues && frontier.length; size++) {
+      const next = new Map();
+      expand: for (const set of frontier) for (const clue of set) for (const extra of neighbors(clue)) {
+        yield null;
+        if (--work < 0) return;
+        if (set.includes(extra)) continue;
+        const child = [...set, extra].sort((a,b) => a-b);
+        next.set(child.join(','), child);
+        if (next.size >= maxSets) break expand;
+      }
+      frontier = [...next.values()];
+      if (size < 3) continue;
+      for (const set of frontier) for (let signs = 1; signs < (1 << size)-1; signs++) {
+        yield null;
+        if (--work < 0) return;
+        const sources = set.map((c,i) => parts.get(c)[signs >> i & 1]), bound = add(sources), conclusions = fill(bound);
+        if (!conclusions.length || target && !conclusions.some(a => a.cell === target.cell && a.val === target.value)) continue;
+        // Retain the whole cancelled form: the same argument explains every
+        // forced cell, rather than projecting it to a cryptic singleton.
+        yield stepFor(1, bound, sources.map(p => p.ref), conclusions);
+      }
+    }
   }
 
   // Subtract any two clues, then transfer a one-sided bound to a third.
@@ -410,5 +460,5 @@
     return null;
   }
 
-  return { inspect, fill, add, project, prove, proveWeightedQuota, proveClueCombination, regionComparison, regionCover };
+  return { inspect, fill, add, project, prove, proveWeightedQuota, proveClueCombination, clueCombinationCandidates, regionComparison, regionCover };
 });

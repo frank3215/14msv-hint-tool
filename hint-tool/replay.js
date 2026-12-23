@@ -150,8 +150,8 @@
     const dash = i => glyphs[i]?.width >= 3 && glyphs[i].width <= 7 && glyphs[i].height >= 1 && glyphs[i].height <= 5;
     if (!glyphs[0] || glyphs[0].bounds[0] > 9 * viewport.scale ||
         decode(0, ['[', ']'], 0.76) !== '[' || decode(2, ['[', ']'], 0.76) !== ']') return null;
-    const variant = decode(1, ['V', 'C', 'Q', 'M', 'L', 'R', '0'], 0.82, 0.13);
-    if (!['C', 'Q', 'V', 'M', 'L'].includes(variant)) return null;
+    const variant = decode(1, ['V', 'C', 'O', 'Q', 'T', 'M', 'L', 'W', 'R', '0'], 0.82, 0.13);
+    if (!['C', 'O', 'Q', 'T', 'V', 'M', 'L', 'W'].includes(variant)) return null;
     let pos = 3;
     let prefix = `[${variant}]`;
     if (variant === 'M' && decode(pos, ['[', ']']) === '[') {
@@ -181,7 +181,8 @@
       id += ch;
     }
     const levelId = id ? `${prefix}${N}x${N}-${total}-${id}` : null;
-    return { conn: variant === 'C', quad: variant === 'Q', multi: variant === 'M', liar: variant === 'L', total: Number(total), levelId };
+    return { conn: variant === 'C', outside: variant === 'O', quad: variant === 'Q', multi: variant === 'M', liar: variant === 'L',
+      ...(variant === 'T' ? { triple: true } : {}), ...(variant === 'W' ? { wall: true } : {}), total: Number(total), levelId };
   }
 
   // The footer contains the level's total even while [R] displays `*`.
@@ -217,17 +218,19 @@
     return total;
   }
 
-  const cellValue = c => c.type === 'flag' ? 'F' : c.type === 'question' ? '?' :
-    c.type === 'clue' || c.type === 'hl' ? HintEngine.clueCode(c.value) : '.';
-  const safe = v => /^[?0-9A-D]$/.test(v);
+  const cellValue = (c, rules = {}) => c.type === 'flag' ? 'F' : c.type === 'question' ? '?' :
+    c.type === 'clue' || c.type === 'hl' ? HintEngine.clueCode(c.value, rules.wall) : '.';
+  const safe = v => v === '?' || HintEngine.clueValue(v) >= 0 || HintEngine.clueValue(v, true) >= 0;
   const matches = (expected, actual) => expected === actual || (expected === '?' && safe(actual));
   const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
   const fail = msg => { throw new Error(msg); };
+  const ruleOptions = rules => Object.fromEntries(window.HintEngine.ruleFlags
+    .filter(key => rules[key] === true || ['conn', 'quad', 'multi', 'liar'].includes(key))
+    .map(key => [key, rules[key] === true]));
   const coord = (i, N) => '(' + (Math.floor(i / N) + 1) + ',' + (i % N + 1) + ')';
   const sameLine = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 2);
   const sameBoard = (a, b) => b.grid && b.window === a.window && b.level === a.level && b.N === a.N &&
-    b.gameRules && b.gameRules.conn === a.gameRules.conn && b.gameRules.quad === a.gameRules.quad &&
-    b.gameRules.multi === a.gameRules.multi && b.gameRules.liar === a.gameRules.liar &&
+    b.gameRules && window.HintEngine.ruleFlags.every(key => Boolean(b.gameRules[key]) === Boolean(a.gameRules[key])) &&
     b.geo.W === a.geo.W && b.geo.H === a.geo.H &&
     sameLine(b.geo.rows, a.geo.rows) && sameLine(b.geo.cols, a.geo.cols);
 
@@ -241,7 +244,7 @@
     const { N, gameRules } = frame;
     if (!gameRules) fail('无法确认当前关卡规则，已停止。');
     const grid = Array.from({ length: N }, (_, r) => values.slice(r * N, (r + 1) * N).join(''));
-    const forced = await moves({ grid, conn: gameRules.conn, quad: gameRules.quad, multi: gameRules.multi, liar: gameRules.liar, total: gameRules.total, autoplay });
+    const forced = await moves({ grid, ...ruleOptions(gameRules), total: gameRules.total, autoplay });
     if (!Array.isArray(forced) || forced.length !== values.length || forced.some((v, i) =>
       (v !== -1 && v !== 0 && v !== 1) || (v !== -1 && values[i] !== '.'))) fail('后端返回的走法无效，已停止。');
     // Both actions are already proven. Flag mines before opening safe cells.
@@ -255,7 +258,9 @@
   function isOneStep({ N, gameRules }, grid, values, { i, mine }) {
     const evidence = values.flatMap((v, cell) => /^[0-8]$/.test(v) ? [{ kind: 'clue', cell, value: Number(v) }] : []);
     if (gameRules.conn) evidence.push({ kind: 'conn' });
+    if (gameRules.outside) evidence.push({ kind: 'outside' });
     if (gameRules.quad) evidence.push({ kind: 'quad' });
+    if (gameRules.triple) evidence.push({ kind: 'triple' });
     if (gameRules.total >= 0) evidence.push({ kind: 'total', value: gameRules.total });
     return HintProver.hasOneStepProof({ N, rows: grid, evidence, target: { cell: i, value: Number(mine) } });
   }
@@ -265,7 +270,7 @@
     const first = await frame(true);
     if (stopped()) return '已手动停止。';
     if (first.dialog) fail('请先关闭游戏弹窗，再启动自动游玩。');
-    if (!first.level || !first.retry || !first.gameRules || first.gameRules.multi || first.gameRules.liar)
+    if (!first.level || !first.retry || !first.gameRules || first.gameRules.multi || first.gameRules.liar || first.gameRules.wall)
       fail('无法确认关卡规则。自动游玩目前支持普通 [V]、单规则 [C] 或 [Q]。');
     const { N } = first;
     const runId = crypto.randomUUID();
@@ -273,7 +278,7 @@
     function read(f) {
       if (f.failed.length) fail('发现红色误点 ' + coord(f.failed[0], N) + '，已停止。');
       if (f.uncertain.length) fail('无法确认格子 ' + coord(f.uncertain[0], N) + '，已停止。');
-      return f.grid.map(cellValue);
+      return f.grid.map(c => cellValue(c, f.gameRules));
     }
     let values = read(first);
     const report = reason => '已点击 ' + played + ' 格。' + reason;
@@ -311,24 +316,27 @@
     return report('已手动停止。');
   }
 
-  async function restore({ frame, moves, checkMulti, checkLiar, click, play, progress }) {
+  async function restore({ frame, moves, checkRules, checkMulti, checkLiar, click, play, progress }) {
     progress('正在读取当前游戏盘面…');
     const original = await frame(true);
     if (original.dialog) fail('游戏已有弹窗。请先关闭弹窗，再点「问心无愧」，这样才能保存重置前的盘面。');
     if (original.uncertain.length) fail('无法确认格子 ' + coord(original.uncertain[0], original.N) + '，未执行重试。请关闭游戏提示或清除遮挡后再试。');
     if (!original.level) fail('无法识别左下角关卡信息，未执行重试。');
     if (!original.retry) fail('无法确认右上角重试图标，未执行重试。');
-    if (!original.gameRules) fail('无法确认关卡规则，未执行重试。目前支持普通 [V]、单规则 [C]、[Q]、[M] 或 [L]。');
-    if (original.gameRules.multi) await checkMulti();
-    if (original.gameRules.liar) await checkLiar();
-    const target = original.grid.map(cellValue);
+    if (!original.gameRules) fail('无法确认关卡规则，未执行重试。');
+    if (checkRules) await checkRules(ruleOptions(original.gameRules));
+    else {
+      if (original.gameRules.multi) await checkMulti();
+      if (original.gameRules.liar) await checkLiar();
+    }
+    const target = original.grid.map(c => cellValue(c, original.gameRules));
     function check(frame) {
       if (!sameBoard(original, frame)) {
         fail('无法确认仍在原关卡，已停止。');
       }
       if (frame.failed.length) fail('重放出现红色误点 ' + coord(frame.failed[0], frame.N) + '，已停止。');
       if (frame.uncertain.length) fail('无法确认格子 ' + coord(frame.uncertain[0], frame.N) + '，已停止。');
-      const actual = frame.grid.map(cellValue);
+      const actual = frame.grid.map(c => cellValue(c, frame.gameRules));
       const conflict = actual.findIndex((v, i) => v !== '.' && !matches(target[i], v));
       if (conflict >= 0) fail('格子 ' + coord(conflict, frame.N) + ' 与原局面不一致，已停止。');
       return actual;

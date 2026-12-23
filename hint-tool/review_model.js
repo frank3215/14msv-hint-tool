@@ -1,16 +1,16 @@
 /* Reduce the archived facts needed for one hint. Runs in a Web Worker or Node. */
 (function (factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./engine.js'), require('./minisat_js.js'), require('./theory_conn.js'));
+    module.exports = factory(require('./engine.js'), require('./minisat_js.js'), require('./theory_conn.js'),require('./outside_rules.js'));
   } else {
-    importScripts('engine.js?v=10', 'minisat_js.js', 'theory_conn.js?v=2');
-    const { simplify } = factory(self.HintEngine, self.HintMiniSat, self.HintConnTheory);
+    importScripts('engine.js?v=12', 'minisat_js.js', 'theory_conn.js?v=2','outside_rules.js?v=1');
+    const { simplify } = factory(self.HintEngine, self.HintMiniSat, self.HintConnTheory,self.HintOutside);
     self.onmessage = ({ data }) => {
       try { self.postMessage({ result: simplify(data) }); }
       catch (e) { self.postMessage({ error: e.message }); }
     };
   }
-})(function (E, MS, CT) {
+})(function (E, MS, CT,Outside) {
   'use strict';
 
   const area = b => (b.bottom - b.top) * (b.right - b.left);
@@ -41,11 +41,15 @@
     return rects.sort((a, b) => area(a) - area(b));
   }
 
-  function makeModel(height, width, clues, quad, conn, weights, liar) {
+  function makeModel(height, width, clues, quad, conn, weights, liar, wall, triple, outside) {
     const size = height * width;
     const pin = new Set(clues.map(c => c.cell));
     const base = clues.map(c => [-(c.cell + 1)]);
     for (const { cell, value } of clues) {
+      if (wall) {
+        E.addWallClue(base, height, width, cell, value);
+        continue;
+      }
       const row = Math.floor(cell / width), col = cell % width, neighbors = [];
       for (let r = Math.max(0, row - 1); r < Math.min(height, row + 2); r++) {
         for (let c = Math.max(0, col - 1); c < Math.min(width, col + 2); c++) {
@@ -59,7 +63,15 @@
       const a = r * width + c + 1;
       base.push([a, a + 1, a + width, a + width + 1]);
     }
-    const theory = conn ? CT.makeConnTheory(height, width) : null;
+    if (triple) for (let r = 0; r < height; r++) for (let c = 0; c < width; c++) {
+      for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+        const rr = r + 2 * dr, cc = c + 2 * dc;
+        if (rr >= 0 && rr < height && cc >= 0 && cc < width)
+          base.push([-(r * width + c + 1), -((r + dr) * width + c + dc + 1), -(rr * width + cc + 1)]);
+      }
+    }
+    const theory = Outside.combineTheories(conn ? CT.makeConnTheory(height, width) : null,
+      outside?Outside.makeOutsideTheory(height,width):null);
 
     return (known, extra = 0, bounds) => {
       const solver = new MS.FastSatSolver();
@@ -89,18 +101,21 @@
     };
   }
 
-  function simplify({ grid, target, evidence, multi, liar }) {
+  function simplify({ grid, target, evidence, multi, liar, wall }) {
     const n = grid.length, size = n * n, raw = grid.join('');
     const clues = evidence.filter(e => e.kind === 'clue');
-    if (raw[target] !== '.' || !evidence.length || clues.some(c => E.clueValue(raw[c.cell]) !== c.value)) {
+    if ((wall && (multi || liar)) || raw[target] !== '.' || !evidence.length ||
+        clues.some(c => E.clueValue(raw[c.cell], wall) !== c.value)) {
       throw new Error('原提示缺少有效的目标格或证据。');
     }
     const pin = new Set(clues.map(c => c.cell));
     const quad = evidence.some(e => e.kind === 'quad');
+    const triple = evidence.some(e => e.kind === 'triple');
     const conn = evidence.some(e => e.kind === 'conn');
+    const outside = evidence.some(e => e.kind === 'outside');
     const total = evidence.find(e => e.kind === 'total')?.value;
     const weights = multi ? Array.from(raw, (_, i) => E.mineWeight(Math.floor(i / n), i % n, true)) : null;
-    const full = makeModel(n, n, clues, quad, conn, weights, liar);
+    const full = makeModel(n, n, clues, quad, conn, weights, liar, wall, triple, outside);
     const bounds = total == null ? undefined : { min: total, max: total };
     const model = (facts, extra) => full(facts, extra, bounds);
     const optional = [];
@@ -125,7 +140,7 @@
       const mapLit = lit => Math.sign(lit) * (index[Math.abs(lit) - 1] + 1);
       const compactSize = rs.length * cs.length;
       const compactWeights = weights && rs.flatMap(r => cs.map(c => weights[r * n + c]));
-      const compact = makeModel(rs.length, cs.length, clues.map(c => ({ ...c, cell: index[c.cell] })), quad, conn, compactWeights, liar);
+      const compact = makeModel(rs.length, cs.length, clues.map(c => ({ ...c, cell: index[c.cell] })), quad, conn, compactWeights, liar, wall, triple);
       // All clue cells and their neighbours are inside. The exterior can
       // contribute any count between its fixed flags and flags + unknowns
       // under [R] alone; the compact model has no exterior [C] or [Q] rules.
@@ -191,6 +206,8 @@
       return false;
     }
 
+    // Cropping would invent a new exterior for [O]. Keep the original boundary.
+    if(outside)return {steps};
     if (conn) {
       do {
         while (removeLine()) { /* recheck coordinates and connectivity after every cut */ }

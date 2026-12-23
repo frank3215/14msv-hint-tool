@@ -11,7 +11,7 @@
 
   function readCount(ref, ctx, st) {
     let cells, value;
-    if (ref?.kind === 'clue' && !ctx.multi) {
+    if (ref?.kind === 'clue' && !ctx.multi && !ctx.liar && !ctx.wall) {
       const clue = ctx.clues.find(c => c.cell === ref.cell);
       if (!clue) return null;
       cells = ctx.adj[clue.cell];
@@ -148,9 +148,10 @@
   }
 
   function prove(ctx, st, target, singleStep = false) {
-    if (target.value !== MINE || (!ctx.quad && (ctx.multi || ctx.clues.length < 2))) return null;
+    const plain = !ctx.multi && !ctx.liar && !ctx.wall;
+    if (target.value !== MINE || (!ctx.quad && (!plain || ctx.clues.length < 2))) return null;
     const cell = target.cell, targetGroup = { type: 'group', cells: [cell] };
-    const clues = ctx.multi ? [] : ctx.clues.map(c => readCount({ kind: 'clue', cell: c.cell }, ctx, st)).filter(Boolean);
+    const clues = plain ? ctx.clues.map(c => readCount({ kind: 'clue', cell: c.cell }, ctx, st)).filter(Boolean) : [];
     const groups = clues.filter(c => c.quota > 0);
     if (ctx.quad) for (const block of E.quadBlocks(ctx.N)) {
       const group = readGroup({ kind: 'quad', top: block[0] }, ctx, st);
@@ -243,5 +244,14 @@
     return null;
   }
 
-  return { inspect, fill, prove };
+  function resolveRoutes(paths, fact, target) {
+    const indirect = paths.filter(r => r.path.length);
+    const direct = paths.filter(r => !r.path.length);
+    const singleEdge = indirect.length > 0 && indirect.every(r =>
+      r.path.length === 1 && r.path[0].id === indirect[0].path[0].id);
+    const compact = fact.cells.length === 1 && singleEdge && (!direct.length || fact.cells[0] === target);
+    return { indirect, direct, compact };
+  }
+
+  return { inspect, fill, prove, resolveRoutes };
 });

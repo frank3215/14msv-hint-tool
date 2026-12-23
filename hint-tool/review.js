@@ -4,11 +4,12 @@
   const $ = id => document.getElementById(id);
   const E = window.HintEngine;
   const sourceName = { proof: '证明归档', manual: '手动记录', autoplay: '自动游玩' };
-  const ruleNames = { C: '八连通', Q: '无方', M: '多雷', L: '误差' };
-  const variants = Object.fromEntries(Array.from({ length: 16 }, (_, mask) => {
+  const ruleNames = { C: '八连通', O:'外部', Q: '无方', M: '多雷', L: '误差', W: '数墙', T: '无三连' };
+  const variants = Object.fromEntries(Array.from({ length: 128 }, (_, mask) => {
     const rules = Object.keys(ruleNames).filter((_, i) => mask & (1 << i));
     return [rules.join('') || 'V', rules.map(c => ruleNames[c]).join(' + ') || '普通'];
-  }));
+  }).filter(([rules]) => !rules.includes('W') || !/[ML]/.test(rules)));
+  const clueLabel = (value, wall) => wall ? E.wallLabel(value) : String(value);
   const dateFormat = new Intl.DateTimeFormat('zh-CN', {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
   });
@@ -29,17 +30,19 @@
     const valid = raw.filter(p => {
       const n = p?.grid?.length;
       const variant = Object.hasOwn(variants, p?.variant) ? p.variant : 'V';
-      const max = (variant.includes('M') ? 12 : 8) + Number(variant.includes('L'));
+      const wall = variant.includes('W');
+      const max = wall ? Infinity : (variant.includes('M') ? 12 : 8) + Number(variant.includes('L'));
       return Array.isArray(p?.grid) && n >= 2 && n <= 16 &&
         p.grid.every(row => typeof row === 'string' && row.length === n &&
-          [...row].every(ch => '.?F'.includes(ch) || (E.clueValue(ch) >= 0 && E.clueValue(ch) <= max)));
+          [...row].every(ch => '.?F'.includes(ch) || (E.clueValue(ch, wall) >= 0 && E.clueValue(ch, wall) <= max)));
     });
     return valid.map((p, i) => {
       const n = p.grid.length, cells = p.grid.join('');
       const target = Number.isInteger(p.target) && cells[p.target] === '.' ? p.target : null;
-      const clues = Array.isArray(p.clues)
-        ? [...new Set(p.clues.filter(c => Number.isInteger(c) && E.clueValue(cells[c]) >= 0))] : [];
       const variant = Object.hasOwn(variants, p.variant) ? p.variant : 'V';
+      const wall = variant.includes('W');
+      const clues = Array.isArray(p.clues)
+        ? [...new Set(p.clues.filter(c => Number.isInteger(c) && E.clueValue(cells[c], wall) >= 0))] : [];
       const multi = variant.includes('M');
       const liar = variant.includes('L');
       const source = Object.hasOwn(sourceName, p.source) ? p.source : '';
@@ -49,24 +52,27 @@
       const rules = [];
       if (multi) rules.push({ kind: 'multi', text: '[M] 多雷：灰格的雷在线索中计 2，总雷数按雷格计', used: false });
       if (liar) rules.push({ kind: 'liar', text: '[L] 误差：实际值为显示值减 1 或加 1', used: false });
+      if (wall) rules.push({ kind: 'wall', text: '[W] 数墙：每个数字是一段连续雷的长度', used: false });
       if (variant.includes('C')) rules.push({ kind: 'conn', text: '[C] 八连通', used: p.useConn === true });
+      if (variant.includes('O')) rules.push({kind:'outside',text:'[O] 外部',used:p.useOutside===true});
       if (variant.includes('Q')) rules.push({ kind: 'quad', text: '[Q] 无方', used: p.useQuad === true });
+      if (variant.includes('T')) rules.push({ kind: 'triple', text: '[T] 无三连', used: p.useTriple === true });
       if (total != null) rules.push({ kind: 'total', value: total, text: '[R] 总雷数 ' + total, used: p.useTotal === true });
       const id = JSON.stringify([p.timestamp, source, level, variant, total, p.grid, target, clues, rules.map(r => r.used)]);
       return {
-        ...p, variant, multi, liar, source, total, target, clues, level, cells, n, id, rules,
+        ...p, variant, multi, liar, wall, source, total, target, clues, level, cells, n, id, rules,
         date: Number.isFinite(timestamp) ? dateFormat.format(timestamp) : '日期未记录',
         number: number(valid.length - i),
         label: level || '[' + variant + '] ' + variants[variant],
         evidence: [
-          ...clues.map(cell => ({ kind: 'clue', cell, value: E.clueValue(cells[cell]) })),
+          ...clues.map(cell => ({ kind: 'clue', cell, value: E.clueValue(cells[cell], wall) })),
           ...rules.filter(r => r.used).map(({ kind, value }) => ({ kind, value })),
         ],
       };
     });
   }
 
-  function mount({ available, load, open, prepareProof, renderProof, showTool }) {
+  function mount({ available, load, open, renderProof, showTool }) {
     const page = $('reviewPage'), tool = $('toolPage'), list = $('reviewList'), board = $('reviewBoard');
     const search = $('reviewSearch'), source = $('reviewSource'), onlyPending = $('reviewOnlyPending');
     const onlyReduced = $('reviewOnlyReduced'), maskClues = $('reviewMaskClues');
@@ -194,17 +200,19 @@
       if (!tile) return;
       const base = visibleCells[i], goal = i === selected.target;
       const isHintClue = selected.clues.includes(i);
-      const raw = reducedStep !== null && maskClues.checked && E.clueValue(base) >= 0 && !isHintClue ? '?' : base;
-      const value = E.clueValue(raw);
+      const raw = reducedStep !== null && maskClues.checked && E.clueValue(base, selected.wall) >= 0 && !isHintClue ? '?' : base;
+      const value = E.clueValue(raw, selected.wall);
       const colored = E.mineWeight(Math.floor(i / selected.n), i % selected.n, selected.multi) === 2;
       const mark = raw === '.' && activeMarks().get(i);
-      const known = raw === 'F' ? '已知雷' : raw === '?' ? '已知空' : raw === '.' ? '未知' : '线索 ' + value;
+      const known = raw === 'F' ? '已知雷' : raw === '?' ? '已知空' : raw === '.' ? '未知' : '线索 ' + clueLabel(value, selected.wall);
       const clue = hintOpen && isHintClue;
       tile.classList.toggle('rv-hint-clue', clue);
       tile.classList.toggle('weight-two', colored);
       tile.dataset.base = raw === 'F' ? 'flag' : raw === '?' ? 'safe' : raw === '.' ? 'unknown' : 'clue';
       tile.dataset.mark = mark || '';
-      tile.textContent = raw === 'F' || mark === 'mine' ? '⚑' : raw === '?' || mark === 'safe' ? '×' : value >= 0 ? String(value) : '';
+      tile.textContent = raw === 'F' || mark === 'mine' ? '⚑' : raw === '?' || mark === 'safe' ? '×' :
+        value >= 0 ? (selected.wall ? E.wallLabel(value, true) : String(value)) : '';
+      tile.classList.toggle('wall-segments', selected.wall && value >= 11);
       tile.setAttribute('aria-label', [coords(i, selected.n), goal ? '目标格' : '', known,
         mark === 'mine' ? '已标雷' : mark === 'safe' ? '已标空' : '', clue ? '原提示线索' : '',
         colored ? '染色格，雷在线索中计 2' : ''].filter(Boolean).join('，'));
@@ -351,14 +359,14 @@
         const fact = selected.cells[step.cell];
         detail = (mineRange && !squares[step.cell] ? '盘外' : '') + coords(step.cell, n) + ' 的' +
           (fact === 'F' ? '旗子' : fact === '?' ? '问号'
-          : maskClues.checked ? '已知空格' : '数字 ' + E.clueValue(fact)) + '改为未知';
+          : maskClues.checked ? '已知空格' : '线索 ' + clueLabel(E.clueValue(fact, selected.wall), selected.wall)) + '改为未知';
       }
       $('reviewReductionStep').textContent = '第 ' + reducedStep + ' / ' + steps.length + ' 步 · ' + detail;
     }
 
     function showRules() {
       const mineRange = reducedMineRange();
-      const rules = selected.rules.filter(r => reducedStep === null || r.used || ['multi', 'liar', 'total'].includes(r.kind));
+      const rules = selected.rules.filter(r => reducedStep === null || r.used || ['multi', 'liar', 'wall', 'total'].includes(r.kind));
       $('reviewRules').textContent = rules.map(r => {
         if (r.kind !== 'total' || reducedStep === null) return r.text;
         if (!r.used) return '[R] 原盘总雷数 ' + r.value + '（原提示未用）';
@@ -424,7 +432,7 @@
         : '判断目标格 ' + coords(problem.target, problem.n) + ' 是雷还是空。';
       $('reviewTargetLegend').hidden = problem.target == null;
       showRules();
-      const hints = problem.clues.map(i => coords(i, problem.n) + '=' + E.clueValue(problem.cells[i]));
+      const hints = problem.clues.map(i => coords(i, problem.n) + '=' + clueLabel(E.clueValue(problem.cells[i], problem.wall), problem.wall));
       hints.push(...problem.rules.filter(r => r.used).map(r => r.text));
       $('reviewHintText').textContent = '原提示用到：' + hints.join('、');
       hintButton.hidden = hints.length === 0;
@@ -559,7 +567,7 @@
         else simplifyStatus.textContent = message;
       };
       try {
-        const worker = new Worker('review_model.js?v=5');
+        const worker = new Worker('review_model.js?v=6');
         simplifyWorker = worker;
         worker.onmessage = ({ data }) => {
           if (simplifyWorker !== worker) return;
@@ -576,8 +584,8 @@
         };
         if (!onlyReduced.checked) simplifyStatus.textContent = '正在验证可删的行列和已知格…';
         updateReductionUi();
-        const { grid, target, evidence, multi, liar } = selected;
-        worker.postMessage({ grid, target, evidence, multi, liar });
+        const { grid, target, evidence, multi, liar, wall } = selected;
+        worker.postMessage({ grid, target, evidence, multi, liar, wall });
       } catch (_) { fail('无法启动盘面简化，请刷新页面后重试。'); }
     }
     simplifyButton.addEventListener('click', () => {
@@ -617,11 +625,10 @@
       proofBox.setAttribute('aria-busy', 'true');
       proofBox.textContent = '正在生成并校验证明…';
       const timer = setTimeout(async () => {
+        const current = () => proofTimer === timer;
         try {
-          await prepareProof?.();
-          if (proofTimer !== timer) return;
-          renderProof(proofBox, { ...p, grid }, p.evidence);
-          proofLoaded = true;
+          const result = await renderProof(proofBox, { ...p, grid }, p.evidence, current);
+          if (current()) proofLoaded = !!result;
         } catch (e) {
           if (proofTimer === timer) proofBox.textContent = '无法显示证明：' + e.message;
         } finally {

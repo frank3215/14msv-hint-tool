@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>推理 Wiki · 扫雷提示工具</title>
+<style>
+  :root{color-scheme:light;--paper:#f7f5ed;--ink:#202b24;--muted:#536257;--edge:#c8cdbd;--green:#175944;--gold:#956018}
+  *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.8 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+  a{color:var(--green);text-underline-offset:.2em}a:focus-visible,input:focus-visible+label{outline:3px solid #ae6018;outline-offset:3px}
+  header{background:#20382d;color:#fff;padding:17px max(5vw,24px);display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  header strong{letter-spacing:.12em}header a{font-size:.85rem;color:#dae7d2}
+  .shell{max-width:1100px;margin:0 auto;padding:40px 5vw 70px;display:grid;grid-template-columns:185px minmax(0,1fr);gap:clamp(24px,5vw,70px)}
+  nav{align-self:start;position:sticky;top:25px;border-top:2px solid var(--green);padding-top:12px}
+  nav h1{margin:0 0 12px;font-size:1.13rem}nav a{display:block;margin:.65em 0;text-decoration:none;line-height:1.5}
+  nav a:hover{text-decoration:underline}nav small,.kicker{font:600 .76rem/1.6 ui-monospace,Menlo,monospace;letter-spacing:.08em;color:var(--muted)}
+  article{scroll-margin-top:22px}article+article{border-top:2px solid var(--edge);margin-top:50px;padding-top:28px}
+  h2,h3{font-family:"Songti SC","Noto Serif CJK SC",serif;line-height:1.3}h2{font-size:clamp(1.9rem,4.2vw,3rem);margin:.15em 0 .35em}h3{font-size:1.4rem;margin:1.65em 0 .45em}
+  p{margin:.6em 0}.lead{font-size:1.1rem}.rule{border-left:3px solid var(--green);padding-left:.9em;color:var(--muted)}
+  main{min-width:0}article>p,.intro p{max-width:42em}figcaption{font-size:.94rem;color:var(--muted)}.cross .flag{background:#574524;color:white}.figure{border:1px solid var(--edge);border-radius:5px;padding:clamp(12px,3vw,22px);background:#fffdf5;margin:1.2em 0}
+  fieldset{min-width:0}legend{padding:0 .45em;font-weight:650;color:var(--green);font-size:.9rem}
+  .selector{position:absolute;width:1px;height:1px;opacity:0}.figure label{display:inline-block;border-bottom:2px solid transparent;padding:2px .48em;cursor:pointer;font-size:.9rem;color:var(--muted)}
+  .selector:checked+label{border-color:var(--green);color:var(--green);font-weight:700}
+  .diagram{display:block;width:100%;max-width:540px;height:auto;margin:.8em auto .35em;font-family:"PingFang SC",sans-serif}
+  .loop-fill,.guide,.opposite,.cap{display:none}
+  #loop:checked~svg .guide,#inside:checked~svg .guide,#inside:checked~svg .opposite,#inside:checked~svg .loop-fill{display:inline}
+  #path:checked~.captions .s1,#loop:checked~.captions .s2,#inside:checked~.captions .s3{display:block}
+  .captions{border-top:1px solid var(--edge);padding-top:.65em;font-size:.93rem;min-height:3.3em}.captions p{margin:0}
+  .example{display:flex;align-items:center;gap:1.3em}.example p{margin:0}.cross{flex:none;display:grid;grid-template-columns:repeat(3,2em);grid-template-rows:repeat(3,2em);gap:2px;text-align:center;line-height:2em}
+  .cross span{background:#e1e9dc;border:1px solid #a8b9aa}.cross b{background:#244d3b;color:white}.cross i{background:#f4e4be;color:#573c1c;font-style:normal;font-weight:700}
+  @media(max-width:720px){.shell{grid-template-columns:1fr;padding:20px 5vw 48px;gap:24px}nav{position:static}nav a{display:inline-block;margin:0 1em .45em 0}nav h1{margin:0 0 6px}.example{align-items:start;gap:.8em}}
+  @media print{header,nav,.figure label{display:none}.shell{display:block;padding:0}article{break-inside:avoid}}
+  .pq-grid{display:grid;grid-template-columns:repeat(var(--cols),2.8em);width:max-content;gap:2px;background:#536573;padding:2px;margin:1em auto}.pq-grid span{display:grid;place-items:center;height:2.65em;background:#d3e5f2;color:#193b52}.pq-grid .open{background:#eef0e7}.pq-grid .flag{background:#574524;color:white}.pq-grid i{font-style:normal}.pq-grid b,.pq input:checked~.pq-grid span:has(b) i{display:none}.pq input:checked~.pq-grid b{display:block}.pq figcaption{margin-bottom:.7em}
+.mini-board{display:grid;grid-template-columns:repeat(var(--n),2.65em);gap:2px;background:#718075;padding:2px;width:max-content;margin:.7em auto}.mini-board span{display:grid;place-items:center;height:2.65em;font-weight:650}.mini-board .flag{background:#574524;color:white}.mini-board .unknown{background:#d3e5f2;color:#193b52}.mini-board .open{background:#eef0e7}.intro{margin-bottom:2.4em;padding:0 0 1.1em;border-bottom:1px solid var(--edge)}.intro h2{font-size:1.65rem}details{margin:1.1em 0}summary{cursor:pointer;color:var(--green)}article:target h2{text-decoration:underline;text-decoration-color:#c5d5c8;text-underline-offset:.18em}
+.legend-row{display:flex;flex-wrap:wrap;gap:.4em 1.15em;justify-content:center;margin:.85em auto 0;font-size:.88rem;color:var(--muted)}
+.legend-row span{display:inline-flex;align-items:center;gap:.42em}
+.legend-row i{width:1.15em;height:1.15em;border-radius:3px;border:1px solid #93a093;display:inline-block;flex:none}
+.lg-mine{background:#574524;border-color:#3d2f17}
+.lg-safe{background:#eef0e7}
+.lg-unk{background:#d3e5f2;border-color:#8aa6b5}
+.lg-vision{background:rgba(201,138,46,.16);border:2px dashed #c98a2e}
+.lg-go-safe{background:#eef0e7;border:3px solid var(--green)}
+.lg-go-mine{background:#d3e5f2;border:3px solid #574524}
+</style>
+</head>
+<body>
+<header><strong>扫雷推理手册</strong><a href="index.html">返回提示工具</a></header>
+<div class="shell">
+  <nav aria-label="条目目录"><h1>推理 Wiki</h1>
+    <a href="#vanilla-adjacent-difference"><small>[V]</small>　相邻作差</a>
+    <a href="#domino-partner-capacity"><small>[D]</small>　搭档唯一与三格容量</a>
+    <a href="#domino-partner-starvation" style="margin-inline-start:1.5em;font-size:.9em">一对相邻格为什么至多一雷：强行配对会把别的雷“饿”到没有搭档</a>
+    <a href="#domino-shared-partner"><small>[D]</small>　共享搭档候选</a>
+    <a href="#domino-path-shield"><small>[D]</small>　路径护盾：链端二路径封格</a>
+    <a href="#domino-run-two-seal"><small>[D]</small>　三连恰二封印</a>
+    <a href="#domino-corner-support"><small>[D]</small>　角格封锁</a>
+    <a href="#domino-quota-overflow"><small>[D]</small>　名额溢出与配对出口</a>
+    <a href="#n-color-network"><small>[N]</small>　多线索颜色相消网络</a>
+    <a href="#x-cross-line"><small>[X]</small>　十字线零、满额与共有臂段</a>
+    <a href="#x-quota-fill"><small>[X]</small>　私有臂段定额占满</a>
+    <a href="#x-exactly-one-star"><small>[X]</small>　等一星簇与名额夹逼</a>
+    <a href="#outside-checkerboard"><small>01</small>　2×2 不能雷空交错</a>
+    <a href="#outside-mine-exit"><small>02</small>　雷路的唯一出口</a>
+    <a href="#outside-corner-majority"><small>03</small>　三格定拐角</a>
+    <a href="#outside-path-quota"><small>04</small>　路径占位：两个空格能连多远？</a>
+    <a href="#same-state-fill"><small>05</small>　同状态定格</a>
+    <a href="#outside-misc"><small>06</small>　[O] 杂项</a>
+    <a href="#outside-side-coverage" style="margin-inline-start:1.5em;font-size:.9em">四邻覆盖斜角</a>
+  </nav>
+  <main>
+    <article id="vanilla-adjacent-difference"><div class="kicker">[V] 普通扫雷</div><h2>相邻作差</h2>
+      <p>数字数周围八格的雷。下面是完整的小棋盘，蓝格未翻开。只看相邻的 1 和 2，哪格能插旗？</p>
+      <figure class="figure"><div class="mini-board" style="--n:4" role="img" aria-label="上排四个未定格 A、C、D、B；下排依次是空格、1、2、空格。">
+        <span class="unknown">A</span><span class="unknown">C</span><span class="unknown">D</span><span class="unknown">B</span>
+        <span class="open">空</span><span class="open">1</span><span class="open">2</span><span class="open">空</span></div>
+        <figcaption>用手遮住 C、D：不论这两格里有几颗雷，两个数字看到的都是同一批。现在只比较 A 和 B。</figcaption></figure>
+      <p>1 单独看到 A，2 单独看到 B。2 比 1 多看到一颗雷，这颗雷只能在 B，而且 A 不能也有雷。因此 <strong>B 是雷，A 是空格</strong>。C、D 仍不用区分。</p>
+    </article>
+    <article id="domino-partner-capacity">
+      <div class="kicker">[D] 多米诺变体</div>
+      <h2>[D] 搭档唯一与三格容量</h2>
+      <p class="lead">普通数字照旧数周围八格里的雷（计数方法见 <a href="#vanilla-adjacent-difference">相邻作差</a>）；[D] 多米诺额外规定：<strong>每颗雷的上下左右四个正交邻格中，恰好有一颗雷</strong>。所以雷只能两两配成横放或竖放的 1×2 多米诺，每颗雷只有一个搭档。</p>
+      <p>两条不同的多米诺可以斜着接触，但不能再有额外的正交相邻——否则某颗雷就会碰到两个正交雷邻。先看两种合法摆法：</p>
+      <figure class="figure">
+        <div class="example" style="flex-wrap:wrap;justify-content:center">
+          <div>
+            <div class="mini-board" style="--n:2" role="img" aria-label="横向相邻的两面旗组成一条多米诺"><span class="flag">旗</span><span class="flag">旗</span></div>
+            <figcaption style="text-align:center">一条横多米诺：两颗雷互为唯一搭档</figcaption>
+          </div>
+          <div>
+            <div class="mini-board" style="--n:4" role="img" aria-label="两条横多米诺斜向相碰：上排前两格是旗，下排后两格是旗，其余为安全格"><span class="flag">旗</span><span class="flag">旗</span><span class="open">空</span><span class="open">空</span><span class="open">空</span><span class="open">空</span><span class="flag">旗</span><span class="flag">旗</span></div>
+            <figcaption style="text-align:center">两条多米诺只在斜角相碰，没有额外正交相邻</figcaption>
+          </div>
+        </div>
+      </figure>
+      <h3>T 只有一个未知正交邻，就不可能是雷</h3>
+      <p>看棋盘左上角。角格 T 朝右的 P 还没翻开，朝下的邻格已经翻开，是线索 <strong>1</strong>。T 的两个正交邻格里，只有 P 可能是雷；而这条 1 同时看得到 T 和 P（金色虚线框是它的八邻视野）。<strong>T 能插旗吗？</strong></p>
+      <figure class="figure">
+        <svg class="diagram" style="max-width:430px" viewBox="0 0 214 214" role="img" aria-labelledby="d-safe-title d-safe-desc">
+          <title id="d-safe-title">角格 T 只有一个未知正交邻 P，线索 1 同时看到 T 和 P</title>
+          <desc id="d-safe-desc">左上角棋盘：T 是左上角未定格，右邻 P 未定，下邻是线索 1。金色虚线框是 1 的视野，覆盖 T、P。T 外加绿圈和对勾，表示本步推出 T 安全。右下角有一面不在视野内的已知旗。</desc>
+          <text x="28" y="22" font-size="12" fill="#536257">棋盘左上角</text>
+          <path d="M190 30 H22 V200" fill="none" stroke="#20382d" stroke-width="3.5" stroke-linecap="square"/>
+          <rect x="24" y="32" width="112" height="166" rx="9" fill="rgba(201,138,46,.14)" stroke="#c98a2e" stroke-width="2" stroke-dasharray="6 4"/>
+          <rect x="28" y="36" width="50" height="50" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="82" y="36" width="50" height="50" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="136" y="36" width="50" height="50" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <rect x="28" y="90" width="50" height="50" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <rect x="82" y="90" width="50" height="50" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="136" y="90" width="50" height="50" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="28" y="144" width="50" height="50" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="82" y="144" width="50" height="50" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="136" y="144" width="50" height="50" rx="4" fill="#574524" stroke="#3d2f17"/>
+          <g text-anchor="middle" dominant-baseline="central" font-family="PingFang SC, sans-serif">
+            <text x="53" y="61" font-size="21" font-weight="700" fill="#193b52">T</text>
+            <text x="107" y="61" font-size="21" font-weight="700" fill="#193b52">P</text>
+            <text x="161" y="61" font-size="15" fill="#536257">空</text>
+            <text x="53" y="115" font-size="21" font-weight="700" fill="#202b24">1</text>
+            <text x="107" y="115" font-size="17" fill="#7a877c">?</text>
+            <text x="161" y="115" font-size="17" fill="#7a877c">?</text>
+            <text x="53" y="169" font-size="17" fill="#7a877c">?</text>
+            <text x="107" y="169" font-size="17" fill="#7a877c">?</text>
+            <text x="161" y="169" font-size="17" font-weight="700" fill="#fff">旗</text>
+          </g>
+          <rect x="28" y="36" width="50" height="50" rx="4" fill="none" stroke="#175944" stroke-width="3.5"/>
+          <circle cx="74" cy="38" r="11" fill="#175944"/>
+          <text x="74" y="39" text-anchor="middle" dominant-baseline="central" font-size="13" font-weight="700" fill="#fff">✓</text>
+        </svg>
+        <div class="legend-row" aria-hidden="true">
+          <span><i class="lg-mine"></i>已知雷</span>
+          <span><i class="lg-safe"></i>已知安全</span>
+          <span><i class="lg-unk"></i>未定 T / P</span>
+          <span><i class="lg-vision"></i>线索视野</span>
+          <span><i class="lg-go-safe"></i>本步推出安全</span>
+        </div>
+        <figcaption>假设 T 是雷：它朝下是已翻开的 1（安全），唯一能当搭档的只有 P，于是 P 也必须是雷。可这条 1 同时看见 T、P，视野里立刻有两颗雷，超过数字 1。绿圈就是推出的 T 安全。右下角的旗在视野之外，不参与这一步。</figcaption>
+      </figure>
+      <p><strong>T 必为安全格。</strong>这一步只给 T 定位，P 仍未确定，它的搭档也可能在画面之外。换成边界格同样成立：只要 T 的其他正交邻都已确认安全，而线索扣除已有旗后至多还需一颗雷，T、P 这对「一雷带一搭档」就装不进名额。</p>
+      <h3>P 若为空，剩余格子凑不够名额</h3>
+      <p>反过来定格雷。下面是棋盘顶边的局部：线索 <strong>3</strong> 已经看到一面旗，所以金色视野里的三个未定格 X、Z、P 中，<strong>还要恰有两颗雷</strong>。X 的左边是线索、右边已知安全、上边在盘外，唯一还能放搭档的正交出口是正下方的 P。<strong>P 能是空的吗？</strong></p>
+      <figure class="figure">
+        <svg class="diagram" style="max-width:470px" viewBox="0 0 268 176" role="img" aria-labelledby="d-mine-title d-mine-desc">
+          <title id="d-mine-title">线索还差两颗雷，X 只有 P 一个未知正交出口，P 必为雷</title>
+          <desc id="d-mine-desc">顶边局部四列两行。线索 3 左侧是已知安全格，左下是一面旗；视野内未定格为 X、Z、P。X 在第一行第三列，左邻线索、右邻安全、上方盘外，唯一未知正交邻是下方的 P。棕色圈和雷字徽章表示推出 P 是雷。</desc>
+          <text x="240" y="28" text-anchor="end" font-size="12" fill="#536257">顶边是盘边</text>
+          <path d="M244 38 H22" fill="none" stroke="#20382d" stroke-width="3.5" stroke-linecap="square"/>
+          <rect x="24" y="40" width="166" height="112" rx="9" fill="rgba(201,138,46,.14)" stroke="#c98a2e" stroke-width="2" stroke-dasharray="6 4"/>
+          <rect x="28" y="44" width="50" height="50" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <rect x="82" y="44" width="50" height="50" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <rect x="136" y="44" width="50" height="50" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="190" y="44" width="50" height="50" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <rect x="28" y="98" width="50" height="50" rx="4" fill="#574524" stroke="#3d2f17"/>
+          <rect x="82" y="98" width="50" height="50" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="136" y="98" width="50" height="50" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="190" y="98" width="50" height="50" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <g text-anchor="middle" dominant-baseline="central" font-family="PingFang SC, sans-serif">
+            <text x="53" y="69" font-size="15" fill="#536257">空</text>
+            <text x="107" y="69" font-size="21" font-weight="700" fill="#202b24">3</text>
+            <text x="161" y="69" font-size="21" font-weight="700" fill="#193b52">X</text>
+            <text x="215" y="69" font-size="15" fill="#536257">空</text>
+            <text x="53" y="123" font-size="17" font-weight="700" fill="#fff">旗</text>
+            <text x="107" y="123" font-size="21" font-weight="700" fill="#193b52">Z</text>
+            <text x="161" y="123" font-size="21" font-weight="700" fill="#193b52">P</text>
+            <text x="215" y="123" font-size="17" fill="#7a877c">?</text>
+          </g>
+          <rect x="136" y="98" width="50" height="50" rx="4" fill="none" stroke="#574524" stroke-width="3.5"/>
+          <circle cx="182" cy="100" r="11" fill="#574524"/>
+          <text x="182" y="101" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="700" fill="#fff">雷</text>
+        </svg>
+        <div class="legend-row" aria-hidden="true">
+          <span><i class="lg-mine"></i>已知雷（已计入数字）</span>
+          <span><i class="lg-safe"></i>已知安全</span>
+          <span><i class="lg-unk"></i>未定 X / Z / P</span>
+          <span><i class="lg-vision"></i>线索视野</span>
+          <span><i class="lg-go-mine"></i>本步推出雷</span>
+        </div>
+        <figcaption>假设 P 为空：X 若成雷就找不到搭档，所以 X 也只能为空。三个未定格里只剩 Z 可能放雷，最多一颗；线索还差两颗，名额不够。棕圈即 P 必为雷。</figcaption>
+      </figure>
+      <p><strong>P 必为雷。</strong>一般地，只要一条线索还缺的雷数，比「去掉 X、P 后其余未知格能容纳的雷数」还多，就说明 X、P 不可能同时为空；而 X 的搭档只有 P，于是 P 必须是雷。这里依然只数搭档和名额，没有枚举任何摆法。</p>
+      <h3>三格块最多两颗雷：中心不能有两个搭档</h3>
+      <p>再看任意一个「中心格加两个正交邻居」组成的三格块：两个邻居可以在相反方向（直三连），也可以互相垂直（L 形）。<strong>这三格不能全是雷</strong>，否则中心格会同时挨着两颗雷，直接违反搭档唯一。</p>
+      <figure class="figure">
+        <svg class="diagram" style="max-width:680px" viewBox="0 0 720 238" role="img" aria-labelledby="d-block-title d-block-desc">
+          <title id="d-block-title">直三连与 L 形三格不能全雷，斜向三连不算这种块</title>
+          <desc id="d-block-desc">左图横向三格全为旗，中心格有左右两个搭档，红叉否决。中图 L 形三格全为旗，拐角格有两个搭档。右图斜向三枚旗只在角上接触，没有任何一格有两个正交雷邻，不属于这里说的三格块。</desc>
+          <defs>
+            <marker id="d-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0L10 5L0 10z" fill="#a8412c"/>
+            </marker>
+          </defs>
+          <text x="125" y="24" text-anchor="middle" font-size="15" font-weight="700" fill="#20382d">直三连</text>
+          <path d="M125 92 Q99 58 73 92" fill="none" stroke="#a8412c" stroke-width="2.4" marker-end="url(#d-arr)"/>
+          <path d="M125 92 Q151 58 177 92" fill="none" stroke="#a8412c" stroke-width="2.4" marker-end="url(#d-arr)"/>
+          <g fill="#574524" stroke="#3d2f17">
+            <rect x="50" y="92" width="46" height="46" rx="4"/>
+            <rect x="102" y="92" width="46" height="46" rx="4"/>
+            <rect x="154" y="92" width="46" height="46" rx="4"/>
+          </g>
+          <g text-anchor="middle" dominant-baseline="central" font-size="17" font-weight="700" fill="#fff" font-family="PingFang SC, sans-serif">
+            <text x="73" y="115">旗</text><text x="125" y="115">旗</text><text x="177" y="115">旗</text>
+          </g>
+          <circle cx="143" cy="94" r="11" fill="#a8412c"/>
+          <text x="143" y="95" text-anchor="middle" dominant-baseline="central" font-size="15" font-weight="700" fill="#fff">×</text>
+          <text x="125" y="168" text-anchor="middle" font-size="14" font-weight="700" fill="#a8412c">中心格有两个搭档</text>
+          <text x="125" y="192" text-anchor="middle" font-size="13" font-weight="700" fill="#175944">三格全雷不合法，至多两颗</text>
+
+          <text x="349" y="24" text-anchor="middle" font-size="15" font-weight="700" fill="#20382d">L 形三连</text>
+          <path d="M323 84 Q349 50 375 84" fill="none" stroke="#a8412c" stroke-width="2.4" marker-end="url(#d-arr)"/>
+          <path d="M300 107 Q266 133 300 159" fill="none" stroke="#a8412c" stroke-width="2.4" marker-end="url(#d-arr)"/>
+          <g fill="#574524" stroke="#3d2f17">
+            <rect x="300" y="84" width="46" height="46" rx="4"/>
+            <rect x="352" y="84" width="46" height="46" rx="4"/>
+            <rect x="300" y="136" width="46" height="46" rx="4"/>
+          </g>
+          <g text-anchor="middle" dominant-baseline="central" font-size="17" font-weight="700" fill="#fff" font-family="PingFang SC, sans-serif">
+            <text x="323" y="107">旗</text><text x="375" y="107">旗</text><text x="323" y="159">旗</text>
+          </g>
+          <circle cx="341" cy="86" r="11" fill="#a8412c"/>
+          <text x="341" y="87" text-anchor="middle" dominant-baseline="central" font-size="15" font-weight="700" fill="#fff">×</text>
+          <text x="349" y="202" text-anchor="middle" font-size="14" font-weight="700" fill="#a8412c">拐角格有两个搭档</text>
+          <text x="349" y="224" text-anchor="middle" font-size="13" font-weight="700" fill="#175944">同样至多两颗</text>
+
+          <text x="575" y="24" text-anchor="middle" font-size="15" font-weight="700" fill="#20382d">斜向三连</text>
+          <path d="M523 163 L575 111 L627 59" fill="none" stroke="#8a978b" stroke-width="1.8" stroke-dasharray="4 4"/>
+          <g fill="#574524" stroke="#3d2f17">
+            <rect x="500" y="140" width="46" height="46" rx="4"/>
+            <rect x="552" y="88" width="46" height="46" rx="4"/>
+            <rect x="604" y="36" width="46" height="46" rx="4"/>
+          </g>
+          <g text-anchor="middle" dominant-baseline="central" font-size="17" font-weight="700" fill="#fff" font-family="PingFang SC, sans-serif">
+            <text x="523" y="163">旗</text><text x="575" y="111">旗</text><text x="627" y="59">旗</text>
+          </g>
+          <text x="575" y="204" text-anchor="middle" font-size="13" fill="#536257">只在角上接触，没有正交双邻</text>
+          <text x="575" y="226" text-anchor="middle" font-size="13" font-weight="700" fill="#175944">不算这种三格块</text>
+        </svg>
+        <figcaption>中间两块是「中心加两个正交邻居」：直三连的中心、L 形的拐角都会在三雷全现时拥有两个搭档。斜向三连不满足这个形状，不能套用「至多两雷」的容量。</figcaption>
+      </figure>
+      <p>这条容量配上线索名额，可以继续做两件事：三格块内已有一颗旗时，块内其余格至多再容一颗雷；反过来，若线索的剩余名额恰好等于「块外格数加块内容量」，块外的格子就要全部补雷。</p>
+      <p class="rule">一句话：[D] 的推理不是枚举所有摆法，而是盯住<strong>搭档位置</strong>（每颗雷唯一的正交雷邻）和<strong>线索名额</strong>（还要几颗雷），把两者对上就能直接定格。</p>
+      <h3>“饱和”就是名额被容量正好占满</h3>
+      <p>图卡里说某个块或候选组“饱和”，意思是：线索还需要 <b>k</b> 颗雷，而这些格子在搭档规则下最多只能容纳 <b>k</b> 颗，因此这 <b>k</b> 个名额必须全部由该区域承担。它不是额外的算术技巧，也不是把所有摆法列出来；只是把“还缺几颗”和“最多能放几颗”对上。例如上面的直三连或 L 形三格块最多两雷，若一条线索扣除已知雷后恰好在这三格中还需要两雷，就可以说这个三格块的两个名额已经饱和。若块内已有一颗已知雷，则剩余两格最多再放一颗，等价于剩余一个名额被占满。</p>
+      <h3>多个“恰一颗”名额首尾相接，也能直接收束</h3>
+      <p>把每颗无已知雷邻的旗的未知正交邻看成一个“恰有一颗搭档”的组，再把每条线索扣掉已知雷后的未知邻看成一个“还要 k 颗”的名额；这些组和名额只要共享格子，就能像接力一样互相扣减。下图是真实盘面 8481 的一段（数字是格号，不是线索值）：</p>
+      <figure class="figure">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;font-size:14px">
+          <span style="border:1px solid #8aa6b5;border-radius:8px;padding:8px 10px;background:#d3e5f2">旗 M₁ 的候选组 {③,⑤}<br><b>恰 1 雷</b></span>
+          <span style="font-size:20px">↔ 共享 ⑤ ↔</span>
+          <span style="border:1px solid #c98a2e;border-radius:8px;padding:8px 10px;background:rgba(201,138,46,.14)">线索名额 {⑤,㉑}<br><b>恰 1 雷</b></span>
+          <span style="font-size:20px">↔ 共享 ㉑ ↔</span>
+          <span style="border:1px solid #8aa6b5;border-radius:8px;padding:8px 10px;background:#d3e5f2">旗 M₂ 的候选组 {⑲,㉑}<br><b>恰 1 雷</b></span>
+        </div>
+        <figcaption style="text-align:center">三组“恰一”接力：若 ⑤ 是雷，则 ③、㉑ 空、⑲ 是雷；若 ⑤ 空，则 ③、㉑ 是雷、⑲ 空。两种走法里 <b>③ 与 ⑲ 恰好一雷</b>。另一条线索在 {②,③,⑩,⑱,⑲} 中只需 1 雷，名额已被 ③/⑲ 占满，所以 ②、⑩、⑱ 全空——目标 ② 直接定格为空，全程不用假设目标、也不列举搭配。</figcaption>
+      </figure>
+      <p>这就是“局部计数网络”算子 <code>domino-local-network-fill</code>：在一个有格数上限的连通小网络里联合上述名额与三格块上界，求所有合法摆法中恒同的格；证书保存可重算的组、名额与区域，由校验器独立重放，图卡只展示组和名额。</p>
+      <h3 id="domino-partner-starvation">一对相邻格为什么至多一雷：强行配对会把别的雷“饿”到没有搭档</h3>
+      <p>上面的容量计数需要先知道某一对相邻未知格<strong>至多一雷</strong>。最直接的情形是其中一端还正交贴着一面已知旗；还有一种更隐蔽但同样能当场数清的情形：假设这对 <strong>P、Q</strong> 同为雷并互成搭档，它们各自的其他正交邻就都不能再是雷（否则某颗雷会有两个搭档），于是一串格子被“封死”。顺着另一面还没有雷邻的已知旗和一条线索的名额数下去，会被迫在一个<strong>所有正交邻都不能当搭档</strong>的格子上放雷——这颗雷找不到搭档，说明 P、Q 不可能同为雷。下面是真实盘面的一段局部（字母是为讲解另起的，不是图卡字母）：</p>
+      <figure class="figure">
+        <svg class="diagram" style="max-width:470px" viewBox="0 0 268 226" role="img" aria-labelledby="d-starve-title d-starve-desc">
+          <title id="d-starve-title">P、Q 若同为雷并配对，会迫使 E 成雷却没有任何搭档</title>
+          <desc id="d-starve-desc">四行五列局部。棕旗 M 在左下区域，它的搭档只能是右侧 X 或下方 Y。金色虚线框是线索 3 的八邻视野，含 M、X、B、Y、E。P 与 Q 是上下相邻的一对未定格，橙色描边；它们若配对，其其余正交邻全部被封死，包括紫色描边的 B 和多个虚线格。线索 3 扣除 M 后还要两颗雷，X、Y 恰有一颗是 M 的搭档，故 B、E 中还要一颗；B 已被封死，E 被迫为雷，但 E 的正交邻 B、另一虚线格、线索 3 都不能是搭档雷，红叉表示无处配对。</desc>
+          <defs>
+            <marker id="d-starv-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0 0L10 5L0 10z" fill="#175944"/>
+            </marker>
+          </defs>
+          <text x="16" y="15" font-size="12" fill="#536257">局部棋盘（行从上到下，数字为线索值）</text>
+          <!-- 线索 C2=3 的八邻视野：行 r2-r3、列 c0-c2 -->
+          <rect x="13" y="119" width="147" height="98" rx="9" fill="rgba(201,138,46,.13)" stroke="#c98a2e" stroke-width="1.8" stroke-dasharray="6 4"/>
+          <!-- 格子 -->
+          <!-- r0 -->
+          <rect x="16" y="26" width="44" height="44" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <rect x="64" y="26" width="44" height="44" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <rect x="112" y="26" width="44" height="44" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <rect x="160" y="26" width="44" height="44" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="208" y="26" width="44" height="44" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <!-- r1 -->
+          <rect x="16" y="74" width="44" height="44" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <rect x="64" y="74" width="44" height="44" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <rect x="112" y="74" width="44" height="44" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <rect x="160" y="74" width="44" height="44" rx="4" fill="#d3e5f2" stroke="#c98a2e" stroke-width="3"/>
+          <rect x="208" y="74" width="44" height="44" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <!-- r2 -->
+          <rect x="16" y="122" width="44" height="44" rx="4" fill="#574524" stroke="#3d2f17"/>
+          <rect x="64" y="122" width="44" height="44" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="112" y="122" width="44" height="44" rx="4" fill="#d3e5f2" stroke="#7c5cbf" stroke-width="3"/>
+          <rect x="160" y="122" width="44" height="44" rx="4" fill="#d3e5f2" stroke="#c98a2e" stroke-width="3"/>
+          <rect x="208" y="122" width="44" height="44" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <!-- r3 -->
+          <rect x="16" y="170" width="44" height="44" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="64" y="170" width="44" height="44" rx="4" fill="#eef0e7" stroke="#b3bfb0"/>
+          <rect x="112" y="170" width="44" height="44" rx="4" fill="#d3e5f2" stroke="#574524" stroke-width="3"/>
+          <rect x="160" y="170" width="44" height="44" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <rect x="208" y="170" width="44" height="44" rx="4" fill="#d3e5f2" stroke="#8aa6b5"/>
+          <!-- 被 P/Q 配对封死的其余正交邻（虚线紫框） -->
+          <rect x="162" y="28" width="40" height="40" rx="3" fill="none" stroke="#7c5cbf" stroke-width="1.8" stroke-dasharray="4 3"/>
+          <rect x="210" y="76" width="40" height="40" rx="3" fill="none" stroke="#7c5cbf" stroke-width="1.8" stroke-dasharray="4 3"/>
+          <rect x="210" y="124" width="40" height="40" rx="3" fill="none" stroke="#7c5cbf" stroke-width="1.8" stroke-dasharray="4 3"/>
+          <rect x="162" y="172" width="40" height="40" rx="3" fill="none" stroke="#7c5cbf" stroke-width="1.8" stroke-dasharray="4 3"/>
+          <!-- M 的搭档候选箭头 -->
+          <line x1="60" y1="144" x2="64" y2="144" stroke="#175944" stroke-width="2" marker-end="url(#d-starv-arr)"/>
+          <line x1="38" y1="166" x2="38" y2="170" stroke="#175944" stroke-width="2" marker-end="url(#d-starv-arr)"/>
+          <!-- E 无处配对的红叉 -->
+          <g>
+            <circle cx="134" cy="168" r="7" fill="#a8412c"/><text x="134" y="169" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="700" fill="#fff">×</text>
+            <circle cx="110" cy="192" r="7" fill="#a8412c"/><text x="110" y="193" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="700" fill="#fff">×</text>
+            <circle cx="158" cy="192" r="7" fill="#a8412c"/><text x="158" y="193" text-anchor="middle" dominant-baseline="central" font-size="12" font-weight="700" fill="#fff">×</text>
+          </g>
+          <!-- 文字 -->
+          <g text-anchor="middle" dominant-baseline="central" font-family="PingFang SC, sans-serif">
+            <text x="38" y="48" font-size="13" fill="#536257">空</text>
+            <text x="86" y="48" font-size="19" font-weight="700" fill="#202b24">2</text>
+            <text x="134" y="48" font-size="13" fill="#536257">空</text>
+            <text x="182" y="48" font-size="16" fill="#7a877c">?</text>
+            <text x="230" y="48" font-size="16" fill="#7a877c">?</text>
+            <text x="38" y="96" font-size="13" fill="#536257">空</text>
+            <text x="86" y="96" font-size="19" font-weight="700" fill="#202b24">2</text>
+            <text x="134" y="96" font-size="19" font-weight="700" fill="#202b24">3</text>
+            <text x="182" y="96" font-size="20" font-weight="800" fill="#8a5410">P</text>
+            <text x="230" y="96" font-size="13" fill="#536257">空</text>
+            <text x="38" y="144" font-size="16" font-weight="700" fill="#fff">旗</text>
+            <text x="86" y="144" font-size="20" font-weight="800" fill="#193b52">X</text>
+            <text x="134" y="144" font-size="20" font-weight="800" fill="#4d3a92">B</text>
+            <text x="182" y="144" font-size="20" font-weight="800" fill="#8a5410">Q</text>
+            <text x="230" y="144" font-size="16" fill="#7a877c">?</text>
+            <text x="38" y="192" font-size="20" font-weight="800" fill="#193b52">Y</text>
+            <text x="86" y="192" font-size="19" font-weight="700" fill="#202b24">3</text>
+            <text x="134" y="192" font-size="20" font-weight="800" fill="#574524">E</text>
+            <text x="182" y="192" font-size="16" fill="#7a877c">?</text>
+            <text x="230" y="192" font-size="16" fill="#7a877c">?</text>
+          </g>
+        </svg>
+        <div class="legend-row" aria-hidden="true">
+          <span><i class="lg-mine"></i>已知雷 M</span>
+          <span><i class="lg-unk"></i>未定 P/Q/X/Y/B/E</span>
+          <span><i class="lg-safe"></i>已知安全 / 线索</span>
+          <span><i class="lg-vision"></i>线索 3 的八邻视野</span>
+          <span><i class="lg-go-mine"></i>扣减中被迫成雷的 E</span>
+        </div>
+        <figcaption>顺着数：① 若 P、Q 同为雷并配对，它们各自的其他正交邻（紫虚线格与 B）都不能再是雷，否则 P 或 Q 有两个搭档。② 已知旗 M 还没有雷邻，它的搭档只能是 X、Y 之一（绿箭头），所以 X、Y 恰有一雷。③ 金框里的线索 3 已经斜看到 M 这面旗，扣除后在 X、B、Y、E 中还要两颗雷；X、Y 已占一颗，B、E 中必须再有一颗。④ 但 B 在第①步已被封死，于是 E 被迫是雷；而 E 的三个正交邻 B、右侧虚线格、左边线索 3 都不能充当它的搭档（红叉），这颗雷被“饿”死。所以 P、Q 不可能同为雷，这对至多一颗。它和“端点直接贴着已知旗”一样，都是在给容量计数提供“每对至多一雷”的上界。</figcaption>
+      </figure>
+      <p class="rule">适用条件（生产算子 <code>domino-partner-cap-mine</code>，校验器逐格重算）：存在一条主线索，其未知邻被拆成若干互不相交的相邻对，每对都带一个可重放的见证——要么端点除伙伴外正交贴着一面已知旗（接触型），要么存在上面这种“封死—候选恰一—桥接—出口无搭档”的饥饿链；去掉目标格后，这些对按每对一颗、其余自由格每格一颗所能容纳的雷数，仍严格少于主线索扣除已知雷后的剩余名额，则目标格必为雷。整个过程只数搭档与名额，不枚举摆法，也不读全盘总雷数。</p>
+    </article>
+    <article id="domino-shared-partner" aria-labelledby="domino-shared-partner-title">
+      <div class="kicker">[D] 多米诺变体</div>
+      <h2 id="domino-shared-partner-title">[D] 共享搭档候选</h2>
+      <p class="lead">如果目标格 <strong>T</strong> 的所有未知邻格，都同时是一颗已知雷 <strong>M</strong> 的搭档候选，那么这些格一旦是雷，就已经被 <strong>M</strong> 占用；它们不能再做 <strong>T</strong> 的搭档。于是 <strong>T</strong> 没有合法搭档，必为空。</p>
+      <figure class="figure">
+        <div class="mini-board" style="--n:3" role="img" aria-label="三列两行局部棋盘：上排依次是无关格、P1、目标 T；下排依次是 M 的额外候选 E、已知雷 M、P2。T 的两个未知邻 P1、P2 都邻接 M。">
+          <span class="unknown" style="opacity:.5">·</span><span class="unknown">P₁</span><span class="unknown" style="background:#eef0e7;border:3px solid #175944;font-weight:800">T ✓</span>
+          <span class="unknown">E</span><span class="flag">M</span><span class="unknown">P₂</span>
+        </div>
+        <div class="legend-row" aria-hidden="true">
+          <span><i class="lg-mine"></i>已知雷 M</span>
+          <span><i class="lg-unk"></i>未定候选 P₁ / P₂ / E</span>
+          <span><i class="lg-go-safe"></i>本步推出 T 安全</span>
+        </div>
+        <figcaption>M 的未知正交邻是 P₁、E、P₂，其中恰有一颗是 M 的搭档；T 的未知正交邻只有 P₁、P₂。P₁、P₂ 若为雷，就必须是 M 的唯一搭档，不能再与 T 成对。</figcaption>
+      </figure>
+      <p>关键是不用先确定 P₁、P₂ 中哪一格是雷。它们都在 M 的候选组里，所以任一候选为雷时都已经“名花有主”；若都不是雷，T 更没有搭档。两种情况都推出 <strong>T 必为空</strong>。</p>
+      <p class="rule">适用条件：T 没有已知雷邻；T 的未知正交邻集合 P 非空；M 是尚无已知雷邻的已知雷；并且 P 中每一格都属于 M 的未知正交邻集合 G。生产算子是 <code>domino-shared-partner-safe</code>，校验器会重算 P、G 和所有邻格状态。</p>
+      <h3>反方向：M 的全部候选都挨着 T</h3>
+      <p>把包含关系反过来：若已知雷 <strong>M</strong> 的全部未知搭档候选 <strong>G</strong> 都邻接 <strong>T</strong>，则 <strong>T</strong> 也必空。下图是 2×2 的对角结构：</p>
+      <figure class="figure">
+        <div class="mini-board" style="--n:2" role="img" aria-label="两列两行：左上已知雷 M，右上 P1，左下 P2，右下目标 T；P1、P2 同时邻接 M 和 T。">
+          <span class="flag">M</span><span class="unknown">P₁</span>
+          <span class="unknown">P₂</span><span class="unknown" style="background:#eef0e7;border:3px solid #175944;font-weight:800">T ✓</span>
+        </div>
+        <figcaption>若 T 与 P₁ 或 P₂ 配对，该格会同时挨着 M 和 T；若 T 与 G 外的邻格配对，P₁、P₂ 都必须安全，M 就没有搭档。</figcaption>
+      </figure>
+      <p>这里不要求 T 的所有邻格都属于 G；T 可以还有 G 外的候选，但只要它选择 G 内候选就会让该候选拥有两个正交雷邻，选择 G 外候选又会封死 G。生产算子是 <code>domino-reverse-shared-partner-safe</code>，同样由校验器重算 M 的候选组与 T 的邻域包含关系。</p>
+      <p><strong>候选要先筛成“可行搭档”。</strong>若 M 的某个未知邻格还贴着另一颗已知雷 M′，那么该格一旦是雷就至少有 M、M′ 两个正交雷邻，不可能成为 M 的唯一搭档（它最多只能与 M′ 配对）。这一格要从 G 中剔除；剔除后剩下的可行候选若全部邻接 T，结论照样成立。例如 M 有三个未知邻格，其中一个贴着别的旗、另两个都挨着 T，剔除那个“被占住”的候选后即可用本规则。锚点 M 也不必是旗：可以先用搭档组与线索名额把某格定格为雷（聚焦网络步），再用本规则收口，形成两张原子卡。校验器会独立重算被剔除清单 <code>blocked</code>，并在移除“另一颗已知雷”这一前提时拒绝旧证书。</p>
+    </article>
+    <article id="domino-path-shield" aria-labelledby="domino-path-shield-title">
+      <div class="kicker">[D] 多米诺变体</div>
+      <h2 id="domino-path-shield-title">[D] 路径护盾：链端二路径封格</h2>
+      <p class="lead">一条线索的未知邻格在棋盘上首尾相接成一条链、且恰好要放若干雷时，目标格若紧挨链身，就可以只沿链的一个端点分两条配对路径看：无论端点是不是雷，都会有一颗“已经配对、又贴着目标”的雷把目标封死，因此目标必空。</p>
+      <p>先用一句话交代规则：[D] 里每颗雷必须和一颗正交相邻的雷组成 1×2 或 2×1 矩形，不同矩形不能边相触（对角可以）。下图取自 9261 推进盘，只看线索 <code>(4,3)=3</code> 与其邻格，不引用其他数字线索：</p>
+      <figure class="figure">
+        <div class="mini-board" style="--n:5" role="img" aria-label="三行五列局部：底行有已知旗，链 E-D-C 横排后向上经 B 到端点 A；目标 T 在 B 右侧，P、R 分别在 A、C 右侧且都邻接 T。">
+          <span class="unknown">2</span><span class="unknown">?</span><span class="unknown" style="background:#e3edff">A</span><span class="unknown" style="background:#e3edff">P</span><span class="unknown">·</span>
+          <span class="unknown">2</span><span class="unknown">3</span><span class="unknown" style="background:#e3edff">B</span><span class="unknown" style="background:#eef0e7;border:3px solid #175944;font-weight:800">T ✓</span><span class="unknown">Q</span>
+          <span class="flag">⚑</span><span class="unknown" style="background:#e3edff">E</span><span class="unknown" style="background:#e3edff">D</span><span class="unknown" style="background:#e3edff">C</span><span class="unknown" style="background:#e3edff">R</span>
+        </div>
+        <figcaption>蓝底五格 A-B-C-D-E 是线索 3 的全部未知邻格，几何上是一条链（A-B-C 竖直、C-D-E 横折）。T 紧邻 B，P、R 分别是 A、C 的外侧搭档位，也都紧邻 T。</figcaption>
+      </figure>
+      <p>线索要求这五格里恰有 3 雷。沿端点 A 分两条路径：</p>
+      <p><strong>路径一：A 是雷。</strong>A 的正交邻格只有 9、B、P（另一邻格是已知安全格）。9 已经贴着另一颗已知旗，若 A 与 9 配对，9 就同时挨着两颗雷，违反“每雷恰一个搭档”，所以 A 只能配 B 或 P。B、P 都正交贴着 T；这颗雷一旦与 A 成对，T 就不能再与它配对，也不能在它旁边另起一个矩形（边相触）。</p>
+      <p><strong>路径二：A 不是雷。</strong>剩下 B、C、D、E 要出 3 雷。若 E 也不是雷，B、C、D 必须全雷，中间的 C 同时挨 B、D，不可能；所以 E 是雷。E 紧邻已知旗，只能与该旗配对（否则那面旗会同时挨 E 和另一候选），与 E 边相邻的 D 受“矩形不接触”限制只能为空。于是 B、C 必须同为雷并彼此配对，B 紧贴 T 且已有搭档，T 仍被封死。</p>
+      <p>两条路径都在 T 身旁留下一颗“已有唯一搭档”的雷，故 <strong>T 必为空</strong>。这里只数了线索要求的“恰 3 颗”和眼前的旗，没有做连续加减或枚举罗列。</p>
+      <p class="rule">适用条件：某普通线索的未知正交邻格诱导图是一条简单路径；目标正交邻接链身；链端 A 的所有可行搭档都邻接目标，且 A 安全分支被配对/接触约束唯一确定。生产算子是 <code>domino-path-shield-safe</code>，校验器对 U 及其正交邻域做局部枚举，独立确认所有合法摆法中目标恒空，并重算分叉角色；移除任意关键前提（如破坏旗-格相邻）即拒绝。旋转、镜像由图关系自然覆盖。</p>
+    </article>
+    <article id="domino-run-two-seal" aria-labelledby="domino-run-two-seal-title">
+      <div class="kicker">[D] 多米诺变体</div>
+      <h2 id="domino-run-two-seal-title">[D] 三连恰二封印</h2>
+      <p class="lead">两条线索的未知邻域是包含关系时，作差会得到一条独有三连；若这条三连恰有 2 雷，而目标紧贴中格、两端外侧又各有一个同时挨着目标的格子，那么无论中格是不是雷，目标都找不到合法搭档，必空。</p>
+      <p>例：大线索比小线索多看到横排三格 e-x-f，两条线索的公共格计数相消后，这三格恰有 2 雷；目标 T 在中格 x 的正上方，g、h 分别在 e、f 与 T 之间。</p>
+      <p><strong>x 是雷：</strong>e、f 中恰有一颗也是雷且紧贴 x，x 的唯一搭档被这颗端雷占住，不能再配 T；x 本身又紧贴 T，T 无法放雷。</p>
+      <p><strong>x 不是雷：</strong>e、f 必须都是雷。g 贴着 e、h 贴着 f，g/h 若去配 T 就会同时邻接两颗雷，违反“每雷恰一个搭档”；x 已空。于是 T 的三个候选邻格都不可用。</p>
+      <p class="rule">生产算子 <code>domino-run-two-seal-safe</code>：自动寻找“小邻域⊂大邻域 + 独有直线三连 + 差值 need=2 + 目标贴中格”的结构，并用局部枚举复验三连恒为 2、目标恒空；删除任一关键线索或破坏直线/邻接即拒绝。横竖旋转由坐标判定覆盖。</p>
+    </article>
+    <article id="domino-corner-support" aria-labelledby="domino-corner-support-title">
+      <div class="kicker">[D] 多米诺变体</div>
+      <h2 id="domino-corner-support-title">[D] 角格封锁</h2>
+      <p class="lead">如果一条线索只看到相邻的 E、F，并且要求恰有一颗雷；而 E、F 除彼此外都只有一个向上的未知搭档位 C、D，那么线索的雷必须由 C-E 或 D-F 承接。左上角 T 的任何配对都会同时封死 C、D，因此 T 必空。</p>
+      <figure class="figure">
+        <div class="mini-board" style="--n:3" role="img" aria-label="三行两列局部：上排 T、B；中排 C、D；下排 E、F。T 是左上角格。">
+          <span class="unknown" style="background:#eef0e7;border:3px solid #175944;font-weight:800">T ✓</span><span class="unknown">B</span>
+          <span class="unknown">C</span><span class="unknown">D</span>
+          <span class="unknown">E</span><span class="unknown">F</span>
+        </div>
+        <figcaption>底部线索要求 E、F 恰一雷。E 只能配 C，F 只能配 D。T 若配 B，会封住 C、D；T 若配 C，会占住 C 并封住 D。两种情况都让 E/F 无搭档。</figcaption>
+      </figure>
+      <p class="rule">生产算子是 <code>domino-corner-support-safe</code>。它只认旋转/镜像后的同一 3×2 几何，不按关卡或坐标匹配；校验器会重算线索名额、E/F 的唯一搭档位和 T 的角格邻接。</p>
+    </article>
+    <article id="domino-quota-overflow" aria-labelledby="domino-quota-overflow-title">
+      <div class="kicker">[D] 多米诺变体</div>
+      <h2 id="domino-quota-overflow-title">[D] 名额溢出与配对出口</h2>
+      <p class="lead">先记住 [D] 的两条计数事实：普通数字照旧数八邻里的雷；每颗雷恰好有一个上下左右正交相邻的雷搭档。下图取自真实盘面 <code>[D]8x8-20-11984</code> 的右下角裁剪（蓝格未定，浅绿是已翻开的线索/安全格，金色是两条线索共有的格子，深棕格是本步推出的雷）。<strong>问：右下角的 e 能是什么？</strong></p>
+      <figure class="figure">
+        <div class="mini-board" style="--n:5" role="img" aria-label="五行裁剪的四行五列棋盘：上方线索 1 与下方线索 2 共享金色 S1、S2；线索 2 独有的 a、e 在最底行，e 被推出为雷。">
+          <span class="unknown" style="opacity:.5">·</span><span class="unknown">x</span><span class="unknown">x</span><span class="unknown">x</span><span class="unknown" style="opacity:.5">·</span>
+          <span class="open">2</span><span class="open">1</span><span class="open" style="outline:3px solid #956018;outline-offset:-3px;font-weight:800">1</span><span class="unknown" style="background:#f0d9a8;outline:2px solid #c98a2e;outline-offset:-2px">S₁</span><span class="unknown" style="opacity:.5">·</span>
+          <span class="unknown" style="opacity:.5">·</span><span class="open">1</span><span class="open" style="outline:3px solid #956018;outline-offset:-3px;font-weight:800">2</span><span class="unknown" style="background:#f0d9a8;outline:2px solid #c98a2e;outline-offset:-2px">S₂</span><span class="unknown" style="opacity:.5">·</span>
+          <span class="unknown" style="opacity:.5">·</span><span class="open">1</span><span class="unknown" style="background:#cfe3da;outline:2px solid #175944;outline-offset:-2px">a</span><span class="flag" style="outline:3px solid #c98a2e;outline-offset:-3px">e</span><span class="unknown" style="opacity:.5">·</span>
+        </div>
+        <div class="legend-row">
+          <span><i class="lg-safe"></i>已知线索/安全</span>
+          <span><i class="lg-unk"></i>未定</span>
+          <span><i style="background:#f0d9a8;border-color:#c98a2e"></i>两线索共有 S</span>
+          <span><i class="lg-mine"></i>推出的雷 e</span>
+        </div>
+        <figcaption style="text-align:center">中间描深的 <b>1</b>（上）和 <b>2</b>（下）是两条相邻线索；金色 S₁、S₂ 同时被两者看到。最底行的 a、e 只被下面的 2 看到，且 a 朝上、朝左都是已翻开的线索格，朝右只有 e 一个未定正交邻。</figcaption>
+      </figure>
+      <p>顺着图走三步，全程只数名额、不假设任何一格：</p>
+      <p><strong>第一步，共有格被低线索压住。</strong>上面的 1 扣掉已知雷后还差 1 颗，而它和下面的 2 共有的只有 S₁、S₂ 两格。无论这两格里实际有几颗雷，它们对“上面这条 1”的贡献都不可能超过 1——<strong>S 至多贡献 1 颗</strong>。</p>
+      <p><strong>第二步，缺口挤到独有组。</strong>下面的 2 还差 2 颗；共有格最多替它出 1 颗，剩下至少 1 颗只能来自它独有的 {a, e}。所以 <strong>{a, e} 至少有一颗雷</strong>。</p>
+      <p><strong>第三步，闭合搭档对只剩一个出口。</strong>a 除 e 外的正交邻格全部已翻开、是安全格。若 a 是雷，它唯一能配对的搭档只能是 e，于是 e 也得是雷——可这与“a、e 至少一雷”并不矛盾，真正关键的是 a <strong>不能单独成雷</strong>：{a, e} 里那颗必须存在的雷，若放在 a 就会逼出 e，雷还是落在 e。因此 <strong>e 必为雷</strong>。</p>
+      <figure class="figure">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;font-size:14px">
+          <span style="border:1px solid #c98a2e;border-radius:8px;padding:8px 10px;background:rgba(201,138,46,.14)">线索 1 还差 1<br><b>共有 {S₁,S₂} ≤ 1 雷</b></span>
+          <span style="font-size:20px">→</span>
+          <span style="border:1px solid #c98a2e;border-radius:8px;padding:8px 10px;background:rgba(201,138,46,.14)">线索 2 还差 2<br><b>独有 {a,e} ≥ 1 雷</b></span>
+          <span style="font-size:20px">→</span>
+          <span style="border:1px solid #175944;border-radius:8px;padding:8px 10px;background:#e4efe9">a 不能孤雷<br><b>唯一出口 e 是雷</b></span>
+        </div>
+        <figcaption style="text-align:center">上界从低线索传到共有组，缺口被挤到高线索的独有闭合对，再由“锚格不能孤雷”把雷定格到唯一出口。</figcaption>
+      </figure>
+      <p class="rule">通用命题（与具体坐标、线索值无关）：设线索 C₁ 扣掉已知雷后还差 <b>r₁</b> 颗，C₂ 还差 <b>r₂</b> 颗，二者未定邻格的交集为 S、C₂ 独有的未定邻格为 B。则 S 至多贡献 <b>cap = min(r₁, |S|)</b> 颗，B 至少承担 <b>gap = r₂ − cap</b> 颗。当 <b>gap ≥ 1</b>、B 恰为一对正交相邻的 {a, e}，且 a 除 e 外的正交邻格全部已知安全时，a 不能是孤雷，B 里必须存在的雷只能由 e 承载，故 <b>e 必雷</b>。改变线索数值、把对换成横放/竖放、或让两条线索之外还有别的线索，结论都按同一公式重算；搜索器处理的是任意长度的线索对，不为某张盘写死。</p>
+      <h3>反方向：共有格的下界占满名额，独有组全空</h3>
+      <p>同一套“共有格转移名额”反过来用，能定格安全格。下图换一组数值：左上角值为 <b>2</b> 的线索除了金色 S₁、S₂ 外，其余邻格都已翻开，而它需要 2 颗雷，所以 <strong>S₁、S₂ 必然都是雷</strong>（它们正好竖排成一对搭档）。右边另一条值为 <b>2</b> 的线索也只需要 2 颗，于是它从共有格已经拿满 2 颗，独有的 {a, e} 一颗都不能有，<strong>a、e 都安全</strong>。</p>
+      <figure class="figure">
+        <div class="example" style="flex-wrap:wrap;justify-content:center;gap:24px">
+          <div>
+            <div class="mini-board" style="--n:4" role="img" aria-label="安全方向小棋盘：两条值为 2 的线索共享金色 S1、S2，S1、S2 被推出为雷，右侧线索独有的 a、e 被推出为安全。">
+              <span class="open">空</span><span class="open" style="outline:3px solid #956018;outline-offset:-3px;font-weight:800">2</span><span class="flag">S₁</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="flag">S₂</span><span class="open" style="outline:3px solid #956018;outline-offset:-3px;font-weight:800">2</span>
+              <span class="open">空</span><span class="open">空</span><span class="unknown" style="background:#eef0e7;outline:3px solid var(--green);outline-offset:-3px">a</span><span class="unknown" style="background:#eef0e7;outline:3px solid var(--green);outline-offset:-3px">e</span>
+            </div>
+            <figcaption style="text-align:center">S₁、S₂ 必为雷 → 右侧 2 号名额占满 → a、e 必空</figcaption>
+          </div>
+          <div style="max-width:26em">
+            <p style="margin-top:0">两个方向的差别只在<strong>共有格给出的是上界还是下界</strong>：雷方向靠“低线索给共有格封顶”，把缺口挤进闭合对；空方向靠“一条线索把共有格逼成满雷”，把另一条线索的独有组名额清零。后者不要求闭合对，属于搭档填充/子集排空那类算子（见 <a href="#domino-partner-capacity">搭档唯一与容量</a>）。</p>
+          </div>
+        </div>
+      </figure>
+      <p>本条目对应的正向算子是 <code>domino-quota-overflow</code>：证书保存容量线索、缺口线索、共有组 S、独有组 B、锚格 a 与出口 e 以及 cap/gap，由公共校验器独立重放，不接受反证或分类讨论。</p>
+    </article>
+    <article id="n-color-network" aria-labelledby="n-network-title">
+      <div class="kicker">[N] 相消染色变体</div>
+      <h2 id="n-network-title">多线索颜色相消网络</h2>
+      <p class="lead">[N] 变体把棋盘按黑白染色：<strong>r+c 为偶数的格子是浅色（权重 +1），奇数是深色（权重 −1）</strong>。每条线索显示的不是邻雷总数，而是邻域内“浅色雷数 − 深色雷数”的<strong>绝对值</strong>。下面这个 7×7 小盘中，三条线索都是 0，两面旗是已确定的雷；问：(5,4) 这一格是什么？</p>
+      <style>
+        .nnet-board{display:grid;grid-template-columns:repeat(7,2.7em);gap:2px;background:#718075;padding:2px;width:max-content;margin:.7em auto}
+        .nnet-board span{display:grid;place-items:center;height:2.7em;font-weight:700;border-radius:2px;font-size:.95rem}
+        .nnet-board .u{background:#dfe6da;color:#9aa79b}
+        .nnet-board .zero{background:#eef0e7;color:#33433a}
+        .nnet-board .flag{background:#574524;color:#fff}
+        .nnet-board .gold{background:#f0d189;border:1px solid #c98a2e}
+        .nnet-board .blue{background:#b7d4ee;border:1px solid #5b87b0}
+        .nnet-board .shared{outline:2px dashed #7a4d05;outline-offset:-2px}
+        .nnet-board .shared.b{outline-color:#1f4e79}
+        .nnet-board .mine{box-shadow:inset 0 0 0 3px #b03a2e;color:#7d1f16}
+        .nnet-board .safe{box-shadow:inset 0 0 0 3px #175944;color:#0f3d2e}
+        .nnet-legend{display:flex;flex-wrap:wrap;gap:.4em 1.1em;justify-content:center;margin:.6em auto 0;font-size:.86rem;color:var(--muted)}
+        .nnet-legend i{width:1.05em;height:1.05em;border-radius:3px;display:inline-block;border:1px solid #93a093;margin-right:.35em;vertical-align:-2px}
+        .nnet-step{border-left:3px solid var(--green);padding:.2em 0 .2em .9em;margin:.7em 0;color:var(--ink)}
+      </style>
+      <figure class="figure">
+        <div class="nnet-board" role="img" aria-label="三条零线索连成的颜色相消网络：上零线索邻接两面浅色格与两格深色共享组，中零线索连接上下两组，下零线索邻接目标深色单格和浅色两格组。">
+          <span class="u">·</span><span class="u">·</span><span class="flag">旗</span><span class="zero">0</span><span class="gold">a</span><span class="u">·</span><span class="u">·</span>
+          <span class="u">·</span><span class="u">·</span><span class="blue shared">b</span><span class="gold shared">c</span><span class="blue shared">b</span><span class="u">·</span><span class="u">·</span>
+          <span class="u">·</span><span class="u">·</span><span class="gold shared">d</span><span class="zero">0</span><span class="gold shared">d</span><span class="u">·</span><span class="u">·</span>
+          <span class="u">·</span><span class="u">·</span><span class="flag">旗</span><span class="zero">0</span><span class="blue shared b">e</span><span class="u">·</span><span class="u">·</span>
+          <span class="u">·</span><span class="u">·</span><span class="gold safe">空</span><span class="blue mine">雷</span><span class="gold safe">空</span><span class="u">·</span><span class="u">·</span>
+          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+        </div>
+        <div class="nnet-legend">
+          <span><i style="background:#f0d189;border-color:#c98a2e"></i>浅色组（+）</span>
+          <span><i style="background:#b7d4ee;border-color:#5b87b0"></i>深色组（−）</span>
+          <span><i style="background:#fffdf5;border:2px dashed #7a4d05"></i>多线索共有</span>
+          <span><i style="background:#eef0e7;box-shadow:inset 0 0 0 2px #175944"></i>推出为空</span>
+          <span><i style="background:#b7d4ee;box-shadow:inset 0 0 0 2px #b03a2e"></i>推出为雷</span>
+        </div>
+        <figcaption>同字母是同一组：<b>b</b> 是上、中两条 0 共有的两格深色组，<b>c</b> 是它们共有的一格浅色；<b>d</b> 是中、下两条 0 共有的两格浅色组，<b>e</b> 是共有的一格深色。a 只被上 0 看到，“雷”格只被下 0 看到。</figcaption>
+      </figure>
+      <p>把每个颜色组的雷数记作一个计数（组内格子对称，只需数几颗，不用排具体位置）。三条 0 的带符号和都必须为 0；两面旗各贡献固定偏移。设 a、c 各为 0/1，b 组两格的雷数为 1 或 2，d 组两格雷数为 0..2，e 与目标各为 0/1：</p>
+      <div class="nnet-step">上 0：旗 +1，故 <strong>b = 1 + a + c</strong>。</div>
+      <div class="nnet-step">中 0 里 b、c 相减、d、e 相加，代入上式后得到 <strong>d − e = 2 + a</strong>。d 只有两格、e 只有一格，左边最大就是 2，所以只能 <strong>a = 0、d = 2（d 两格全雷）、e = 0（e 为空）</strong>。</div>
+      <div class="nnet-step">下 0：旗 −1，d 已占满贡献 +2、e 为 0，剩下 <strong>目标格必须贡献 −1</strong>；它是深色单格，所以 <strong>(5,4) 必为雷</strong>，同属下 0 独有的浅色两格被夹到 0，<strong>(5,3)、(5,5) 全空</strong>。</div>
+      <p>这就是<strong>多线索颜色相消网络</strong>（算子 <code>n-network-cancel</code>）：先按“被哪几条线索共同看到 × 颜色”把未知格分成组计数；同一条格被多条线索看到时，在各带符号和里同号出现，联立相消；再用每组的容量上界做夹逼。只有当目标格所在组在<strong>所有可行组计数</strong>中都恒为 0 或满额时才定格——满额则整组是雷，0 则整组为空。上图同时展示了两个方向：深色单格被钉成雷、浅色两格被钉成空；把浅深两色对调，带符号和整体变号而绝对值不变，结论对称成立。</p>
+      <p class="rule">证书只保存线索、分组、固定偏移与钉定组；校验器从当前盘面独立重算分解并枚举全部可行组计数（带区间剪枝）逐字段比对。图卡不展示两个符号方向，也不罗列排列。线索越多、网络越大时，变量仍是组计数而不是逐格掩码，因此 11 条线索、28 格并集也能在数毫秒内完成。</p>
+    </article>
+    <article id="x-cross-line" aria-labelledby="x-cross-title">
+      <div class="kicker">[X] 十字线变体</div>
+      <h2 id="x-cross-title">十字线零、满额与共有臂段</h2>
+      <p class="lead">[X] 变体里，一个数字数的不是周围八格，而是以自身为中心、<strong>横纵各延伸两格的十字线</strong>上的雷数：中心格加上下左右各两格，内部最多 9 格，贴边时自动裁短。下面的小棋盘都按这个规则读数。</p>
+      <style>
+        .xboard{display:grid;gap:2px;background:#718075;padding:2px;width:max-content;margin:.4em auto}
+        .xboard.s5{grid-template-columns:repeat(5,2.55em)}
+        .xboard.s6{grid-template-columns:repeat(6,2.55em)}
+        .xboard span{display:grid;place-items:center;height:2.55em;font-weight:700;border-radius:2px;font-size:.92rem}
+        .xboard .u{background:#dfe6da;color:#9aa79b}
+        .xboard .zero{background:#eef0e7;color:#33433a}
+        .xboard .clue{background:#f0d189;color:#4a3a12;border:1px solid #c98a2e}
+        .xboard .vision{outline:2px dashed #c98a2e;outline-offset:-2px}
+        .xboard .safe{background:#dcefe6;box-shadow:inset 0 0 0 3px #175944;color:#0f3d2e}
+        .xboard .mine{background:#e7c9c4;box-shadow:inset 0 0 0 3px #b03a2e;color:#7d1f16}
+        .xboard .shared{outline:2px dashed #7a4d05;outline-offset:-3px}
+        .x-legend{display:flex;flex-wrap:wrap;gap:.4em 1.1em;justify-content:center;margin:.6em auto 0;font-size:.86rem;color:var(--muted)}
+        .x-legend i{width:1.05em;height:1.05em;border-radius:3px;display:inline-block;border:1px solid #93a093;margin-right:.35em;vertical-align:-2px}
+        .x-duo{display:flex;flex-wrap:wrap;gap:1.2em;justify-content:center}
+        .x-duo figure{margin:0;text-align:center}
+      </style>
+
+      <h3>一条十字线显示 0：线上未知格全空</h3>
+      <p>左图是 5×5 小盘，第三行第一列的线索是 <strong>0</strong>。它的十字线是金色虚线框住的七格（含线索自己）。问题：标 A–F 的六个未知格是什么？</p>
+      <figure class="figure">
+        <div class="xboard s5" role="img" aria-label="5×5 棋盘，第三行第一列是 0，十字线覆盖第一列全部五格和第三行前三格；六个臂端未知格标 A 到 F。">
+          <span class="vision u">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="vision u">B</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="vision clue">0</span><span class="vision u">C</span><span class="vision u">D</span><span class="u">·</span><span class="u">·</span>
+          <span class="vision u">E</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="vision u">F</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+        </div>
+        <div class="x-legend"><span><i style="background:#f0d189;border-color:#c98a2e"></i>线索</span><span><i style="background:rgba(201,138,46,.25);border:2px dashed #c98a2e"></i>十字线视野</span><span><i style="background:#dfe6da"></i>未定 A–F</span></div>
+        <figcaption>0 的意思是整条十字线上一颗雷都没有。A–F 都在这条线上，所以它们<strong>全部为空</strong>——不用逐个假设，也不用列排列。</figcaption>
+      </figure>
+
+      <h3>角线索容量占满：四个臂全是雷（对称方向）</h3>
+      <p>把局面翻到雷的方向：左上角线索是 <strong>4</strong>，贴边裁剪后十字线只有中心加四个臂格，而这四个臂恰好都还没翻开。要凑够 4 颗雷，四个臂必须<strong>全部是雷、容量占满</strong>。</p>
+      <figure class="figure">
+        <div class="x-duo">
+          <figure>
+            <div class="xboard s5" role="img" aria-label="角线索 4，四个十字臂未知格 M1 到 M4，推出全部为雷。">
+              <span class="clue">4</span><span class="mine">雷</span><span class="mine">雷</span><span class="u">·</span><span class="u">·</span>
+              <span class="mine">雷</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="mine">雷</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+            </div>
+            <figcaption>满额方向：4 个臂格要放 4 颗雷。</figcaption>
+          </figure>
+          <figure>
+            <div class="xboard s5" role="img" aria-label="同形状角线索 0，四个十字臂推出全部为空。">
+              <span class="clue">0</span><span class="safe">空</span><span class="safe">空</span><span class="u">·</span><span class="u">·</span>
+              <span class="safe">空</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="safe">空</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+            </div>
+            <figcaption>零额方向：同一形状，0 要求四个臂全空。</figcaption>
+          </figure>
+        </div>
+        <div class="x-legend"><span><i style="background:#e7c9c4;box-shadow:inset 0 0 0 2px #b03a2e"></i>推出为雷</span><span><i style="background:#dcefe6;box-shadow:inset 0 0 0 2px #175944"></i>推出为空</span></div>
+      </figure>
+
+      <h3>两条对齐线索的共有臂段</h3>
+      <p>下图是 6×6 小盘。上方线索 <strong>2</strong> 在第二行第一列，它的横臂已经是两个翻开的 0，竖臂顶端也是 0；扣掉这些已知安全格，它只剩 <strong>S1、S2</strong> 两个未知格，却要数到 2 颗雷——所以 <strong>S1、S2 必须全是雷</strong>。这两格同时也在下方线索 <strong>2</strong>（第五行第一列）的十字线上，是两条线的<strong>共有臂段</strong>。下方线索已经从共有臂段数到 2 颗雷，它独有的 <strong>E1、E2、E3</strong> 于是全空。</p>
+      <figure class="figure">
+        <div class="xboard s6" role="img" aria-label="6×6 棋盘：上方线索 2 的已知 0 臂排除后，共有臂段 S1 S2 必须全雷；下方线索 2 已被这两颗雷占满，独有臂 E1 E2 E3 全空。">
+          <span class="zero">0</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="clue">2</span><span class="zero">0</span><span class="zero">0</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="mine shared">S1</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="mine shared">S2</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="clue">2</span><span class="safe">E1</span><span class="safe">E2</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="safe">E3</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+        </div>
+        <div class="x-legend">
+          <span><i style="background:#f0d189;border-color:#c98a2e"></i>线索</span>
+          <span><i style="background:#eef0e7"></i>已知安全</span>
+          <span><i style="background:#e7c9c4;box-shadow:inset 0 0 0 2px #b03a2e"></i>共有臂段占满→雷</span>
+          <span><i style="background:#dcefe6;box-shadow:inset 0 0 0 2px #175944"></i>独有臂→空</span>
+        </div>
+        <figcaption>虚线描出的 S1、S2 是两条十字线共同看到的臂段。先由上线的容量把它占满，再用下线把它独有的 E 组排空——每一步都能对着格子直接数。</figcaption>
+      </figure>
+      <p>这就是<strong>十字线组计数网络</strong>（算子 <code>x-clue-fill</code> 与 <code>x-network</code>）：把所有未知格按“被哪几条线索的十字线共同看到”分组，每组雷数只能在 0 到组格数之间；每条线索给出一个精确计数等式，[R] 总雷数还可以把所有十字线之外的未知格合成一个“外部组”联立。只有当某一组在<strong>所有可行摆法</strong>里都恒为 0（全空）或恒为满额（全雷）时才定格。把雷与空对调，夹到 0 与夹到满额两个方向对称成立。线索多、网络大时变量仍是组计数；复杂网络会拆成 2–4 张有序卡，每张只讲一个容量结论。证书只保存线索、分组与钉定组，校验器从当前盘面独立重算全部可行组计数，不采信证书自报。</p>
+    </article>
+
+    <article id="x-quota-fill" aria-labelledby="x-quota-title">
+      <div class="kicker">[X] 十字线变体 · 容量闭合</div>
+      <h2 id="x-quota-title">私有臂段定额占满</h2>
+      <p class="lead">先记住 [X] 规则：数字数自身十字线（横纵各两格）里的雷，[R] 给全盘总雷数。下图是一张 8×8 小盘，旗是已确定的雷，金色数字是线索，A–C 是三条线索各自<strong>只被自己看到</strong>的私有臂段，O 在三条十字线之外。问：O 这格是什么？</p>
+      <style>
+        .qboard{display:grid;gap:2px;background:#718075;padding:2px;width:max-content;margin:.4em auto}
+        .qboard.s8{grid-template-columns:repeat(8,2.35em)}
+        .qboard.s5{grid-template-columns:repeat(5,2.55em)}
+        .qboard span{display:grid;place-items:center;height:2.35em;font-weight:700;border-radius:2px;font-size:.86rem}
+        .qboard.s5 span{height:2.55em;font-size:.92rem}
+        .qboard .u{background:#dfe6da;color:#9aa79b}
+        .qboard .clue{background:#f0d189;color:#4a3a12;border:1px solid #c98a2e}
+        .qboard .flag{background:#e7c9c4;color:#7d1f16}
+        .qboard .pa{background:#cfe3f2;color:#15435f;outline:2px solid #3b7ea1;outline-offset:-2px}
+        .qboard .pb{background:#d9eccf;color:#27501f;outline:2px solid #5a8f3c;outline-offset:-2px}
+        .qboard .pc{background:#ecd9f0;color:#5b2a6b;outline:2px solid #8a4fa3;outline-offset:-2px}
+        .qboard .pe{background:#f6e0c8;color:#7a4a12;outline:2px solid #c98a2e;outline-offset:-2px}
+        .qboard .mine{background:#e7c9c4;color:#7d1f16;box-shadow:inset 0 0 0 3px #b03a2e}
+        .qboard .safe{background:#dcefe6;color:#0f3d2e;box-shadow:inset 0 0 0 3px #175944}
+        .qboard .derived-safe{background:#dcefe6;color:#0f3d2e;box-shadow:inset 0 0 0 3px #175944}
+        .qboard .derived-mine{background:#e7c9c4;color:#7d1f16;box-shadow:inset 0 0 0 3px #b03a2e}
+        .q-legend{display:flex;flex-wrap:wrap;gap:.4em 1.1em;justify-content:center;margin:.6em auto 0;font-size:.86rem;color:var(--muted)}
+        .q-legend i{width:1.05em;height:1.05em;border-radius:3px;display:inline-block;border:1px solid #93a093;margin-right:.35em;vertical-align:-2px}
+      </style>
+      <figure class="figure">
+        <div class="qboard s8" role="img" aria-label="8×8 棋盘：三条角边线索各有一个私有臂段 A、B、C，段内各有三格；O 在十字线并集之外，推出为空。">
+          <span class="clue">2</span><span class="flag">旗</span><span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="flag">旗</span><span class="pb">B</span><span class="clue">2</span>
+          <span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="pb">B</span>
+          <span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="pb">B</span>
+          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="derived-safe">O</span><span class="u">·</span>
+          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="pc">C</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="flag">旗</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="clue">2</span><span class="pc">C</span><span class="pc">C</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+        </div>
+        <div class="q-legend">
+          <span><i style="background:#f0d189;border-color:#c98a2e"></i>线索</span>
+          <span><i style="background:#e7c9c4"></i>已知旗雷</span>
+          <span><i style="background:#cfe3f2"></i>私有段 A</span>
+          <span><i style="background:#d9eccf"></i>私有段 B</span>
+          <span><i style="background:#ecd9f0"></i>私有段 C</span>
+          <span><i style="background:#dcefe6"></i>推出 O 为空</span>
+        </div>
+        <figcaption>三条线索读数都是 2，各自十字里已有 1 面旗，所以<strong>还差的 1 颗只能落在自己的私有段</strong>：A、B、C 各恰有 1 雷（不指定具体哪格）。</figcaption>
+      </figure>
+      <p>全盘共 6 颗雷，盘上已有 3 面旗，所以所有未知格里还要放 <strong>3 颗</strong>。而 A、B、C 三段已经被钉死要放 <strong>1+1+1=3 颗</strong>——两边名额正好相等。三段两两不相交，已经把剩余名额<strong>全部占满</strong>，于是并集之外的 O <strong>一颗雷也放不下，只能为空</strong>。这就是“私有臂段定额占满”：关键不是某一段里哪格是雷，而是各段定额之和恰好闭合了总额。</p>
+      <p>这个数法与线索条数无关：两条、七条或更多条私有段，只要每条的剩余名额都由它独有的段承担、且定额之和正好等于总额剩余名额，段外所有格子就一起为空。删去总额（少了“名额上界”）或删掉任意一条线索（少一份定额），闭合立即不成立。</p>
+      <figure class="figure">
+        <div class="x-duo">
+          <figure>
+            <div class="qboard s5" role="img" aria-label="雷方向小盘：线索 2 旁有一面旗，私有段 A 恰有一雷；总额 3 留出的最后一个名额只能落在外部 O，O 推出为雷。">
+              <span class="clue">2</span><span class="flag">旗</span><span class="pa">A</span><span class="u">·</span><span class="u">·</span>
+              <span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="derived-mine">O</span>
+            </div>
+            <figcaption>雷方向：私有段占 1 颗后，剩余名额恰好等于外部 O 的一格容量，O 被<strong>填满为雷</strong>。</figcaption>
+          </figure>
+          <figure>
+            <div class="qboard s5" role="img" aria-label="同一形状的空方向：私有段定额之和等于全部剩余名额，外部 O 推出为空。">
+              <span class="clue">2</span><span class="flag">旗</span><span class="pa">A</span><span class="u">·</span><span class="u">·</span>
+              <span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="derived-safe">O</span>
+            </div>
+            <figcaption>空方向：名额被私有段全部占满，O <strong>全空</strong>。两个方向用的是同一条闭合关系。</figcaption>
+          </figure>
+        </div>
+      </figure>
+    </article>
+
+    <article id="x-exactly-one-star" aria-labelledby="x-star-title">
+      <div class="kicker">[X] 十字线变体 · 容量夹逼</div>
+      <h2 id="x-star-title">等一星簇与名额夹逼</h2>
+      <p class="lead">有时几条线索围绕同一个<strong>中心格 C</strong>，每条线索的未知格恰好是“中心 + 一片叶段”，读数要求这一对里有固定数量的雷。下图是 9×9 小盘：A、B 是两条角线索各自钉死的<strong>基数段</strong>（各恰 1 雷），C 是中心，D/E/F 是三片叶段，G 是所有十字线之外唯一的余量格。问：C 和 G 是什么？</p>
+      <figure class="figure">
+        <div class="qboard s8" style="grid-template-columns:repeat(9,2.15em)" role="img" aria-label="9×9 棋盘：基数段 A、B 各三格；中心 C 位于第四行第四列；三片叶 D、E、F 分别与 C 被同一条线索配对；G 是唯一外部余量格。">
+          <span class="clue">2</span><span class="flag">旗</span><span class="pb">A</span><span class="pa">D</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="pb">A</span><span class="u">·</span><span class="u">·</span><span class="clue">1</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="pb">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="pa">F</span><span class="clue">1</span><span class="u">·</span><span class="pc">C</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="pa">G</span>
+          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="clue">1</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="pb">B</span><span class="u">·</span><span class="u">·</span>
+          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="pe">E</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="flag">旗</span><span class="u">·</span>
+          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="pb">B</span><span class="pb">B</span><span class="clue">2</span>
+        </div>
+        <div class="q-legend">
+          <span><i style="background:#f0d189;border-color:#c98a2e"></i>线索</span>
+          <span><i style="background:#d9eccf"></i>基数段 A/B（各 1 雷）</span>
+          <span><i style="background:#ecd9f0"></i>中心 C</span>
+          <span><i style="background:#cfe3f2"></i>叶段 D/E/F</span>
+          <span><i style="background:#f3e2c7"></i>余量格 G</span>
+        </div>
+        <figcaption>三条 <strong>1</strong> 号线索分别把 C 与 D、C 与 E、C 与 F 绑成“这一对恰有 1 雷”。</figcaption>
+      </figure>
+      <p>基数段 A、B 已经固定占了 2 个名额。三片叶与中心配对，使整个星簇的雷数只有两档：<strong>C 为空时</strong>，三片叶各补 1 雷，星簇共 3 颗；<strong>C 为雷时</strong>，三片叶都不能再有雷，星簇只有 C 这 1 颗。总额 7、盘上已有 2 旗，未知格共剩 5 个名额。</p>
+      <p>把名额按“基数段 + 星簇 + 余量格 G”数完：若 C 为雷，星簇只占 1 颗，扣掉基数段的 2 颗后还缺 <strong>2</strong> 颗，只能压到唯一的余量格 G 上，可 G 只有一格、最多 1 颗——<strong>容量装不下</strong>。所以 C 必空，D/E/F 都是雷，星簇正好占 3 颗用掉全部剩余名额，G 随之清空。</p>
+      <figure class="figure">
+        <div class="x-duo">
+          <figure>
+            <div class="qboard s5" role="img" aria-label="空方向：中心 C 空，三叶全雷，余量 G 空。">
+              <span class="u">基</span><span class="u">基</span><span class="mine">叶</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="mine">叶</span><span class="u">·</span><span class="u">·</span>
+              <span class="mine">叶</span><span class="u">·</span><span class="safe">C 空</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="derived-safe">G 空</span>
+            </div>
+            <figcaption>总额 7：中心空 → 三叶雷 → G 空。</figcaption>
+          </figure>
+          <figure>
+            <div class="qboard s5" role="img" aria-label="雷方向：总额少一颗时，中心 C 为雷，三叶全空，余量 G 为雷。">
+              <span class="u">基</span><span class="u">基</span><span class="safe">叶</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="safe">叶</span><span class="u">·</span><span class="u">·</span>
+              <span class="safe">叶</span><span class="u">·</span><span class="derived-mine">C 雷</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="derived-mine">G 雷</span>
+            </div>
+            <figcaption>总额 6（剩余 4）：中心空的一档装不下，中心为雷 → 叶空、G 被填满。</figcaption>
+          </figure>
+        </div>
+      </figure>
+      <p>这是正向的<strong>容量夹逼</strong>：不是假设中心是雷再找矛盾，而是把守恒名额在“基数段、星簇两档、余量格容量”之间闭合，只有一档装得下。叶线索可以是任意多条（三条、四条……），每条都必须与中心成对；删掉任意一条，星簇的档数就会变多，夹逼失效。余量格若不止一格、容量足够大，差额就能被接住，结论也不再成立。</p>
+    </article>
+
+    <article id="outside-checkerboard" aria-labelledby="checker-title">
+      <div class="kicker">01 / [O] 外部</div>
+      <h2 id="checker-title">2×2 不能雷空交错</h2>
+      <p class="lead">A 和 B 斜对着，都是空格。另外两个角 P、Q，能同时放雷吗？</p>
+      <p>先找一条从 A 到 B、不重复经过同一格的空路。图中绿线是其中一种走法。点下面三步，看这条路把哪个角围住了。</p>
+      <fieldset class="figure"><legend>分步看图</legend>
+        <input class="selector" type="radio" name="drawing" id="path" checked><label for="path">① 找空路</label>
+        <input class="selector" type="radio" name="drawing" id="loop"><label for="loop">② 补虚线</label>
+        <input class="selector" type="radio" name="drawing" id="inside"><label for="inside">③ 看圈内</label>
+        <svg class="diagram" viewBox="0 0 380 178" role="img" aria-labelledby="loop-title loop-desc">
+          <title id="loop-title">用空路和一条辅助线围出一个圈</title>
+          <desc id="loop-desc">A 是左上角空格，B 是右下角空格。示例空路从 A 向上，绕过右边到 B。用对角虚线连接 A、B 后，右上角 P 位于圈内，左下角 Q 位于圈外。</desc>
+          <defs><pattern id="grid" x="36" y="10" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M0 48V0H48" fill="none" stroke="#cbd0c3" stroke-width="1.4"/></pattern></defs>
+          <rect x="36" y="10" width="192" height="144" fill="url(#grid)" stroke="#b8c0b1"/>
+          <rect x="84" y="58" width="96" height="96" fill="none" stroke="#697568" stroke-width="1.5"/>
+          <path class="loop-fill" d="M108 82V34H204V130H156Z" fill="#efd499" fill-opacity=".7"/>
+          <path d="M108 82V34H204V130H156" fill="none" stroke="#247456" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+          <g class="guide"><path d="M108 82L156 130" stroke="#99651b" stroke-width="3" stroke-dasharray="5 3"/></g>
+          <g class="opposite"><path d="M108 130L156 82" stroke="#5b5963" stroke-width="1.6" stroke-dasharray="2 4"/><circle cx="132" cy="106" r="4" fill="#80521b"/></g>
+          <g fill="#175944"><circle cx="108" cy="82" r="11"/><circle cx="156" cy="130" r="11"/></g>
+          <g text-anchor="middle" font-size="14" font-weight="700" fill="white"><text x="108" y="87">A</text><text x="156" y="135">B</text></g>
+          <g fill="#fffdf5" stroke="#566455" stroke-width="1.5"><circle cx="156" cy="82" r="10"/><circle cx="108" cy="130" r="10"/></g>
+          <g text-anchor="middle" font-size="13" fill="#29362d"><text x="156" y="87">P</text><text x="108" y="135">Q</text></g>
+          <g font-size="13" fill="#304638"><path d="M246 58h24" stroke="#247456" stroke-width="4"/><text x="278" y="63">示例空路</text>
+          <g class="guide"><path d="M246 88h24" stroke="#99651b" stroke-width="3" stroke-dasharray="5 3"/><text x="278" y="93">辅助线 AB</text></g>
+          <g class="opposite"><path d="M246 118h24" stroke="#5b5963" stroke-width="2" stroke-dasharray="2 4"/><text x="278" y="123">另一对角线</text></g></g>
+        </svg>
+        <div class="captions" aria-live="polite">
+          <p class="cap s1">沿绿色实线从 A 走到 B。这是一条示例空路；棋盘上的实际路线可以更长。</p>
+          <p class="cap s2">用虚线连接 A 和 B，实线和虚线就合成了一个圈。虚线是画在纸上的辅助线，不是一步合法走法。</p>
+          <p class="cap s3">在这条示例空路下，P 被圈在里面，不能放雷。换一条空路，被圈住的也可能是 Q。</p>
+        </div>
+      </fieldset>
+      <p>按图补上虚线 AB。圈内的 P 要通到板外，就得穿过圈：绿线上都是空格，雷路不能踩；虚线穿过方块中央，雷路沿上下左右走也跨不过去。所以<strong>图中的 P 只能是空格</strong>。</p>
+      <details><summary>空路换个方向绕，还能得出什么？</summary><p>若空路本身经过 P 或 Q，那一格已经是空格。否则，连起 P、Q 的短线只在方块中心与圈相交一次：它穿过虚线 AB，没有碰到沿格心横竖行走的空路。因此 P、Q 分处圈的两侧，里面的那一格不能是雷。路线换了，里面的是哪一格可能会换。</p></details>
+      <p class="rule"><strong>P、Q 至少一个为空。</strong>已经知道 P 是雷，就能点开 Q；两个都未定时，还不能任选一个点开。反过来看，两个对角都是雷，另外两个角就至少有一颗雷。</p>
+    </article>
+    <article id="outside-mine-exit" aria-labelledby="exit-title">
+      <div class="kicker">02 / [O] 外部</div>
+      <h2 id="exit-title">雷路的唯一出口</h2>
+      <p class="lead">每颗雷都要沿雷路通到板边。图里的 B 不在板边：如果 B 是雷，它的第一步能往哪走？</p>
+      <div class="example figure"><div class="cross" role="img" aria-label="B 的上、左、右是空格，下方为未定格 A"><span style="grid-column:2">空</span><span style="grid-column:1">空</span><b>B</b><span>空</span><i style="grid-column:2">A</i></div>
+      <p>用手指从 B 往外走一步。[O] 中的雷要连到板边，第一步只能走向另一颗雷。三个方向都走不通，唯一能走的是 A。</p></div>
+      <p><strong>若 B 是雷，A 就是雷。</strong>注意这个“若”：B 还没确定时，光凭这张图不能给 A 插旗。若 B 已经插旗，才能跟着给 A 插旗。</p>
+      <p><strong>把 B 换成一片区域。</strong>先确认区域不碰板边，而且里面至少有一颗雷。再沿边界找出口：只有 A 能走，就给 A 插旗；若有两个出口，只能确定两者中至少一格有雷。这里不必知道区内哪一格是雷。</p>
+      <details><summary>空格也有“唯一出口”吗？</summary>
+        <div class="example figure"><div class="cross" role="img" aria-label="B 的上、左、右是旗，下方是 A"><span class="flag" style="grid-column:2">旗</span><span class="flag" style="grid-column:1">旗</span><b>B</b><span class="flag">旗</span><i style="grid-column:2">A</i></div><p>若 B 是空格，它要连到区外的已知空格，只能先经过 A，所以 A 也为空。空路不能借板外绕过去。</p></div>
+      </details>
+    </article>
+    <article id="outside-corner-majority" aria-labelledby="corner-title">
+      <div class="kicker">03 / [O] 外部</div>
+      <h2 id="corner-title">三格定拐角</h2>
+      <p class="lead">左图已知一角为空，其余三格至少有两颗雷。沿着棕色折线看：哪一格一定要插旗？</p>
+      <p>先用一条 [O] 规律：<a href="#outside-checkerboard">2×2 不能雷空交错</a>。因此方块里有两颗或更多雷时，其中一定有两颗共用一条边：只有单独占据一条对角线的两颗雷才不共边。</p>
+      <figure class="figure">
+        <svg viewBox="0 0 286 135" role="img" aria-labelledby="corner-fig-title" style="display:block;width:100%;max-width:32rem;margin:auto">
+          <title id="corner-fig-title">两种对称情形：左上角已知，另三格排成 L，两条相邻边都经过右下角。</title>
+          <g transform="translate(5 25)"><text x="59" y="-7" text-anchor="middle">至少两个雷格</text>
+            <rect width="116" height="104" fill="#efece1" stroke="#776f61"/><path d="M58 0v104 M0 52h116" stroke="#776f61"/>
+            <path d="M87 26v52H29" fill="none" stroke="#ad7438" stroke-width="5" stroke-linecap="round"/>
+            <g text-anchor="middle" font-size="15"><text x="29" y="31">已知空</text><text x="87" y="18">?</text><text x="29" y="99">?</text>
+            <rect x="66" y="63" width="43" height="28" rx="5" fill="#273c35"/><text x="87" y="83" fill="white">必雷</text></g></g>
+          <g transform="translate(163 25)"><text x="59" y="-7" text-anchor="middle">至少两个空格</text>
+            <rect width="116" height="104" fill="#efece1" stroke="#776f61"/><path d="M58 0v104 M0 52h116" stroke="#776f61"/>
+            <path d="M87 26v52H29" fill="none" stroke="#ad7438" stroke-width="5" stroke-linecap="round"/>
+            <g text-anchor="middle" font-size="15"><text x="29" y="31">已知雷</text><text x="87" y="18">?</text><text x="29" y="99">?</text>
+            <rect x="66" y="63" width="43" height="28" rx="5" fill="#273c35"/><text x="87" y="83" fill="white">必空</text></g></g>
+        </svg>
+        <figcaption>沿左图的折线看：三格间只有两条共边，两条都经过右下角。要放下相连的雷，右下角一定有雷。右图把雷和空互换，同一个拐角就一定为空。两侧的问号仍不用猜。</figcaption>
+      </figure>
+    </article>
+    <article id="outside-path-quota"><div class="kicker">04 / [O] 外部</div><h2>路径占位：两个空格能连多远？</h2>
+      <p class="lead">在 [O] 扫雷里，所有空格必须连成一片。从一个空格到另一个空格，只能上下左右走，每一步都得踩在空格上。</p>
+      <h3>只有两个蓝格能留空。空路走得到 A 吗？</h3>
+      <p>下面是完整棋盘。八个蓝格里有六颗雷。试着从任意一个「空」出发，往 A 走；每踩一个蓝格就数一下，A 自己也要数。</p>
+      <figure class="figure pq"><figcaption>蓝底：未翻开　空：已知空格　旗：已知雷</figcaption>
+        <input id="pq-a" type="checkbox"><label for="pq-a">显示最少要踩的蓝格数</label>
+        <div class="pq-grid" style="--cols:4" aria-label="左上角 A 距离最近的已知空格三步">
+        <span><i>A</i><b>A·③</b></span><span><i>?</i><b>②</b></span><span><i>?</i><b>②</b></span><span class="flag"><i>旗</i></span>
+        <span><i>?</i><b>②</b></span><span><i>?</i><b>②</b></span><span><i>?</i><b>①</b></span><span class="flag"><i>旗</i></span>
+        <span><i>?</i><b>①</b></span><span><i>?</i><b>①</b></span><span class="open"><i>空</i></span><span class="flag"><i>旗</i></span>
+        <span class="open"><i>空</i></span><span class="open"><i>空</i></span><span class="open"><i>空</i></span><span class="flag"><i>旗</i></span></div>
+      </figure>
+      <p>打开层数：① 紧挨已知空格；走到 ② 至少要用两个蓝格。A 的两个邻居都是 ②，所以从哪边进 A，都要再用第三个蓝格。<strong>只有两格能留空，A 够不着，必是雷。</strong></p>
+      <h3>换成雷，要连到哪里？</h3>
+      <p>[O] 还规定：每颗雷都要沿着上下左右相邻的雷，一直连到棋盘边缘。看下面这张完整的棋盘：全盘至多两雷，最中间的 B 能是雷吗？</p>
+      <figure class="figure pq"><figcaption>蓝底都是未翻开的格。最外一圈就是棋盘边缘。</figcaption>
+        <input id="pq-b" type="checkbox"><label for="pq-b">显示连到边缘最少需要几颗雷</label>
+        <div class="pq-grid" style="--cols:5" aria-label="五乘五棋盘，中心 B 到任一边缘至少需要三颗相连的雷">
+        <span><i>?</i><b>①</b></span><span><i>?</i><b>①</b></span><span><i>?</i><b>①</b></span><span><i>?</i><b>①</b></span><span><i>?</i><b>①</b></span>
+        <span><i>?</i><b>①</b></span><span><i>?</i><b>②</b></span><span><i>?</i><b>②</b></span><span><i>?</i><b>②</b></span><span><i>?</i><b>①</b></span>
+        <span><i>?</i><b>①</b></span><span><i>?</i><b>②</b></span><span><i>B</i><b>B·③</b></span><span><i>?</i><b>②</b></span><span><i>?</i><b>①</b></span>
+        <span><i>?</i><b>①</b></span><span><i>?</i><b>②</b></span><span><i>?</i><b>②</b></span><span><i>?</i><b>②</b></span><span><i>?</i><b>①</b></span>
+        <span><i>?</i><b>①</b></span><span><i>?</i><b>①</b></span><span><i>?</i><b>①</b></span><span><i>?</i><b>①</b></span><span><i>?</i><b>①</b></span></div>
+      </figure>
+      <p>从 B 往任何一边走，都要经过 <strong>B 本身 → 旁边一格 → 边缘一格</strong>。要连成雷路，这三格都得是雷。全盘至多两雷，所以 <strong>B 是空格</strong>。</p>
+      <p class="rule">如果线索只说「蓝区至多两雷」，就只数路线经过的<strong>蓝色未定格</strong>。例如一条路线经过「蓝、白、白、蓝」四格，即使四格都必须是雷，也只用了蓝区里的两颗雷。只要还有这样的绕路，就不能用这条线索排除它。</p>
+      <h3>一个空格也可以是路的尽头</h3>
+      <p>下面截取棋盘左下角；左侧和下侧就是板边。贴边的 4 旁边只有五格，其中四格是雷。它只有一个空邻居，所以一条不走回头路的空路可以在那里结束，却不能从那里穿过。用手盖住这个 4：其他空格仍须彼此连通。</p>
+      <figure class="figure"><div class="mini-board" style="--n:5" role="img" aria-label="左下角局部，目标 A 正上方是贴边的 4。上下两层可选位置用圈号标出。">
+        <span class="unknown">·</span><span class="flag">旗</span><span class="unknown">·</span><span class="unknown">·</span><span class="unknown">·</span>
+        <span class="open">4</span><span class="unknown">·</span><span class="unknown">·</span><span class="unknown">·</span><span class="unknown">·</span>
+        <span class="unknown">A</span><span class="flag">旗</span><span class="unknown">①</span><span class="unknown">·</span><span class="unknown">·</span>
+        <span class="unknown">B</span><span class="open">4</span><span class="unknown">②</span><span class="flag">旗</span><span class="unknown">·</span>
+        <span class="open">空</span><span class="unknown">②</span><span class="unknown">①</span><span class="unknown">·</span><span class="open">4</span>
+      </div><figcaption>蓝底都是未定格。试着从右下的 4 走到 A：绕得再远，最后仍要进一格①、过一格②，再经过 B。</figcaption></figure>
+      <p>下方的 4 周围有四个空格，左下角已占一个。①、②、B 就用完了另外三个名额，而 A 本身还要占一格。因此 <strong>A 是雷</strong>。</p>
+      <h3>绕开一格要多花几个位置？</h3>
+      <p>下面的三乘三小盘全盘五雷，只剩一个未定格能留空。左右两个「空」经过 A 只需一个空位；用手挡住 A，沿上排绕也得再占两个角。因此 <strong>A 为空</strong>。只从上方的「空」出发分别看左右，会错过这条证明。</p>
+      <figure class="figure"><div class="mini-board" style="--n:3" role="img" aria-label="三乘三完整盘，上、左、右三个边中点安全，中心为 A">
+        <span class="unknown">·</span><span class="open">空</span><span class="unknown">·</span>
+        <span class="open">空</span><span class="unknown">A</span><span class="open">空</span>
+        <span class="unknown">·</span><span class="unknown">·</span><span class="unknown">·</span>
+      </div><figcaption>空路：两端都必须是空格。蓝底为未定格。</figcaption></figure>
+      <p>雷路要连到<strong>任一板边</strong>。下面全盘三雷，中间的旗已占一颗。向上经过 B，再走一格就到边。遮住 B 看另外三个方向：正对着的边格都是空格，到边至少要走三格，剩下两颗雷不够，因此 <strong>B 是雷</strong>。</p>
+      <figure class="figure"><div class="mini-board" style="--n:5" role="img" aria-label="五乘五完整盘，中心是旗，上邻是 B，除上方外的三个边中点都是空格">
+        <span class="unknown">·</span><span class="unknown">·</span><span class="unknown">·</span><span class="unknown">·</span><span class="unknown">·</span>
+        <span class="unknown">·</span><span class="unknown">·</span><span class="unknown">B</span><span class="unknown">·</span><span class="unknown">·</span>
+        <span class="open">空</span><span class="unknown">·</span><span class="flag">旗</span><span class="unknown">·</span><span class="open">空</span>
+        <span class="unknown">·</span><span class="unknown">·</span><span class="unknown">·</span><span class="unknown">·</span><span class="unknown">·</span>
+        <span class="unknown">·</span><span class="unknown">·</span><span class="open">空</span><span class="unknown">·</span><span class="unknown">·</span>
+      </div><figcaption>雷路：可以任选一个出口，不要求两面旗在板内彼此连通。</figcaption></figure>
+      <p class="rule">看路线之前，先排除已经证明不能走的边。例如一组相邻格至多有一颗雷，雷路就不能连续踩组内两格。封边只禁止这一步；尽头只禁止穿行。两者都不等于把那个格子标成相反颜色。</p>
+    </article>
+    <article id="same-state-fill"><div class="kicker">05 / 计数与连通</div><h2>同状态定格</h2>
+      <p class="lead">看棋盘左下角。数字数周围八格的雷，旗是已经确定的雷。先不管怎么走，只看 3 和 5：A 和 C 有没有可能一个是雷、一个是空？</p>
+      <figure class="figure"><div class="mini-board" style="--n:4" role="img" aria-label="棋盘左下角局部，左侧和下侧为盘边；A 和 C 是离开这片区域的两个出口。"><span class="unknown">A</span><span class="flag">旗</span><span class="flag">旗</span><span class="flag">旗</span><span class="open">空</span><span class="open">3</span><span class="open">5</span><span class="unknown">C</span><span class="open">0</span><span class="open">空</span><span class="unknown">B</span><span class="flag">旗</span></div><figcaption>左边和下边都是盘边。蓝格尚未翻开。图外还有已知空格。</figcaption></figure>
+      <p><strong>先找两条线索共同看到的 B。</strong>3 已经挨着两面旗，它还缺的一雷在 A、B 之间。5 已经挨着四面旗，它还缺的一雷在 B、C 之间。A 要和 B 相反，C 也要和 B 相反，因此 <strong>A、C 必定相同</strong>。到这里，还不知道它们是哪一种。</p>
+      <p><strong>再找空路的出口。</strong>[O] 要求空格在盘内连通。左、下是盘边，上面三面旗挡路，右下也是旗；通向图外的空路一定经过 A 或 C。A、C 至少有一个是空格。刚才已经知道它们相同，所以<strong>两个都是空格</strong>。</p>
+      <details><summary>出口之外的格子，也能跟着确定吗？</summary><p>能。若 C 与 D 一雷一空，D 与 E 也一雷一空，E 就和 C 一样。哪怕 E 不是出口，C 确定为空时，E 也就确定了。</p>
+        <div class="example figure"><div class="cross" role="img" aria-label="板内的旗，上下已知为空，左右是同状态的 A 和 C"><span style="grid-column:2">空</span><i style="grid-column:1">A</i><b>旗</b><i>C</i><span style="grid-column:2">空</span></div><p>换成雷路：这面旗在板内，雷路第一步只能走 A 或 C。若已证 A 和 C 相同，两格便都有雷。若上方也未定，就不能这样推，因为雷路还可能向上走。</p></div>
+      </details>
+    </article>
+    <article id="outside-misc"><h2>[O] 杂项</h2>
+      <section aria-labelledby="outside-side-coverage"><h3 id="outside-side-coverage">四邻覆盖斜角</h3>
+      <p>看棋盘顶边的两个数字：<strong>4 正右方的 A 能点开吗？</strong> 数字表示周围八格里的雷数。[O] 还要求所有空格上下左右连成一片，每颗雷也能沿雷格走到板外。</p>
+      <figure class="figure"><div class="mini-board" style="--n:4" role="img" aria-label="顶边局部。B 在 4 正上方，C 在正左方，A 在正右方，正下方是旗。"><span class="open">2</span><span class="open">2</span><span class="unknown">B</span><span class="unknown">?</span><span class="flag">旗</span><span class="unknown">C</span><span class="open">4</span><span class="unknown">A</span><span class="unknown">?</span><span class="unknown">?</span><span class="flag">旗</span><span class="flag">旗</span></div><figcaption>图的上边就是棋盘顶边。旗是已知雷；字母和问号都是未定格。</figcaption></figure>
+      <h4>4 正上方、正下方、正左方、正右方这四格中，至少两格安全</h4>
+      <p>4 的八个邻格里恰好有四个空格。要找出它们能放在哪儿，先单独看一个斜角。</p>
+      <figure class="figure"><div class="example" style="flex-wrap:wrap;justify-content:center">
+        <div><div class="mini-board" style="--n:2" role="img" aria-label="中心和左上角都为空；上、左至少一格为空。"><span class="open">空</span><span class="unknown">正上</span><span class="unknown">正左</span><span class="open">中心</span></div>左图：单看左上角</div>
+        <div><div class="mini-board" style="--n:3" role="img" aria-label="正上方的邻格是②。与它共边的两个斜角是①和③。"><span class="unknown">①</span><span class="unknown">②</span><span class="unknown">③</span><span class="unknown">·</span><span class="open">中心</span><span class="unknown">·</span><span class="unknown">·</span><span class="unknown">·</span><span class="unknown">·</span></div>右图：①、③ 都与 ② 共边</div>
+      </div><figcaption>这两张是位置示意图。右图的圈号只标范围，没有把三个格判为空。</figcaption></figure>
+      <p><strong>先看左图。</strong>中心和左上角都是空格。在这个小方块里，从中心到左上角有两个拐弯处：「正上」和「正左」。按 <a href="#outside-checkerboard">2×2 不能雷空交错</a>，这两个拐弯处至少有一个是空格。其余三个斜角也一样：每个空的斜角，都挨着一个与中心共边的空格。</p>
+      <p><strong>再看右图。</strong>如果四个正方向中只有正上方的②是空格，那么左下角和右下角都不能是空格：它们都不与②共边，也就都没有与它们共边的正方向空格。这样，八个邻格中只有①、②、③可能为空，最多三个。唯一的正方向空格换到其他方向，也是同样的道理。<strong>4 周围有四个空格，因此正上、正下、正左、正右这四格里，至少有两格为空。</strong></p>
+      <h4>A 是空格</h4>
+      <p>回到顶边，找<strong>右边那个 2</strong>。它已经看到一面旗，只差一颗雷；还没翻开的邻格只有 B 和 C。所以 B、C 一雷一空。</p>
+      <p>现在沿着 4 的四条边看：<strong>正上方的 B 和正左方的 C 只有一格安全，正下方是旗。第二个安全格只能是正右方的 A。</strong></p>
+      <details><summary>更多用法：周围有六个空格，或者中心是一面旗呢？</summary>
+      <p>把右图的上排和右列一起圈起来。它们共用右上角，一共只有五格。再改圈上排和下排，两排没有重叠，一共六格。因此，若周围有六个空格，而四个正方向中恰好两格为空，那么这两格必须相对。</p>
+      <p>中心格是已知雷时也一样：例如，周围八格中至少有四颗雷，那么正上、正下、正左、正右这四格中至少有两颗雷。理由相同：一个方向最多只够放三颗。</p></details>
+      </section>
+    </article>
+  </main>
+</div>
+</body>
+</html>
