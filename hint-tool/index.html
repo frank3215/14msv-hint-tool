@@ -363,7 +363,7 @@
   .toast.show { opacity: 1; }
 </style>
 <link rel="stylesheet" href="review.css?v=3">
-<link rel="stylesheet" href="theme.css?v=4">
+<link rel="stylesheet" href="theme.css?v=5">
 <link rel="stylesheet" href="paper.css?v=1">
 </head>
 <body>
@@ -396,7 +396,7 @@
         <p class="hero-lead">把游戏截图拖进来，工具会自动认出棋盘、橄榄色高亮线索和顶部规则条，标出当前最值得处理的格子；每条提示都附一张能对着棋盘逐步核对的证明卡，讲清它到底是雷还是安全格。识别与计算全程在本机浏览器完成，截图不会上传。</p>
         <div class="hero-actions">
           <button type="button" class="primary hero-cta" onclick="document.getElementById('btnPick').click()">选择截图开始</button>
-          <button type="button" class="hero-cta-secondary hero-cta-record" id="btnHeroRecord" title="选择游戏窗口并持续录屏识别：选一次窗口，之后自动抓帧、识别盘面并刷新提示，无需反复截图上传"><span class="rec-dot" aria-hidden="true"></span>选择游戏窗口录制</button>
+          <button type="button" class="hero-cta-secondary" id="btnHeroRecord" title="第一次选择游戏窗口，之后浏览器保持共享；再点此按钮直接抓取最新画面更新盘面，不会重复弹出选择窗口">选择游戏窗口更新盘面</button>
           <a class="hero-wiki" href="proof-wiki.html" target="_blank" rel="noopener noreferrer">或先翻翻推理 Wiki ↗</a>
         </div>
         <ul class="hero-points">
@@ -544,9 +544,9 @@
           <button type="button" id="btnAutoHint">自动计算提示</button>
           <button type="button" id="btnClear">清空我的标注</button>
           <button type="button" id="btnReturn" style="display:none">← 返回标注（继续修改）</button>
-          <label class="watch-toggle" title="勾选后自动识别共享窗口的盘面；取消勾选只暂停追踪，保留屏幕共享"><input type="checkbox" id="optWatch"> 自动追踪游戏窗口</label>
-          <button type="button" id="btnWatchSnap" title="使用浏览器自带的屏幕共享（getDisplayMedia）立即抓取一帧游戏窗口画面并识别盘面（无需开启自动追踪）">手动追踪游戏窗口</button>
-          <button type="button" id="btnWatchStop" style="display:none" title="停止浏览器屏幕共享；之后再次追踪会重新请求选择窗口">停止共享</button>
+          <label class="watch-toggle" hidden title="自动轮询追踪不稳定，入口已隐藏；保留控件与逻辑以便回退"><input type="checkbox" id="optWatch"> 自动追踪游戏窗口</label>
+          <button type="button" id="btnWatchSnap" title="第一次点击选择游戏窗口；选择一次后屏幕共享保持，之后再点直接抓取最新画面更新盘面，不会重复弹出选择窗口">根据游戏窗口更新盘面</button>
+          <button type="button" id="btnWatchStop" style="display:none" title="停止浏览器屏幕共享；之后再次更新盘面需要重新选择窗口">停止共享</button>
           <button type="button" id="btnReplay" class="primary live-only" hidden title="重试同一关并恢复当前旗子和已翻开的格子；如有红色误点会跳过">问心无愧</button>
           <button type="button" id="btnAutoPlay" class="primary live-only" hidden title="每轮批量点击确定格；只有一个确定格且无法一步推出时，记录难题并停下">自动游玩</button>
           <span class="small muted live-only" id="replayInfo" role="status"></span>
@@ -2519,8 +2519,8 @@
     if (sb) sb.style.display = captureLive() ? '' : 'none';
     const btn = $('btnWatchSnap');
     if (btn) btn.title = captureLive()
-      ? '直接抓取当前已共享窗口的一帧画面并识别盘面（不会再次弹出选择窗口）'
-      : '使用浏览器自带的屏幕共享（getDisplayMedia）立即抓取一帧游戏窗口画面并识别盘面（无需开启自动追踪）';
+      ? '共享窗口已保持：直接抓取最新一帧画面更新盘面，不会再次弹出选择窗口'
+      : '第一次点击选择游戏窗口（浏览器屏幕共享 getDisplayMedia）；选择一次后共享保持，之后点击直接更新盘面';
   }
   function releaseCapture() {
     captureStopping = true;
@@ -2534,7 +2534,7 @@
     syncWatchUi();
   }
   function pausedWatchText() {
-    return captureLive() ? '已暂停自动追踪；屏幕共享仍在，可直接恢复或手动抓取' : '已暂停自动追踪';
+    return captureLive() ? '屏幕共享保持中；点击「根据游戏窗口更新盘面」即可抓取最新画面' : '屏幕共享已停止';
   }
   function pauseWatch(msg) {
     watchOn = false;
@@ -2593,7 +2593,7 @@
       if (captureStopping || track.__selfStop || captureStream !== stream) return;
       const btn = $('btnWatchSnap'); if (btn) btn.disabled = false;
       watchSnapBusy = false;
-      stopSharing(watchOn ? '屏幕共享已停止；重新勾选「自动追踪游戏窗口」可再次开始' : '屏幕共享已停止');
+      stopSharing('屏幕共享已结束；点击「根据游戏窗口更新盘面」可重新选择游戏窗口');
     });
     captureStream = stream;
     captureVideo = video;
@@ -2689,9 +2689,9 @@
     const finish = (msg) => {
       watchSnapBusy = false;
       if (btn) btn.disabled = false;
-      // Keep the screen-sharing stream alive for manual grabs so the next click
-      // reuses it without another getDisplayMedia prompt. Use 「停止共享」 to end it.
-      const suffix = captureLive() ? '（屏幕共享保持中，再次点击直接抓取；可点「停止共享」结束）' : '';
+      // Keep the screen-sharing stream alive so every later click reuses it without
+      // another getDisplayMedia prompt; 「停止共享」 ends it and forces re-picking.
+      const suffix = captureLive() ? '（窗口选择已记住，再点本按钮直接更新盘面；可点「停止共享」结束共享）' : '';
       setWatchInfo(msg + suffix);
     };
     try {
@@ -3530,14 +3530,10 @@
   });
   $('btnWatchSnap').addEventListener('click', () => watchSnap());
   $('btnHeroRecord').addEventListener('click', () => {
-    // 复用工具条已有的屏幕共享持续追踪：勾选「自动追踪游戏窗口」即走 change → startWatch()；
-    // 先把盘面面板滚进视口，选窗提示与追踪状态都显示在面板底部 #watchInfo。
+    // 与工具条「根据游戏窗口更新盘面」是同一个一次性手动抓帧动作：首次选择窗口，
+    // 之后复用常驻屏幕共享直接抓帧；不启动已隐藏的自动轮询（startWatch）。
     $('boardPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    const watchCb = $('optWatch');
-    if (watchCb && !watchCb.checked) {
-      watchCb.checked = true;
-      watchCb.dispatchEvent(new Event('change', { bubbles: true }));
-    }
+    watchSnap();
   });
   $('btnReplay').addEventListener('click', restoreGame);
   $('btnAutoPlay').addEventListener('click', toggleAutoPlay);
@@ -3562,7 +3558,7 @@
     setInterval(refreshReplayButton, 15000);
   }
   $('btnWatchStop').addEventListener('click', () => {
-    stopSharing('已停止屏幕共享；再次追踪会重新请求选择窗口');
+    stopSharing('已停止屏幕共享；再次点击「根据游戏窗口更新盘面」需重新选择窗口');
   });
   $('hintList').addEventListener('click', (e) => {
     const proofBtn = e.target.closest('.hint-proof[data-proof-hi]');
