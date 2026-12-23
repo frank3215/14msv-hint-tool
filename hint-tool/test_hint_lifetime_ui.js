@@ -114,7 +114,8 @@ async function test(page, port) {
     await deliver(old);
     assert.equal(await loc('.hint-item[data-hi]').count(), 1);
     assert.match(await loc('.hint-item[data-hi]').innerText(), /必为安全/);
-    assert.equal(await loc('.hint-apply').count(), 0);
+    assert.equal(await loc('.hint-apply').count(), 1);
+    assert.match(await loc('.hint-apply').getAttribute('title'), /安全/);
     assert.equal(await page.evaluate(() => fallbackCalls.length), 0);
     await total(1);
   }

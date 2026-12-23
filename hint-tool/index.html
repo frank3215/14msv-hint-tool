@@ -21,6 +21,10 @@
   if (location.origin === 'http://127.0.0.1:8769' || location.origin === 'http://localhost:8769') {
     document.documentElement.classList.add('live-origin');
   }
+  // 线上静态源（GitHub Pages 等）默认关闭「点击盘面格子标注雷/空」，需手动点按钮开启；
+  // 本地 8769 工具源与 file:// 直接打开保持原默认开启。首屏绘制前标记，避免状态闪烁。
+  const localToolOrigin = location.origin === 'http://127.0.0.1:8769' || location.origin === 'http://localhost:8769' || location.protocol === 'file:';
+  if (!localToolOrigin) document.documentElement.classList.add('marking-gated');
 })();
 </script>
 <meta name="description" content="上传 14 Minesweeper Variants 扫雷截图，自动识别棋盘与高亮线索，给出下一步提示和可逐格核对的形式化证明。识别与计算均在浏览器本地完成。">
@@ -166,6 +170,29 @@
   .cell.sel-hover { outline: 2px solid var(--blue); outline-offset: -2px; z-index: 2; }
   .board.witness { cursor: default; }
   .board.witness .cell { cursor: default; }
+  .board.mark-off .cell { cursor: default; }
+  /* 误点标注导致原提示清空时，在棋盘顶部说明原因、给出 MaxSAT 用法与一键清除 */
+  .mark-notice { border: 1px solid #7a5a24; background: #20190d; color: #f0e2c4; border-radius: 4px; padding: 10px 12px; margin-bottom: 10px; font-size: 12.5px; line-height: 1.6; }
+  .mark-notice .mn-title { font-weight: 700; color: #ffd97a; margin-bottom: 4px; }
+  .mark-notice .mn-body { margin: 3px 0; }
+  .mark-notice a { color: #ffe58a; text-decoration: underline; }
+  .mark-notice .mn-actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  html[data-theme="paper"] .mark-notice { background: #f8f0da; border-color: #c9a04a; color: #4a3b20; }
+  html[data-theme="paper"] .mark-notice .mn-title,
+  html[data-theme="paper"] .mark-notice a { color: #7a5410; }
+  /* OCR 识别错误导致盘面不自洽时，棋盘顶部的大号重新识别入口 */
+  .inconsistent-notice { border: 2px solid #a33; background: #2b1010; border-radius: 6px; padding: 14px 16px; margin-bottom: 12px; color: #ffe0e0; }
+  .inconsistent-notice .inc-title { font-size: 16px; font-weight: 700; color: #ff9a9a; margin-bottom: 4px; }
+  .inconsistent-notice .inc-body { font-size: 13px; margin-bottom: 12px; }
+  .inconsistent-notice .inc-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .inconsistent-notice a { color: #ffd0a0; text-decoration: underline; font-size: 12.5px; }
+  #btnReRecognize { font-size: 17px; font-weight: 700; padding: 12px 30px; border-radius: 6px; border: 2px solid #e06c6c; background: #b83232; color: #fff; }
+  #btnReRecognize:hover { background: #cc3d3d; border-color: #ff8a8a; }
+  html[data-theme="paper"] .inconsistent-notice { background: #fbeeee; border-color: #c46b6b; color: #5c2c2c; }
+  html[data-theme="paper"] .inconsistent-notice .inc-title { color: #a83232; }
+  html[data-theme="paper"] .inconsistent-notice a { color: #8f3a1a; }
+  html[data-theme="paper"] #btnReRecognize { background: #a83232; border-color: #8f2828; color: #fff8f2; }
+  html[data-theme="paper"] #btnReRecognize:hover { background: #bf3b3b; }
 
   .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11.5px; color: var(--dim); margin: 10px auto 0; max-width: 540px; }
   .legend span { display: inline-flex; align-items: center; gap: 5px; }
@@ -183,6 +210,8 @@
   .board-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; margin-top: 12px; }
   #replayInfo:empty { display: none; }
   #replayInfo.err { color: var(--red); }
+  .watch-cta { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 14px; font-size: 13.5px; font-weight: 700; }
+  .watch-cta-icon { flex: none; }
   .watch-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: #dcdcdc; cursor: pointer; user-select: none; }
   .watch-toggle:has(input:disabled) { color: var(--dim); cursor: default; }
   /* 问心无愧 / 自动游玩（及复习页的自动游玩来源筛选）依赖本机 8765 后端，仅本地 8769 源可见
@@ -343,6 +372,16 @@
   .hint-item .hgo { color: var(--blue); font-size: 11.5px; }
   .hint-row { display: flex; align-items: stretch; gap: 6px; margin-bottom: 5px; }
   .hint-row .hint-item { margin-bottom: 0; flex: 1; min-width: 0; }
+  .hint-list .hint-filter { display: flex; align-items: center; gap: 6px; width: fit-content; margin: 0 0 7px; font-size: 12px; color: var(--dim); cursor: pointer; user-select: none; }
+  .hint-list .hint-filter input { accent-color: #b8b800; margin: 0; cursor: pointer; }
+  html[data-theme="paper"] .hint-list .hint-filter { color: var(--muted); }
+  html[data-theme="paper"] .hint-list .hint-filter input { accent-color: var(--pine); }
+  .hint-list .hint-more { width: 100%; margin: 2px 0 5px; padding: 6px 8px; border: 1px dashed #3a3a3a; border-radius: 4px; background: #0d0d0d; color: #a9a9a9; font: inherit; font-size: 12px; cursor: pointer; text-align: center; }
+  .hint-list .hint-more:hover { border-color: #666; color: #dcdcdc; background: #141414; }
+  html[data-theme="paper"] .hint-list .hint-more { background: #faf8ef; border-color: #c9c2a8; color: #6b6b5a; }
+  html[data-theme="paper"] .hint-list .hint-more:hover { background: #f1eee0; color: #3d3d30; border-color: #a89c70; }
+  .hint-list .hint-placeholder { padding: 10px 8px; border: 1px dashed #2f2f2f; border-radius: 4px; background: #0d0d0d; color: #9a9a9a; font-size: 12.5px; text-align: center; }
+  html[data-theme="paper"] .hint-list .hint-placeholder { background: #faf8ef; border-color: #c9c2a8; color: #6b6b5a; }
   .hint-apply { flex: none; padding: 0 11px; border: 1px solid var(--accent); border-radius: 4px; background: #1a1a06; color: #ffe58a; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
   .hint-apply:hover { background: #2b2b0b; }
   .hint-proof { flex: none; padding: 0 11px; border: 1px solid #3a6ea5; border-radius: 4px; background: #0c1622; color: #9fd0ff; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
@@ -395,9 +434,8 @@
         <h1 id="hero-title">一张截图，看懂下一步<br>该点<em>哪格</em>，以及<em>为什么</em>。</h1>
         <p class="hero-lead">把游戏截图拖进来，工具会自动认出棋盘、橄榄色高亮线索和顶部规则条，标出当前最值得处理的格子；每条提示都附一张能对着棋盘逐步核对的证明卡，讲清它到底是雷还是安全格。识别与计算全程在本机浏览器完成，截图不会上传。</p>
         <div class="hero-actions">
-          <button type="button" class="primary hero-cta" onclick="document.getElementById('btnPick').click()">选择截图开始</button>
-          <button type="button" class="hero-cta-secondary" id="btnHeroRecord" title="第一次选择游戏窗口，之后浏览器保持共享；再点此按钮直接抓取最新画面更新盘面，不会重复弹出选择窗口">选择游戏窗口更新盘面</button>
-          <a class="hero-wiki" href="proof-wiki.html" target="_blank" rel="noopener noreferrer">或先翻翻推理 Wiki ↗</a>
+          <button type="button" class="primary hero-cta" id="btnHeroRecord" title="第一次选择游戏窗口，之后浏览器保持共享；再点此按钮直接抓取最新画面快速录入盘面，不会重复弹出选择窗口"><svg class="hero-btn-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="8.5" r="2.7" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8.5" r="1.25" fill="currentColor"/></svg>选择游戏窗口快速录入盘面</button>
+          <button type="button" class="hero-cta-secondary" onclick="document.getElementById('btnPick').click()">选择截图开始</button>
         </div>
         <ul class="hero-points">
           <li>拖入 / 选择 / Ctrl+V 粘贴</li>
@@ -532,6 +570,8 @@
     <div class="col-right">
       <div class="panel" id="boardPanel">
         <h2 id="mainBoardHeading" tabindex="-1">限制盘面 <small id="boardMode"></small></h2>
+        <div id="inconsistentNotice" class="inconsistent-notice" role="alert" hidden></div>
+        <div id="markNotice" class="mark-notice" role="status" hidden></div>
         <div class="rulebars" id="rulebars"></div>
         <div class="ev-sum" id="evSum"></div>
         <div class="hint-box" id="hintBox" style="display:none"></div>
@@ -542,10 +582,11 @@
         <div class="legend" id="legend"></div>
         <div class="board-foot">
           <button type="button" id="btnAutoHint">自动计算提示</button>
+          <button type="button" id="btnToggleMark" class="primary" aria-pressed="true" title="开启后点击盘面格子可标注雷/空；再次点击关闭，避免误点">关闭格子标注</button>
           <button type="button" id="btnClear">清空我的标注</button>
           <button type="button" id="btnReturn" style="display:none">← 返回标注（继续修改）</button>
           <label class="watch-toggle" hidden title="自动轮询追踪不稳定，入口已隐藏；保留控件与逻辑以便回退"><input type="checkbox" id="optWatch"> 自动追踪游戏窗口</label>
-          <button type="button" id="btnWatchSnap" title="第一次点击选择游戏窗口；选择一次后屏幕共享保持，之后再点直接抓取最新画面更新盘面，不会重复弹出选择窗口">根据游戏窗口更新盘面</button>
+          <button type="button" id="btnWatchSnap" class="primary watch-cta" title="第一次点击选择游戏窗口；选择一次后屏幕共享保持，之后再点直接抓取最新画面更新盘面，不会重复弹出选择窗口"><svg class="watch-cta-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="8.5" r="2.7" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="8.5" r="1.25" fill="currentColor"/></svg>根据游戏窗口更新盘面</button>
           <button type="button" id="btnWatchStop" style="display:none" title="停止浏览器屏幕共享；之后再次更新盘面需要重新选择窗口">停止共享</button>
           <button type="button" id="btnReplay" class="primary live-only" hidden title="重试同一关并恢复当前旗子和已翻开的格子；如有红色误点会跳过">问心无愧</button>
           <button type="button" id="btnAutoPlay" class="primary live-only" hidden title="每轮批量点击确定格；只有一个确定格且无法一步推出时，记录难题并停下">自动游玩</button>
@@ -794,6 +835,10 @@
   })();
 
   // ---------- state ----------
+  // 与 head 预-paint 脚本同源判断：线上静态源（GitHub Pages 等）默认关闭格子标注，
+  // 本地 8769 工具源与 file:// 保持原默认开启；无论来源都可用按钮切换。
+  const markingGated = !(location.origin === 'http://127.0.0.1:8769' || location.origin === 'http://localhost:8769' || location.protocol === 'file:');
+  document.documentElement.classList.toggle('marking-gated', markingGated);
   const S = {
     N: 8,
     parsed: [],
@@ -801,6 +846,7 @@
     enabled: {},        // id -> bool (missing = true)
     useBaseFacts: true,
     marks: [],
+    markEnabled: !markingGated,
     view: 'annot',      // 'annot' | 'witness'
     selectedMask: null,
     result: null,
@@ -812,6 +858,9 @@
     autoHintInfo: null, // {evidence:[labels], targets:[{cell,value}], cost, ms}
     hintEnum: null,     // {entries:[{cost,evidence:[{kind,cell,value,label}],targets:[{cell,value,label}]}], unfound, cost, maxCost, ms}
     hintApplied: -1,
+    hideCostlyHints: markingGated, // 勾选时隐藏代价 > 最低代价+1 的提示（线上默认勾选，本地默认不隐藏）
+    hintComputing: false,          // 正在计算提示：提示列表位置显示占位提示
+    hintExpanded: false,           // 单独展开被折叠的较大代价提示
     highlightMode: false, highlightCell: null,
     altState: null,     // {tail,targetCell,targetVal,cost,loading,error,list:[{cost,evidence}],total,shown}
     appliedEvidence: null,
@@ -822,6 +871,16 @@
     busy: false,
   };
 
+  function setMarkEnabled(on) {
+    S.markEnabled = !!on;
+    const b = $('btnToggleMark');
+    b.setAttribute('aria-pressed', S.markEnabled ? 'true' : 'false');
+    b.classList.toggle('primary', S.markEnabled);
+    b.textContent = S.markEnabled ? '关闭格子标注' : '开启格子标注';
+    $('board').classList.toggle('mark-off', !S.markEnabled);
+    renderHeaderInfo();
+  }
+  function hasAnyMark() { return S.marks && S.marks.some(m => m !== 0); }
   function cellRC(i) { return [Math.floor(i / S.N), i % S.N]; }
   function cellRC1(i) { const [r, c] = cellRC(i); return [r + 1, c + 1]; }
   function rcIdx(r, c) { return r * S.N + c; }
@@ -861,6 +920,8 @@
     S.editSel = -1;
     S.result = null;
     S.counterTest = null;
+    S.hintComputing = false;
+    S.hintExpanded = false;
     S.highlightMode = highlightMode;
     syncHintBoard(true);
     S.parseBase = '';
@@ -1629,14 +1690,23 @@
       const nQ = p.grid.filter(c => c.type === 'question').length;
       const nT = p.grid.filter(c => c.type === 'target').length;
       const nRules = p.rules.length;
-      applyParsed(p, (name === 'sample.png' ? '（已载入示例截图，可拖入/选择/粘贴你的截图替换）' : '') + `识别到 ${p.N}×${p.N} 棋盘：高亮线索 ${nHl} 条，普通线索 ${nClue} 格，旗 ${nFlag} 面，问号 ${nQ} 格，提示格 ${nT} 个，高亮规则条 ${nRules} 条。若识别有误，可在下方「校对解析结果」修改。`, false, nHl > 0 && !opts.skipAutoHint);
+      // 线上静态源（GitHub Pages 等）的试用图与无高亮截图一样自动计算全部提示，不锁定在某条高亮线索的证明上；
+      // 本地 8769 工具源与用户自行导入带高亮线索的截图仍沿用仅高亮模式（供核对特定提示）。
+      const highlightMode = nHl > 0 && !opts.skipAutoHint && !opts.autoHint;
+      const parseSummary = (name === 'sample.png' ? '（已载入示例截图，可拖入/选择/粘贴你的截图替换）' : '') + `识别到 ${p.N}×${p.N} 棋盘：高亮线索 ${nHl} 条，普通线索 ${nClue} 格，旗 ${nFlag} 面，问号 ${nQ} 格，提示格 ${nT} 个，高亮规则条 ${nRules} 条。若识别有误，可在下方「校对解析结果」修改。`;
+      // 线上版本只给用户一句轻松的状态提示，不展示条目计数等技术细节。
+      const friendlySummary = name === 'sample.png'
+        ? '已载入示例截图，可直接点提示试用；拖入 / 选择 / Ctrl+V 粘贴你的截图即可替换。'
+        : '已识别你的截图；识别有误可在下方「校对解析结果」修改。';
+      applyParsed(p, markingGated ? friendlySummary : parseSummary, false, highlightMode);
       S.lastParsedSig = sig;
-      // store source image for overlay
+      // store source image for overlay & re-recognition source
       S._img = img;
+      S._imgSource = /游戏窗口|录屏画面/.test(name || '') ? 'window' : 'image';
       renderOverlay();
       if (opts.onDone) opts.onDone(true);
-      // no highlighted clue / target in screenshot -> compute the game hint automatically
-      if (!opts.skipAutoHint && nHl === 0 && nT === 0 && (nClue > 0 || nRules > 0)) {
+      // 试用图，或没有高亮线索/提示格的截图 -> 自动计算全部提示供试用
+      if (!opts.skipAutoHint && (opts.autoHint || (nHl === 0 && nT === 0 && (nClue > 0 || nRules > 0)))) {
         const board = syncHintBoard();
         setTimeout(() => { if (syncHintBoard() === board) runAutoHint(); }, 30);
       }
@@ -1903,6 +1973,7 @@
   function clearHintSelection() {
     S.highlightCell = null;
     S.hintApplied = -1;
+    S.hintExpanded = false;
     S.autoHintInfo = S.appliedEvidence = S.altState = null;
     altSeq++;
     hideProof();
@@ -1952,7 +2023,7 @@
     if(entry.fallback){S.altState=null;return;}
     // 同格全部最小代价证据集由本地原生内核枚举；纯静态/离线来源没有该服务，
     // 主提示与证明均由浏览器内核完成，这里不发起注定失败的回环请求。
-    if (!nativeHintOrigin) { S.altState = null; return; }
+    if (!nativeHintOrigin || markingGated) { S.altState = null; return; }
     const t = entry.targets && entry.targets[0];
     if (!t || !currentEntry(entry)) return;
     const board = S.hintEnum.board;
@@ -1980,7 +2051,11 @@
     } catch (e) { errMsg = e && e.message ? e.message : String(e); }
     if (!currentEntry(entry) || seq !== altSeq || S.hintEnum.entries[S.hintApplied] !== entry ||
         S.altState?.targetCell !== t.cell || S.altState.targetVal !== t.value) return;
-    if (errMsg || text == null) { S.altState.loading = false; S.altState.error = errMsg || '无响应'; renderHintList(); return; }
+    if (errMsg || text == null) {
+      // 本机没有后端（离线/纯静态）时静默隐藏替代提示块，不把 Failed to fetch 之类的报错展示给用户。
+      if (!errMsg || /Failed to fetch|Load failed|NetworkError|timed out|aborted/i.test(errMsg)) { S.altState = null; renderHintList(); return; }
+      S.altState.loading = false; S.altState.error = errMsg; renderHintList(); return;
+    }
     const lines = text.split('\n').map(x => x.trim()).filter(Boolean);
     if (!lines.length || lines[0].startsWith('ERR')) { S.altState.loading = false; S.altState.error = (lines[0] || '空响应'); renderHintList(); return; }
     const list = [];
@@ -2030,18 +2105,18 @@
     recomputeAsync();
   }
 
-  // "应用" on a mine hint: confirm the target cell as a mine in board facts
-  // (S.marks, sent to the backend as 'F'), then recompute all hints.
+  // "应用" on a hint: confirm the target cell as a mine (S.marks=1 -> 'F') or safe (S.marks=2 -> '?')
+  // in board facts, then recompute all hints.
   function applyMineHint(entry) {
     const t = entry && entry.targets && entry.targets[0];
-    if (!t || t.value !== 1 || !currentEntry(entry)) return;
-    S.marks[t.cell] = 1;
+    if (!t || (t.value !== 0 && t.value !== 1) || !currentEntry(entry)) return;
+    S.marks[t.cell] = t.value ? 1 : 2;
     if (S.parsed[t.cell].type === 'target') S.parsed[t.cell].type = 'unknown';
     if (S.counterTest?.cell === t.cell) S.counterTest = null;
     syncHintBoard();
     S.view = 'annot';
     const [r, c] = cellRC1(t.cell);
-    S.parseMsg = (S.parseBase || '') + `　已确认 (${r},${c}) 为雷并写入盘面事实，正在重新计算提示…`;
+    S.parseMsg = (S.parseBase || '') + `　已确认 (${r},${c}) 为${t.value ? '雷' : '安全'}并写入盘面事实，正在重新计算提示…`;
     S.parseErr = false;
     renderParseMsg();
     renderAll();
@@ -2531,6 +2606,8 @@
     captureStream = null;
     captureCanvas = null;
     captureStopping = false;
+    captureCursorIgnored = false;
+    captureCursorTipShown = false;
     syncWatchUi();
   }
   function pausedWatchText() {
@@ -2556,18 +2633,41 @@
     if (!capturePending) capturePending = openCapture().finally(() => { capturePending = null; });
     return capturePending;
   }
+  // 录屏不截入鼠标光标：请求 cursor:'never'（Chrome 共享「整个屏幕」时生效；未来版本会支持单窗口）；
+  // 浏览器若不识别该约束而直接拒绝则退回原约束；拿到轨道后再尽力 applyConstraints，并记录是否仍被带入光标。
+  let captureCursorIgnored = false, captureCursorTipShown = false;
+  async function requestDisplayStream() {
+    // 默认指向「整个屏幕」：Chrome 仅对整屏共享遵守 cursor:'never'，单窗口共享会强制带入光标。
+    const base = { frameRate: { ideal: 10, max: 15 }, displaySurface: 'monitor' };
+    try {
+      return await navigator.mediaDevices.getDisplayMedia({ video: { ...base, cursor: 'never' }, audio: false });
+    } catch (e) {
+      if (e && (e.name === 'OverconstrainedError' || e.name === 'TypeError')) {
+        return await navigator.mediaDevices.getDisplayMedia({ video: base, audio: false });
+      }
+      throw e;
+    }
+  }
+  async function applyCursorNever(track) {
+    try {
+      let setting = track.getSettings ? track.getSettings().cursor : undefined;
+      if (setting && setting !== 'never') {
+        try { await track.applyConstraints({ cursor: 'never' }); } catch (_) {}
+        setting = track.getSettings ? track.getSettings().cursor : setting;
+      }
+      captureCursorIgnored = !!setting && setting !== 'never';
+    } catch (_) { captureCursorIgnored = false; }
+  }
   async function openCapture() {
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
       throw new Error('当前浏览器不支持屏幕共享（需要 getDisplayMedia；请用新版 Chrome/Edge/Safari）');
     }
-    const stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: 10, max: 15 } },
-      audio: false,
-    });
+    const stream = await requestDisplayStream();
     if (!stream || !stream.getVideoTracks().length) {
       try { if (stream) for (const t of stream.getTracks()) t.stop(); } catch (e) {}
       throw new Error('没有获得视频画面');
     }
+    await applyCursorNever(stream.getVideoTracks()[0]);
     let video = $('watchVideo');
     if (!video) {
       video = document.createElement('video');
@@ -2692,11 +2792,16 @@
       // Keep the screen-sharing stream alive so every later click reuses it without
       // another getDisplayMedia prompt; 「停止共享」 ends it and forces re-picking.
       const suffix = captureLive() ? '（窗口选择已记住，再点本按钮直接更新盘面；可点「停止共享」结束共享）' : '';
-      setWatchInfo(msg + suffix);
+      let cursorTip = '';
+      if (captureLive() && captureCursorIgnored && !captureCursorTipShown) {
+        cursorTip = '　提示：Chrome 单窗口共享会强制带入鼠标光标；要完全不带光标，请在共享时改选「整个屏幕」。';
+        captureCursorTipShown = true;
+      }
+      setWatchInfo(msg + suffix + cursorTip);
     };
     try {
       if (!captureLive()) {
-        setWatchInfo('请在弹出的屏幕共享选择框里选择游戏窗口…');
+        setWatchInfo('请在屏幕共享选择框里选「整个屏幕」（已设为不录光标；单窗口共享 Chrome 会强制带入鼠标光标）…');
         await ensureCapture();
       }
     } catch (e) {
@@ -2738,29 +2843,62 @@
   function renderHintList() {
     const el = $('hintList');
     const H = S.hintEnum;
-    if (!H || (!H.entries.length && !H.unfound.length)) { el.innerHTML = ''; return; }
+    if (!H || (!H.entries.length && !H.unfound.length)) {
+      el.innerHTML = S.hintComputing ? '<div class="hint-placeholder">计算提示中……</div>' : '';
+      return;
+    }
     const total = new Set([...H.entries.flatMap(e=>e.targets),...H.unfound].map(t=>t.cell)).size;
-    let html = `<div class="hl-head">本局面可推出 <b>${total}</b> 个格子：${H.entries.filter(e=>!e.fallback).length} 个已找到最小代价提示` +
-      (H.unfound.length ? `，${H.unfound.length} 个未找到` : '') + `。点击任一提示可切换高亮。</div>`;
+    const unfound = (H.unfound || []).filter(u => !H.entries.some(e=>e.targets.some(t=>t.cell===u.cell)));
+    // 代价过滤开关：勾选后折叠代价大于「最低代价 + 1」的提示，并可像之前一样单独展开/收起；
+    // 线上版本默认勾选，本地工具版默认不勾选（全部显示，便于核对）。
+    const minCost = H.entries.reduce((m, e) => e.fallback ? m : Math.min(m, e.cost), Infinity);
+    const filterable = isFinite(minCost) && (H.entries.some(e => e.fallback || e.cost > minCost + 1) || unfound.length > 0);
+    const filterOn = S.hideCostlyHints && filterable;
+    const isFoldedEntry = (h, i) => filterOn && i !== S.hintApplied && (h.fallback || h.cost > minCost + 1);
+    const foldedEntries = H.entries.filter((h, i) => isFoldedEntry(h, i));
+    const foldedCount = foldedEntries.length + unfound.length;
+    const showFolded = !filterOn || S.hintExpanded;
+    const visibleEntries = showFolded ? H.entries.length : (H.entries.length - foldedEntries.length);
+    let html;
+    if (!filterable) {
+      html = `<div class="hl-head">本局面可推出 <b>${total}</b> 个格子：${H.entries.filter(e=>!e.fallback).length} 个已找到最小代价提示` +
+        (H.unfound.length ? `，${H.unfound.length} 个未找到` : '') + `。点击任一提示可切换高亮。</div>`;
+    } else {
+      html = `<div class="hl-head">本局面可推出 <b>${total}</b> 个格子：` +
+        (filterOn
+          ? (S.hintExpanded
+              ? `显示全部 <b>${H.entries.length}</b> 条提示` + (unfound.length ? `（另有 ${unfound.length} 个未找到证据）` : '')
+              : `显示 <b>${visibleEntries}</b> 条提示（代价不超过最低+1）` +
+                (foldedCount ? `，其余 ${foldedCount} 条代价较大已折叠` : ''))
+          : `共 <b>${H.entries.length}</b> 条提示` + (unfound.length ? `，${unfound.length} 个未找到证据` : '')) +
+        `。点击提示可切换高亮。</div>` +
+        `<label class="hint-filter" title="勾选后折叠代价大于「最低代价 + 1」的提示及当前选中提示"><input type="checkbox" data-hint-filter="1"${S.hideCostlyHints ? ' checked' : ''}> 折叠代价较大的提示（> 最低代价+1）</label>`;
+    }
     H.entries.forEach((h, i) => {
+      if (!showFolded && isFoldedEntry(h, i)) return;
       const tg = h.targets.map(t => `${t.label} 必为${t.value ? '雷' : '安全'}`).join('、');
       const ev = h.evidence.map(e => e.label).join(' + ');
       const active = i === S.hintApplied;
       let row = `<button type="button" class="hint-item${active ? ' active' : ''}" data-hi="${i}">` +
         `<span class="hno">#${i + 1}</span><span class="hev">${ev}</span><span>→</span><span class="htg">${tg}</span>` +
-        `<span class="hcost">${h.fallback?'完整证据':`最小代价 ${h.cost}`}</span>${active ? '<span class="hgo">当前应用</span>' : '<span class="hgo">应用</span>'}</button>`;
-      if (h.targets.length === 1 && h.targets[0].value === 1) {
-        row += `<button type="button" class="hint-apply" data-apply-hi="${i}" title="把 ${h.targets[0].label} 确认为雷，更新盘面事实并重新计算提示">应用</button>`;
-      }
+        `<span class="hcost">${h.fallback?'完整证据':`最小代价 ${h.cost}`}</span>${active ? '<span class="hgo">已选中</span>' : '<span class="hgo">选择</span>'}</button>`;
       if (active) {
         row += `<button type="button" class="hint-proof" data-proof-hi="${i}" title="为当前正在浏览的这条提示生成形式化证明">生成证明</button>`;
+      }
+      if (h.targets.length === 1) {
+        const t0 = h.targets[0];
+        row += `<button type="button" class="hint-apply" data-apply-hi="${i}" title="把 ${t0.label} 确认为${t0.value ? '雷' : '安全（问号）'}，更新盘面事实并重新计算提示">应用</button>`;
       }
       html += `<div class="hint-row">${row}</div>`;
       if (active) html += renderAltBox(h);
     });
-    for (const u of (H.unfound || [])) {
-      if(H.entries.some(e=>e.targets.some(t=>t.cell===u.cell)))continue;
+    if (showFolded) for (const u of unfound) {
       html += `<div class="hint-item" style="cursor:default;opacity:.75"><span class="hno">·</span><span class="htg">${u.label} 必为${u.value ? '雷' : '安全'}</span><span class="hcost">未找到最小代价证据</span></div>`;
+    }
+    if (filterOn && foldedCount) {
+      html += S.hintExpanded
+        ? `<button type="button" class="hint-more" data-hint-more="1" aria-expanded="true">收起代价较大的提示 ▴</button>`
+        : `<button type="button" class="hint-more" data-hint-more="1" aria-expanded="false">展开其余 ${foldedCount} 条代价较大的提示 ▾</button>`;
     }
     el.innerHTML = html;
   }
@@ -2797,7 +2935,9 @@
     // 非回环来源（线上静态站、file://、断网打开）没有也不允许依赖 8765 服务，直接走内置 JS 内核；
     // 回环源（本地 8769 工具）仍优先原生内核，单次请求失败时按原有逻辑回退 JS 内核。
     const useJsKernel = preferJs || !nativeHintOrigin;
-    S.parseMsg = base + (useJsKernel ? '　正在后台计算提示…' : '　正在请求本地原生求解服务（原游戏 CSP 内核）…');
+    const finishComputing = () => { if (!listOnly && hintBusy === board) S.hintComputing = false; };
+    if (!listOnly) S.hintComputing = true;
+    S.parseMsg = base + (markingGated ? '　正在计算提示…' : (useJsKernel ? '　正在后台计算提示…' : '　正在请求本地原生求解服务（原游戏 CSP 内核）…'));
     S.parseErr = false;
     renderAll();
     const t0 = Date.now();
@@ -2817,13 +2957,13 @@
         clearTimeout(nativeTimer);
       }
     }
-    if (syncHintBoard() !== board || replayBusy) return;
+    if (syncHintBoard() !== board || replayBusy) { finishComputing(); return; }
     // Fallback: if the local native service is not reachable, compute the same IHS hints
     // in the page with the bundled JS kernel (ihs.js -> engine.js / minisat_js.js).
     if (errMsg || text == null) {
       try {
         if (window.HintIhs && typeof window.HintIhs.computeHintsJs === 'function') {
-          S.parseMsg = base + '　正在后台计算提示…'; renderParseMsg();
+          S.parseMsg = base + (markingGated ? '　正在计算提示…' : '　正在后台计算提示…'); renderParseMsg();
           const out = await new Promise((resolve,reject) => {
             const w = new Worker('hint_worker.js?v=4');
             const done = () => { clearTimeout(timer); w.terminate(); };
@@ -2833,7 +2973,7 @@
             w.postMessage({N:S.N,rows:board.rows,options:{conn:board.conn,outside:board.outside,quad:board.quad,triple:board.triple,domino:board.domino,
               multi:hasMulti(),liar:hasLiar(),wall:hasWall(),cancellation:board.cancellation===true,coloring:'checker',cross:board.cross===true,reach:2,...(board.total!=null?{total:board.total}:{}),propagator:true}});
           });
-          if (syncHintBoard() !== board || replayBusy) return;
+          if (syncHintBoard() !== board || replayBusy) { finishComputing(); return; }
           if (out.err && out.err !== 'inconsistent') throw Error(out.err);
           if (out && out.lines && out.lines.length && !out.lines[0].startsWith('ERR')) {
             text = out.lines.join('\n');
@@ -2848,9 +2988,11 @@
       } catch (e2) { errMsg = e2.message; }
     }
     if (errMsg || text == null) {
+      finishComputing();
       S.parseMsg = base + '　提示计算失败：' + errMsg;
       S.parseErr = true;
       renderParseMsg();
+      renderHintList();
       return;
     }
     const engineTxt = usedJsFallback ? '页面后台 JS 求解内核' : '原游戏 CSP 内核';
@@ -2859,9 +3001,11 @@
       const reason = lines[0] === 'ERR inconsistent'
         ? '识别出的线索、旗子或总雷数互相矛盾，请检查「校对解析结果」。'
         : (lines[0] || '空响应');
+      finishComputing();
       S.parseMsg = base + '　提示计算失败：' + reason;
       S.parseErr = true;
       renderParseMsg();
+      renderHintList();
       return;
     }
     const entries = [], unfound = [];
@@ -2899,8 +3043,9 @@
     // A screenshot query ends here, before selecting a target or fetching alternatives.
     if (listOnly) return { entries, engine: usedJsFallback ? 'js' : 'native' };
     if (!entries.length) {
+      finishComputing();
       S.hintEnum = null; S.hintApplied = -1;
-      S.parseMsg = base + `　当前局面没有找到可推出的提示（共 ${unfound.length} 个必然格但未找到证据；耗时 ${ms} ms）。`;
+      S.parseMsg = base + (markingGated ? '　当前局面暂时没有可推出的提示。' : `　当前局面没有找到可推出的提示（共 ${unfound.length} 个必然格但未找到证据；耗时 ${ms} ms）。`);
       renderAll();
       return;
     }
@@ -2919,15 +3064,17 @@
     const firstTxt = entries.map((e, k) => `#${k + 1} ${e.evidence.map(x => x.label).join(' + ')} → ${e.targets[0].label} 必为${e.targets[0].value ? '雷' : '安全'}（代价 ${e.cost}）`).join('；');
     const totalCells = entries.length;
     if (matchIdx >= 0) {
+      finishComputing();
       S.hintApplied = matchIdx;
       applyEvidence(entries[matchIdx], entries[matchIdx].evidence);
-      S.parseMsg = base + `　自动计算提示（${engineTxt}）：本局面可推出 ${totalCells} 个格子，各自最小代价提示共 ${entries.length} 个：${firstTxt}（耗时 ${ms} ms）。`;
+      S.parseMsg = base + (markingGated ? `　已算出 ${totalCells} 条提示，点提示列表任意一条可切换查看证明。` : `　自动计算提示（${engineTxt}）：本局面可推出 ${totalCells} 个格子，各自最小代价提示共 ${entries.length} 个：${firstTxt}（耗时 ${ms} ms）。`);
       renderAll();
       loadAlts(entries[matchIdx]);
       return;
     }
     const first = entries[0];
-    S.parseMsg = base + `　自动计算提示（${engineTxt}）：本局面可推出 ${totalCells} 个格子，各自最小代价提示共 ${entries.length} 个：${firstTxt}。默认应用 #1（耗时 ${ms} ms）。`;
+    finishComputing();
+    S.parseMsg = base + (markingGated ? `　已算出 ${totalCells} 条提示，已默认选中第 1 条，可在提示列表中切换。` : `　自动计算提示（${engineTxt}）：本局面可推出 ${totalCells} 个格子，各自最小代价提示共 ${entries.length} 个：${firstTxt}。默认应用 #1（耗时 ${ms} ms）。`);
     S.hintApplied = 0;
     applyEvidence(first, first.evidence);
     recomputeAsync();
@@ -3053,10 +3200,13 @@
     else {
       ev.innerHTML = '限制集：' + all.map(c => `<span class="chip${S.enabled[c.id] === false ? ' off' : ''}">${c.short || c.label}</span>`).join('');
     }
-    // hint box
+    // hint box（线上版本不显示这块新手说明/反例测试引导，保持普通界面；本地工具版保留高级操作）
     const hb = $('hintBox');
     const ti = getTargetIdx();
-    if (ti >= 0) {
+    if (markingGated) {
+      hb.style.display = 'none';
+      hb.innerHTML = '';
+    } else if (ti >= 0) {
       const [r, c] = cellRC1(ti);
       const testing = S.counterTest?.cell === ti;
       const cm = getCounterMark(ti);
@@ -3085,8 +3235,39 @@
       hb.textContent = S.result.highlightError || (n ? `高亮线索可确定 ${n} 格。点击棋盘上的 ! 查看证明。` : '当前高亮线索没有可确定的未知格。');
     } else hb.style.display = 'none';
 
+    const markTip = S.markEnabled ? '其余格可标注' : '格子标注已关闭（点「开启格子标注」后可标注）';
     $('boardMode').textContent = S.view === 'witness' ? '见证盘面（只读）' : S.highlightMode && S.useBaseFacts
-      ? '点 ! 查看证明，其余格可标注' : '标注模式（点击格子：无 → 雷 → 空；右键反向）';
+      ? `点 ! 查看证明，${markTip}` : (S.markEnabled ? '标注模式（点击格子：无 → 雷 → 空；右键反向）' : '标注已关闭（点「开启格子标注」后可用）');
+    const R0 = S.result;
+    const cons0 = R0 && R0.cons ? R0.cons.length : 0;
+    const ocrInconsistent = !S.calcPending && S.view !== 'witness' && !hasAnyMark() && (
+      S.parseErr ||
+      !!(R0 && R0.res && (R0.res.max < 0 || (R0.res.max >= 0 && R0.res.max < cons0))) ||
+      !!(R0 && R0.highlightError) ||
+      !!(S.parseMsg && S.parseMsg.includes('互相矛盾'))
+    );
+    const inc = $('inconsistentNotice');
+    if (ocrInconsistent) {
+      inc.hidden = false;
+      inc.innerHTML = `<div class="inc-title">盘面不自洽：识别结果互相矛盾</div>` +
+        `<div class="inc-body">线索、旗子或规则无法同时成立，多半是 OCR 认错了数字或规则条。点下面按钮重新识别，或展开「校对解析结果」逐格改正。</div>` +
+        `<div class="inc-actions"><button type="button" id="btnReRecognize">重新识别</button>` +
+        `<a href="#panel-upload">换一张截图 / 校对解析结果</a></div>`;
+    } else {
+      inc.hidden = true;
+      inc.innerHTML = '';
+    }
+    const mn = $('markNotice');
+    if (hasAnyMark() && !S.hintEnum && !S.calcPending && S.view !== 'witness') {
+      mn.hidden = false;
+      mn.innerHTML = `<div class="mn-title">提示已清空：盘面标注改变了已知事实</div>` +
+        `<div class="mn-body">刚才在盘面上标注了「雷 / 空」，标注被当作新的盘面事实参与计算，原提示列表与证明因此失效（并非识别出错）。</div>` +
+        `<div class="mn-body">用 MaxSAT 查看当前标注下最多能满足几条限制：在下方「④ 参与计算的限制」勾选要保留的限制，再到 <a href="#panel-result">「计算结果」</a> 点最优子集的「查看见证盘面」，看完点「← 返回标注」继续修改；要按新标注重新求提示，点「自动计算提示」。</div>` +
+        `<div class="mn-actions"><button type="button" id="btnMarkNoticeClear" class="primary">一键清除标注并恢复提示</button></div>`;
+    } else {
+      mn.hidden = true;
+      mn.innerHTML = '';
+    }
     $('btnReturn').style.display = S.view === 'witness' ? '' : 'none';
     const ci = $('calcInfo');
     ci.textContent = S.calcPending ? '正在重新计算…' : (S.result && S.result.res ? `最近一次计算：SAT 调用 ${S.result.res.calls} 次${S.lastCalcMs != null ? `（${S.lastCalcMs} ms）` : ''}` : '');
@@ -3117,7 +3298,7 @@
   function renderBoard() {
     const el = $('board');
     const N = S.N, n = N * N, multi = hasMulti(), liar = hasLiar(), wall = hasWall(), cancellation = hasCancellation(), cross = hasCross();
-    el.className = 'board' + (S.view === 'witness' ? ' witness' : '');
+    el.className = 'board' + (S.view === 'witness' ? ' witness' : '') + (!S.markEnabled ? ' mark-off' : '');
     el.style.gridTemplateColumns = `repeat(${N}, 1fr)`;
     el.style.gridTemplateRows = `repeat(${N}, 1fr)`;
     el.style.setProperty('--fs', (44 / N) + 'cqw');
@@ -3453,6 +3634,7 @@
 
   // --- board clicks (annotation) ---
   function cycleMark(i, dir) {
+    if (!S.markEnabled) { toast('格子标注已关闭，先点「开启格子标注」'); return; }
     if (S.view === 'witness') { toast('当前是见证盘面，点「返回标注」后再修改'); return; }
     S.marks[i] = (S.marks[i] + dir + 3) % 3;
     if (S.counterTest?.cell === i) S.counterTest = null;
@@ -3478,14 +3660,28 @@
     cycleMark(parseInt(c.dataset.i, 10), 1);
   });
   $('board').addEventListener('contextmenu', (e) => {
-    const c = e.target.closest('.cell'); if (!c) return;
+    const c = e.target.closest('.cell'); if (!c || !S.markEnabled) return;
     e.preventDefault();
     cycleMark(parseInt(c.dataset.i, 10), -1);
   });
-  $('btnClear').addEventListener('click', () => {
+  function clearMarksAndRestore() {
     S.counterTest = null;
-    S.marks.fill(0); S.view = 'annot'; recomputeAsync();
+    S.marks.fill(0); S.view = 'annot';
+    if (markingGated) setMarkEnabled(false); // 线上源清除后回到默认关闭的误点保护状态
+    recomputeAsync();
     if (!S.highlightMode) runAutoHint();
+  }
+  $('btnClear').addEventListener('click', clearMarksAndRestore);
+  $('btnToggleMark').addEventListener('click', () => setMarkEnabled(!S.markEnabled));
+  $('markNotice').addEventListener('click', (e) => {
+    if (e.target.closest('#btnMarkNoticeClear')) clearMarksAndRestore();
+  });
+  function reRecognizeBoard() {
+    if (S._imgSource === 'window') watchSnap();
+    else $('fileInput').click();
+  }
+  $('inconsistentNotice').addEventListener('click', (e) => {
+    if (e.target.closest('#btnReRecognize')) reRecognizeBoard();
   });
   $('btnReturn').addEventListener('click', () => { S.view = 'annot'; renderAll(); });
 
@@ -3505,6 +3701,7 @@
   //  INIT
   // =====================================================================
   resetBoard(8, defaultParsed(64), []);
+  setMarkEnabled(S.markEnabled);
   S.parseMsg = '可拖入 / 选择 / Ctrl+V 粘贴游戏截图；页面稍后会自动载入示例盘面。';
   // hint-box 里的反例测试按钮（内容由 renderHeaderInfo 生成，用事件委托）
   $('hintBox').addEventListener('click', (e) => {
@@ -3560,7 +3757,16 @@
   $('btnWatchStop').addEventListener('click', () => {
     stopSharing('已停止屏幕共享；再次点击「根据游戏窗口更新盘面」需重新选择窗口');
   });
+  $('hintList').addEventListener('change', (e) => {
+    const cb = e.target.closest ? e.target.closest('input[data-hint-filter]') : null;
+    if (!cb) return;
+    S.hideCostlyHints = cb.checked;
+    S.hintExpanded = false;
+    renderHintList();
+  });
   $('hintList').addEventListener('click', (e) => {
+    const moreBtn = e.target.closest('.hint-more');
+    if (moreBtn) { S.hintExpanded = !S.hintExpanded; renderHintList(); return; }
     const proofBtn = e.target.closest('.hint-proof[data-proof-hi]');
     if (proofBtn && currentEntry(S.hintEnum?.entries[S.hintApplied]) && Number(proofBtn.dataset.proofHi) === S.hintApplied) { runProof(); return; }
     const applyBtn = e.target.closest('.hint-apply[data-apply-hi]');
@@ -3605,7 +3811,7 @@
       if (toolInitialized) return;
       toolInitialized = true;
       if (openedOriginal) return;
-      if (window.HINT_SAMPLE_DATAURL) loadImageUrl(window.HINT_SAMPLE_DATAURL, 'sample.png');
+      if (window.HINT_SAMPLE_DATAURL) loadImageUrl(window.HINT_SAMPLE_DATAURL, 'sample.png', { autoHint: markingGated });
       else recompute();
     },
   });
