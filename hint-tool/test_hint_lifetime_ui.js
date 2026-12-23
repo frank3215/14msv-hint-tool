@@ -9,12 +9,22 @@ const origin = 'http://127.0.0.1:8769';
 const dir = fs.mkdtempSync('/tmp/hint-lifetime-');
 const archive = path.join(dir, 'reviews.jsonl');
 const deferred = () => Promise.withResolvers();
+// 与 review_store.js 的 localStorage 键保持一致。
+const STORE_KEY = '14msv-review-problems-v1';
+const MIGRATE_KEY = '14msv-review-archive-migrated-v1';
 
 async function test(page, port) {
   let fixture = {}, loadSeq = 0, hold = null, offline = false;
   const calls = [], posts = [], errors = [];
   page.on('pageerror', e => errors.push(e.message));
   const loc = s => page.locator(s), click = s => loc(s).click();
+  // 每次导航都从空的浏览器归档开始：GET mock 返回当前 fixture，经一次性迁移导入本地存储，
+  // 与旧测试“每次 load 后复习列表只反映当前 fixture”的前提一致。
+  await page.addInitScript(([storeKey, migrateKey]) => {
+    try { localStorage.removeItem(storeKey); localStorage.removeItem(migrateKey); } catch (_) {}
+  }, [STORE_KEY, MIGRATE_KEY]);
+  const stored = () => page.evaluate(k => JSON.parse(localStorage.getItem(k) || '[]'), STORE_KEY);
+  const proofs = async () => (await stored()).filter(r => r && r.source === 'proof');
   await page.route(origin + '/**', route => {
     const file = new URL(route.request().url()).pathname.slice(1);
     return route.fulfill({ path: path.join(__dirname, file || 'index.html') });
@@ -52,6 +62,20 @@ async function test(page, port) {
         window.fallbackCalls.push({ n, rows, opts });
         return compute(n, rows, opts);
       };
+      // JS 回退内核实际运行在 hint_worker.js 中，主线程包装拦不到；拦截 Worker 消息记录 options。
+      window.__workerCalls = [];
+      const NativeWorker = window.Worker;
+      class SpyWorker extends NativeWorker {
+        constructor(url, workerOpts) {
+          super(url, workerOpts);
+          const post = this.postMessage.bind(this);
+          this.postMessage = (msg, transfer) => {
+            try { if (msg && msg.options) window.__workerCalls.push({ options: msg.options }); } catch (_) {}
+            return post(msg, transfer);
+          };
+        }
+      }
+      window.Worker = SpyWorker;
     });
   };
   const total = async (value, index = 0) => {
@@ -118,18 +142,22 @@ async function test(page, port) {
   // Barrier after the page's already-scheduled 30 ms proof callback.
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 60)));
   await noHints();
+  // 作废的延迟证明既不向后端 POST，也不写浏览器本地归档。
   assert.deepEqual(posts, []); assert.ok(!fs.existsSync(archive));
+  assert.equal((await proofs()).length, 0);
   // The manual target remains, but direction and evidence must now come from R=0.
   await click('#btnProof');
   await loc('#proofPanel').getByText('已记录难题', { exact: false }).first().waitFor();
   assert.match(await loc('#proofBox').innerText(), /必为空/);
-  const saved = JSON.parse(fs.readFileSync(archive, 'utf8').trim());
+  const saved = (await proofs()).at(-1);
+  assert.ok(saved, '证明通过后应写入本地复习归档');
   assert.deepEqual([saved.source, saved.target, saved.total, saved.useTotal, saved.grid], ['proof', 0, 0, true, fixture.grid]);
   await click('#clist input[data-id=total]');
   assert.equal(await loc('#proofPanel').isVisible(), false);
   await click('#btnProof');
   assert.match(await loc('#proofBox').innerText(), /没有启用/);
-  assert.equal(posts.length, 1);
+  assert.equal((await proofs()).length, 1);
+  assert.equal(posts.length, 0); // 复习归档已全部本地化，不再 POST /replay/review-problems
   await hint(0); // IHS still sees the unchecked R=0.
   await loc('.alt-item').waitFor();
   await click('#btnCounter');
@@ -142,7 +170,9 @@ async function test(page, port) {
   assert.match(calls.filter(c => c.name === '/hint').at(-1).body, /GRID\nF\?{4}/);
   await click('#btnRecordProblem');
   await loc('#recordProblemInfo').filter({ hasText: '已记录' }).waitFor();
-  assert.deepEqual([posts.at(-1).target, posts.at(-1).grid[0]], [null, 'F????']);
+  const manual = (await stored()).at(-1);
+  assert.equal(manual.source, 'manual');
+  assert.deepEqual([manual.target, manual.grid[0]], [null, 'F????']);
 
   // Both real, equally cheap alternatives; changing colors must not discard the list.
   await load('.1???', null); await hint(1);
@@ -156,17 +186,19 @@ async function test(page, port) {
   await click('#resultBox .subset'); assert.equal(await alt.count(), 2);
   await click('#btnReturn');
   // Changing manual evidence during the delayed proof leaves the IHS board identical.
-  const posted = posts.length;
+  const posted = posts.length, proofCount = (await proofs()).length;
   await loc('.hint-proof').evaluate(button => {
     button.click();
     document.querySelector('#clist input[data-id=c1]').click();
   });
   await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 60)));
   assert.equal(posts.length, posted); assert.equal(await loc('#proofPanel').isVisible(), false);
+  assert.equal((await proofs()).length, proofCount); // 作废的延迟证明不写本地归档
   assert.equal(await loc('.hint-item[data-hi]').count(), 1);
   await click('#btnProof');
   await loc('#proofBox').filter({ hasText: '已记录难题' }).waitFor();
-  assert.deepEqual([posts.at(-1).useTotal, posts.at(-1).clues], [true, []]);
+  const laterProof = (await proofs()).at(-1);
+  assert.deepEqual([laterProof.useTotal, laterProof.clues], [true, []]);
   await click('#egrid [data-i="1"]'); await loc('#editDigit').selectOption('0');
   await noHints();
 
@@ -176,13 +208,14 @@ async function test(page, port) {
   await click('#btnAddQuad'); await loc('.rule-kind').nth(1).selectOption('total');
   await total(0, 1);
   const conflict = async () => {
-    const n = calls.length, a = posts.length;
+    const n = calls.length, a = posts.length, records = (await stored()).length;
     assert.match(await loc('#resultBox').innerText(), /总雷数冲突/);
     await click('#btnAutoHint'); assert.match(await loc('#parseMsg').innerText(), /总雷数冲突/);
     assert.equal(await loc('.hint-row').count(), 0);
     await click('#btnProof'); assert.match(await loc('#proofBox').innerText(), /总雷数冲突/);
     await click('#btnRecordProblem'); assert.match(await loc('#recordProblemInfo').innerText(), /总雷数冲突/);
     assert.equal(calls.length, n); assert.equal(posts.length, a);
+    assert.equal((await stored()).length, records); // 冲突盘面不得写入本地归档
   };
   await conflict(); await total(0); await total(1, 1); await conflict(); await total(0, 1);
   for (const v of [-1, 0.5, 26]) {
@@ -194,10 +227,14 @@ async function test(page, port) {
   assert.deepEqual(calls.filter(c => c.name === '/hint').at(-1).body.match(/^TOTAL .*$/gm), ['TOTAL 0']);
   offline = true;
   await hint(0);
-  assert.match(await loc('#parseMsg').innerText(), /内置 JS/);
+  assert.match(await loc('#parseMsg').innerText(), /JS 求解内核|内置 JS/);
   await total(''); await total('', 1); await click('#btnAutoHint');
   await loc('#parseMsg').filter({ hasText: '没有找到' }).waitFor();
-  const opts = await page.evaluate(() => fallbackCalls.map(c => c.opts));
+  const opts = await page.evaluate(() => {
+    const workerOpts = (window.__workerCalls || []).map(c => c.options);
+    return workerOpts.length ? workerOpts : window.fallbackCalls.map(c => c.opts);
+  });
+  assert.ok(opts.length >= 2, 'JS 回退应至少产生两次内核调用，实际 ' + opts.length);
   assert.equal(opts.at(-2).total, 0); assert.equal(opts.at(-1).conn, false); assert.ok(!('total' in opts.at(-1)));
   assert.deepEqual(calls.filter(c => c.name === '/hint').at(-1).body.match(/^TOTAL .*$/gm), ['TOTAL -1']);
   assert.deepEqual(errors, []);
