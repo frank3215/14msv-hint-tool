@@ -1235,12 +1235,17 @@
       // lighter olive (128,128,0) with lighter edges. Classify olive by area fraction,
       // not a corner sample, so a doodle stroke crossing the corner cannot fake it.
       let oliveCnt = 0, redCnt = 0, brushCnt = 0;
+      // Brightness histogram of near-neutral dark pixels, used to detect the constant
+      // grey veil painted by mouse hover/press (one tight mode covering most of the cell).
+      const neutHist = new Uint16Array(151);
       for (let y = 0; y < ih; y++) for (let x = 0; x < iw; x++) {
         const i = ((iy0 + y) * W + (ix0 + x)) * 4;
         const r_ = data[i], g_ = data[i + 1], b_ = data[i + 2];
         if (Math.abs(r_ - 102) <= 20 && Math.abs(g_ - 102) <= 20 && b_ <= 45 && Math.abs(r_ - g_) <= 12) oliveCnt++;
         if (r_ >= 65 && g_ < 45 && b_ < 45 && r_ > Math.max(g_, b_) + 45) redCnt++;
         if (Math.abs(r_ - 128) <= 14 && Math.abs(g_ - 128) <= 14 && Math.abs(r_ - g_) <= 18 && b_ <= 18) brushCnt++;
+        const cMin = Math.min(r_, g_, b_), cMax = Math.max(r_, g_, b_);
+        if (cMax - cMin <= 10) { const L = (r_ + g_ + b_) / 3; if (L >= 20 && L <= 150) neutHist[Math.round(L)]++; }
       }
       if (redCnt > area * 0.42) {
         failed.push(r * N + c);
@@ -1254,7 +1259,22 @@
       br /= cnt; bgc /= cnt; bb /= cnt;
       const green = br < 55 && Math.abs(bgc - 102) < 45 && bb < 55;
       const gray = bb >= 40 && bb <= 115 && Math.max(Math.abs(br - bb), Math.abs(bgc - bb)) <= 9;
-      const inkThreshold = gray ? Math.max(80, bb + 16) : 80;
+      // A mouse hover/press grey veil is a single constant neutral brightness covering a
+      // large share of the cell (measured #333333 / #3c3c3c on real shots). Find that mode
+      // per cell instead of hard-coding the RGB, so JPEG spread and other skins still match.
+      let hoverGray = -1;
+      {
+        let modeL = -1, modeN = 0;
+        for (let L = 20; L <= 150; L++) if (neutHist[L] > modeN) { modeN = neutHist[L]; modeL = L; }
+        if (modeL >= 35 && modeN > area * 0.22) {
+          let cluster = 0;
+          for (let L = Math.max(20, modeL - 8); L <= Math.min(150, modeL + 8); L++) cluster += neutHist[L];
+          if (cluster > area * 0.30) hoverGray = modeL;
+        }
+      }
+      // On a veiled cell remap blended pixels to their black-background equivalent, so the
+      // same 80 gate used for every template applies; the corner-based gray bump is skipped.
+      const inkThreshold = hoverGray >= 0 ? 80 : (gray ? Math.max(80, bb + 16) : 80);
       const mask = new Uint8Array(iw * ih);
       const ymask = new Uint8Array(iw * ih); // bright yellow pixels (flag glyph or pure-yellow doodle)
       let glyphCount = 0, yellow = 0, paleYellow = 0;
@@ -1288,6 +1308,17 @@
             const L = den > 0 ? (255 * b_) / den : 0;
             on = L > inkThreshold;
           } else on = Math.max(r_, g_, b_) > inkThreshold;
+          // Undo the grey hover veil on neutral pixels. A white stroke alpha-blended over
+          // veil h has L = h*(1-a) + 255*a; remap to black-background luminance 255*(L-h)/(255-h)
+          // before the shared gate, and drop the constant veil itself. Chromatic pixels (flags,
+          // brush) keep the existing branches and masks.
+          if (hoverGray >= 0 && on) {
+            const cMaxV = Math.max(r_, g_, b_), cMinV = Math.min(r_, g_, b_);
+            if (cMaxV - cMinV <= 24) {
+              const Lv = (r_ + g_ + b_) / 3;
+              on = Lv > hoverGray + 12 && (255 * (Lv - hoverGray) / (255 - hoverGray)) > inkThreshold;
+            }
+          }
           if (on) {
             mask[y * iw + x] = 1; glyphCount++;
             if (x < bx0) bx0 = x; if (x > bx1) bx1 = x;
