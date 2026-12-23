@@ -237,16 +237,18 @@
         return {title:'雷路到不了'+(cells.length<=3?cells.map(api.cell).join('、'):region),text};
       }
       if(op==='bool.outside-neighbor-cover'){
-        const cell=claims[0].prop.body.cell,adj=Outside.geometry(ctx.N).adj[cell],safe=adj.filter(c=>entry.before[c]===0);
+        const cell=claims[0].prop.body.cell,adj=Outside.geometry(ctx.N).adj[cell],safe=adj.filter(c=>entry.before[c]===0),
+          items=Composition.claimAssignments(claims);
         const dir=c=>c===cell-ctx.N?'上方':c===cell+ctx.N?'下方':c<cell?'左侧':'右侧';
         const name=c=>ctx.clues.some(q=>q.cell===c)?api.clue(c):api.cell(c);
-        return {title:'内部雷没有四邻出口',text:[
+        return {title:api.conclusionTitle({items}),text:[
           ...(safe.length?[`${api.cell(cell)}的${safe.map(c=>dir(c)+'是'+name(c)).join('，')}；${safe.length===1?'这个方向没有雷':'这些方向都没有雷'}。`]:[]),
           ...parents.map(p=>{
-            const neighbors=adj.filter(c=>entry.before[c]===-1&&p.fact.cells.includes(c)).map(c=>dir(c)+'的'+api.cell(c));
-            return `由${source(p.ref)}，未定格${countWords(remaining(p.fact))}，所以${api.cell(cell)}不能和${neighbors.join('、')}${neighbors.length>1?'中的任何一格':''}同时为雷。`;
+            const rem=remaining(p.fact),
+              neighbors=adj.filter(c=>entry.before[c]===-1&&p.fact.cells.includes(c)).map(c=>dir(c)+'的'+api.cell(c));
+            return `由${source(p.ref)}，${api.group(rem.cells)}${countWords(rem)}，所以${api.cell(cell)}不能和${neighbors.join('、')}${neighbors.length>1?'中的任何一格':''}同时为雷。`;
           }),
-          `按 [O]，板内的雷至少要与一颗雷上下或左右相邻。${api.cell(cell)}的四个方向都不能接出雷路，因此该格安全。`]};
+          `按 [O] 的「${api.wiki('outside-neighbor-cover','内部雷没有四邻出口')}」：板内的雷至少要与一颗雷上下或左右相邻，否则接不出通往板外的雷路。${api.cell(cell)}的四个方向都不能接出雷路，${api.concludeCells({items})}`]};
       }
       if(op==='bool.outside-corner-cover'){
         return {title:'相连的空格必经拐角',text:claims.flatMap(({prop:p})=>{
@@ -287,6 +289,14 @@
           `由「${api.wiki('outside-corner-majority','三格定拐角')}」，这些${name}在方块内沿边相连，两条边都经过${api.cell(cell)}。`,api.concludeCells({items:[{cell,val}]})]};
       }
       if(op==='bool.outside-corner-quota'){
+        if(entry.step.args.edge){
+          const {pair:[a,b],edge:[h,k],val}=entry.step.args,name=val?'雷格':'空格',other=1-val?'雷格':'空格',p=parents[0],
+            rem=remaining(p.fact),slot=val?'雷位':'空位';
+          return {title:'[O] 2×2 不交错',text:[
+            `这个 2×2 的 ${api.cell(h)} 是${name}，${api.cell(k)} 是${other}。由「${noAlternation()}」，${api.cell(b)} 若是${name}，斜角 ${api.cell(a)} 也必是${name}。`,
+            `由${source(p.ref)}，${api.group(rem.cells)}中只剩 1 个${slot}，容不下 ${api.cell(a)}、${api.cell(b)} 两格。`,
+            api.concludeCells({items:Composition.claimAssignments(claims)})]};
+        }
         const {pair:[a,b],val}=entry.step.args,N=ctx.N,name=val?'雷格':'空格',p=parents[0];
         return {title:'[O] 对角占位',text:[
           `这个 2×2 的${api.group([Math.floor(a/N)*N+b%N,Math.floor(b/N)*N+a%N])}都是${name}。由「${noAlternation()}」，另一条对角线${api.group([a,b])}至少有一个${name}。`,

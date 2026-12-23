@@ -88,11 +88,11 @@
       const saved = JSON.parse(localStorage.getItem(doneKey));
       if (Array.isArray(saved)) completed = new Set(saved.filter(id => typeof id === 'string'));
     } catch (_) {}
-    try {
-      const view = JSON.parse(localStorage.getItem(viewKey));
-      onlyReduced.checked = view?.onlyReduced === true;
-      maskClues.checked = view?.maskClues === true;
-    } catch (_) {}
+    let savedView = null;
+    try { savedView = JSON.parse(localStorage.getItem(viewKey)); } catch (_) {}
+    // The board reduction is currently disabled; keep the hidden switch off.
+    onlyReduced.checked = false;
+    maskClues.checked = savedView?.maskClues ?? true;
     let problems = [], selected = null, loadSeq = 0, error = '', loading = false;
     let marks, squares = [], cursor = 0, mode = 'mine', hintOpen = false, proofLoaded = false, proofTimer;
     let visibleCells, proofCells, viewRows, viewCols, reducedMarks, reduction, reducedStep = null, simplifyWorker;
@@ -101,7 +101,7 @@
     const eligible = () => selected?.target != null && selected.evidence.length > 0;
     const saveView = () => {
       try {
-        localStorage.setItem(viewKey, JSON.stringify({ onlyReduced: onlyReduced.checked, maskClues: maskClues.checked }));
+        localStorage.setItem(viewKey, JSON.stringify({ maskClues: maskClues.checked }));
       } catch (_) {}
     };
 
@@ -200,7 +200,7 @@
       if (!tile) return;
       const base = visibleCells[i], goal = i === selected.target;
       const isHintClue = selected.clues.includes(i);
-      const raw = reducedStep !== null && maskClues.checked && E.clueValue(base, selected.wall) >= 0 && !isHintClue ? '?' : base;
+      const raw = maskClues.checked && E.clueValue(base, selected.wall) >= 0 && !isHintClue ? '?' : base;
       const value = E.clueValue(raw, selected.wall);
       const colored = E.mineWeight(Math.floor(i / selected.n), i % selected.n, selected.multi) === 2;
       const mark = raw === '.' && activeMarks().get(i);
@@ -222,7 +222,10 @@
       const { n, cells, target } = selected, reduced = reducedStep !== null;
       viewRows = viewCols = Array.from({ length: n }, (_, i) => i);
       proofCells = [...cells];
-      visibleCells = proofCells;
+      // Hiding removed rows/columns is a display concern only: the proof replay
+      // keeps the facts hidden inside those lines, so it must not share the
+      // array that gets erased below.
+      visibleCells = proofCells.slice();
       if (reduced) {
         for (const step of reduction.steps.slice(0, reducedStep)) {
           if (step.kind === 'fact') proofCells[step.cell] = '.';
@@ -230,7 +233,6 @@
           else if (step.kind === 'col') viewCols = viewCols.filter(c => c !== step.line);
           else if (step.kind === 'crop') { viewRows = step.rows; viewCols = step.cols; }
         }
-        if (reducedMineRange()) visibleCells = proofCells.slice();
         for (let i = 0; i < n * n; i++) {
           const r = Math.floor(i / n), c = i % n;
           if (!viewRows.includes(r) || !viewCols.includes(c)) visibleCells[i] = '.';
@@ -322,7 +324,7 @@
 
     function updateReductionUi() {
       const isReduced = reducedStep !== null;
-      simplifyButton.hidden = onlyReduced.checked || !(hintOpen && eligible());
+      simplifyButton.hidden = true;
       simplifyButton.textContent = simplifyWorker ? '取消简化' : isReduced ? '恢复原盘面' : '简化盘面';
       proofButton.hidden = !eligible() || (onlyReduced.checked && !isReduced);
       $('reviewOpen').hidden = onlyReduced.checked;
@@ -344,6 +346,9 @@
       }
       if (usesConn && size !== originalSize) {
         boundary.push('删行列后仍按相邻格判定八连通，原盘面与简化盘面上的结论均已验证。');
+      }
+      if (selected.evidence.some(e => e.kind === 'outside') && size !== originalSize) {
+        boundary.push('删行列后的 [O] 盘外边界按简化盘面重新判定，简化盘面已重新验证仍唯一确定目标。');
       }
       $('reviewReductionBoundary').textContent = boundary.join(' ');
       reductionSteps.hidden = onlyReduced.checked || steps.length === 0;
@@ -494,10 +499,8 @@
     onlyReduced.addEventListener('change', () => { saveView(); applyBoardView(); });
     maskClues.addEventListener('change', () => {
       saveView();
-      if (reducedStep !== null) {
-        squares.forEach((_, i) => paintSquare(i));
-        updateReductionUi();
-      }
+      squares.forEach((_, i) => paintSquare(i));
+      if (reducedStep !== null) updateReductionUi();
     });
     $('reviewRetry').addEventListener('click', refresh);
     list.addEventListener('click', e => {
@@ -567,7 +570,7 @@
         else simplifyStatus.textContent = message;
       };
       try {
-        const worker = new Worker('review_model.js?v=6');
+        const worker = new Worker('review_model.js?v=8');
         simplifyWorker = worker;
         worker.onmessage = ({ data }) => {
           if (simplifyWorker !== worker) return;
@@ -605,19 +608,50 @@
       if (nextStep.disabled) prevStep.focus();
     });
     $('reviewCloseProof').addEventListener('click', () => { closeProof(); proofButton.focus(); });
+    function compactProofProblem(p) {
+      // 简化后的紧凑盘面才是读者看到的盘面，证明也应直接建立在它上面。
+      // 其它已知格（非提示线索、旗子）只保留为安全/雷事实，不再保留线索读数。
+      if (reducedMineRange() || p.multi || p.liar || p.wall) return null;
+      const height = viewRows.length, width = viewCols.length;
+      const kinds = new Set(p.evidence.map(e => e.kind));
+      // [O] 的板外边界随盘面形状变化，[Q] 的 2×2 方块也不能靠补雷/空保形；
+      // 总雷数简化依赖盘外剩余的已知格，也不在紧凑盘面上重报。
+      if (kinds.has('total')) return null;
+      if (height !== width && (kinds.has('outside') || kinds.has('quad'))) return null;
+      const N = Math.max(height, width);
+      const mapCell = cell => {
+        const y = viewRows.indexOf(Math.floor(cell / p.n)), x = viewCols.indexOf(cell % p.n);
+        return y >= 0 && x >= 0 ? y * N + x : -1;
+      };
+      const target = mapCell(p.target);
+      if (target < 0) return null;
+      const evidence = p.evidence.map(e => e.kind === 'clue' ? { ...e, cell: mapCell(e.cell) } : e);
+      if (evidence.some(e => e.kind === 'clue' && e.cell < 0)) return null;
+      const clueCells = new Set(p.evidence.filter(e => e.kind === 'clue').map(e => e.cell));
+      const rows = viewRows.map(r => viewCols.map(c => {
+        const i = r * p.n + c, ch = proofCells[i];
+        return ch >= '0' && ch <= '9' && !clueCells.has(i) ? '?' : ch;
+      }).join('') + '?'.repeat(N - width));
+      while (rows.length < N) rows.push('?'.repeat(N));
+      return { problem: { ...p, grid: rows, target }, evidence, padded: height !== width };
+    }
     proofButton.addEventListener('click', () => {
       if (!proofPanel.hidden) { closeProof(); return; }
       const p = selected;
       const simplified = reducedStep !== null;
-      const grid = simplified
+      const compact = simplified ? compactProofProblem(p) : null;
+      const grid = compact ? compact.problem.grid : simplified
         ? p.grid.map((_, r) => proofCells.slice(r * p.n, (r + 1) * p.n).join(''))
         : p.grid;
+      const proofProblem = compact ? compact.problem : { ...p, grid };
+      const proofEvidence = compact ? compact.evidence : p.evidence;
       proofPanel.hidden = false;
       proofButton.setAttribute('aria-expanded', 'true');
       proofButton.textContent = '收起证明';
       const compactConn = simplified && p.evidence.some(e => e.kind === 'conn') &&
         (viewRows.length !== p.n || viewCols.length !== p.n);
-      $('reviewProofTitle').textContent = compactConn || reducedMineRange() ? '简化事实的形式化证明（按原棋盘）'
+      $('reviewProofTitle').textContent = compact ? (compact.padded ? '简化盘面的形式化证明（补足方形）' : '简化盘面的形式化证明')
+        : compactConn || reducedMineRange() ? '简化事实的形式化证明（按原棋盘）'
         : simplified ? '简化盘面的形式化证明' : '形式化证明';
       $('reviewProofTitle').focus({ preventScroll: true });
       proofPanel.scrollIntoView({ block: 'start' });
@@ -627,7 +661,7 @@
       const timer = setTimeout(async () => {
         const current = () => proofTimer === timer;
         try {
-          const result = await renderProof(proofBox, { ...p, grid }, p.evidence, current);
+          const result = await renderProof(proofBox, proofProblem, proofEvidence, current);
           if (current()) proofLoaded = !!result;
         } catch (e) {
           if (proofTimer === timer) proofBox.textContent = '无法显示证明：' + e.message;

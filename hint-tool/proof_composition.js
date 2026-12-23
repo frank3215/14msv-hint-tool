@@ -353,9 +353,24 @@
       return {reads:[{cell:h,val:1-v}]};
     }};
     operators['bool.outside-corner-quota']={check(ctx,s,{step,claims,premises}){
-      if(ctx.outside!==true||!fields(step.args,['pair','val'])||premises.length!==1)return false;
-      const {pair,val}=step.args,N=ctx.N,f=premises[0].fact;
+      if(ctx.outside!==true||!fields(step.args,['pair','val','edge'])||premises.length!==1)return false;
+      const {pair,val,edge}=step.args,N=ctx.N,f=premises[0].fact;
       if(![0,1].includes(val)||!Array.isArray(pair)||pair.length!==2||!f||f.side!=='exact')return false;
+      if(edge){
+        if(!Array.isArray(edge)||edge.length!==2||claims.length!==1)return false;
+        const [h,k]=edge,[a,b]=pair;
+        if(![h,k,a,b].every(c=>cellOK(c,s))||new Set([h,k,a,b]).size!==4)return false;
+        const adjacent=(x,y)=>Math.abs(Math.floor(x/N)-Math.floor(y/N))+Math.abs(x%N-y%N)===1;
+        if(!adjacent(h,k)||!adjacent(h,a)||!adjacent(k,b)||!adjacent(a,b))return false;
+        if(s.st[h]!==val||s.st[k]!==1-val||s.st[a]!==-1||s.st[b]!==-1||
+          !f.cells.includes(a)||!f.cells.includes(b))return false;
+        const free=f.cells.filter(c=>s.st[c]===-1),remaining=f.value-f.cells.filter(c=>s.st[c]===1).length;
+        if((val?remaining:free.length-remaining)!==1)return false;
+        const {prop:p}=claims[0];
+        if(p.theory!=='bool'||p.body.cell!==b||p.body.val!==1-val)return false;
+        const ref=premises[0].ref,support=ref.kind==='clue'?ctx.adj[ref.cell]:f.cells;
+        return {reads:[...new Set([h,k,...support])].filter(c=>s.st[c]!==-1).map(cell=>({cell,val:s.st[cell]}))};
+      }
       const [a,b]=pair;
       if(!pair.every(c=>cellOK(c,s)&&s.st[c]===-1&&f.cells.includes(c))||
         Math.abs(Math.floor(a/N)-Math.floor(b/N))!==1||Math.abs(a%N-b%N)!==1)return false;

@@ -64,7 +64,8 @@
     <a href="#outside-corner-majority"><small>03</small>　三格定拐角</a>
     <a href="#outside-path-quota"><small>04</small>　路径占位：两个空格能连多远？</a>
     <a href="#same-state-fill"><small>05</small>　同状态定格</a>
-    <a href="#outside-misc"><small>06</small>　[O] 杂项</a>
+    <a href="#outside-neighbor-cover"><small>06</small>　内部雷没有四邻出口</a>
+    <a href="#outside-misc"><small>07</small>　[O] 杂项</a>
     <a href="#outside-side-coverage" style="margin-inline-start:1.5em;font-size:.9em">四邻覆盖斜角</a>
   </nav>
   <main>
@@ -857,7 +858,28 @@
         <div class="example figure"><div class="cross" role="img" aria-label="板内的旗，上下已知为空，左右是同状态的 A 和 C"><span style="grid-column:2">空</span><i style="grid-column:1">A</i><b>旗</b><i>C</i><span style="grid-column:2">空</span></div><p>换成雷路：这面旗在板内，雷路第一步只能走 A 或 C。若已证 A 和 C 相同，两格便都有雷。若上方也未定，就不能这样推，因为雷路还可能向上走。</p></div>
       </details>
     </article>
-    <article id="outside-misc"><h2>[O] 杂项</h2>
+    <article id="outside-neighbor-cover">
+      <div class="kicker">06 / [O] 外部</div>
+      <h2>内部雷没有四邻出口</h2>
+      <p class="lead">在 [O] 扫雷里，每颗雷都要沿上下左右相邻的雷一路连到棋盘边缘。看下面这张完整的小棋盘：A 能点开吗？</p>
+      <figure class="figure">
+        <div class="mini-board" style="--n:3" role="img" aria-label="三乘三完整棋盘：左上角、右上角、中排左侧、中排右侧都是线索 1；上排中间是未翻开的 E，正中心是未翻开的 A，下排三格是已翻开的安全格。">
+          <span class="open">1</span><span class="unknown">E</span><span class="open">1</span>
+          <span class="open">1</span><span class="unknown">A</span><span class="open">1</span>
+          <span class="open">空</span><span class="open">空</span><span class="open">空</span>
+        </div>
+        <figcaption>完整棋盘。蓝格尚未翻开；「空」是已翻开的安全格。三行三列里，A 在正中心，不在板边。</figcaption>
+      </figure>
+      <p><strong>先看左上角的 1。</strong>它周围只有 A 和 A 上方的 E 还没翻开，其余邻格都已是翻开的安全格。所以 A 和 E 恰有一颗雷：不能两颗同时是雷。</p>
+      <p><strong>再看 A 的四个正邻。</strong>假定 A 是雷。它不在板边，按 [O] 必须沿上下左右走一步到另一颗雷，才能继续连到棋盘边缘。可是它上方是 E：线索 1 的雷已由 A 占掉，E 必为空；左、右、下三格也都是已经翻开的安全格。四个方向一步都走不出去，A 这颗雷接不到板外，违反 [O]。</p>
+      <p>因此 A 不能是雷，<strong>A 是空格</strong>；再由左上角的 1，E 是雷。</p>
+      <p class="rule"><strong>内部雷没有四邻出口。</strong>在 [O] 下，板内（不在棋盘边缘）的一颗雷，上、下、左、右四格中至少有一格也是雷；否则这颗雷的雷路连第一步都走不出去，接不到板外。所以判断板内格 A 是空格，可以逐个检查它的四个正邻：每个方向要么已经是已知空格，要么和 A 同属一组“至多一颗雷”的格子（例如某条线索扣掉已知旗后只剩一个雷位，而这组同时含 A 和该方向的邻格）。四个方向都接不出雷，A 就不可能是雷。</p>
+      <p>这里不要求那组格“恰有一颗雷”：只要至多一颗就够。A 是雷时，该方向的邻格必定为空，堵路的效果相同。</p>
+      <h3>反过来：内部空格没有四邻出口</h3>
+      <p>[O] 也要求所有非雷格上下左右连成一片。所以板内的一颗空格同样至少要有一个正交空格邻格，才能连到盘上的其他空格（线索格本身就是空格）。如果 A 的四个正邻都是雷，或者都与 A 同属一组“至多一个空格”的格子，A 就不可能是空格，只能是雷。</p>
+      <figure class="figure"><div class="example"><div class="cross" role="img" aria-label="中心是未翻开的 A，上、下、左、右四格都是旗"><span class="flag" style="grid-column:2">旗</span><span class="flag" style="grid-column:1">旗</span><b>A</b><span class="flag">旗</span><span class="flag" style="grid-column:2">旗</span></div><p>若 A 是空格，上下左右都是雷，它就无法与其他空格连通，因此 A 必是雷。</p></div></figure>
+    </article>
+    <article id="outside-misc"><div class="kicker">07 / [O] 外部</div><h2>[O] 杂项</h2>
       <section aria-labelledby="outside-side-coverage"><h3 id="outside-side-coverage">四邻覆盖斜角</h3>
       <p>看棋盘顶边的两个数字：<strong>4 正右方的 A 能点开吗？</strong> 数字表示周围八格里的雷数。[O] 还要求所有空格上下左右连成一片，每颗雷也能沿雷格走到板外。</p>
       <figure class="figure"><div class="mini-board" style="--n:4" role="img" aria-label="顶边局部。B 在 4 正上方，C 在正左方，A 在正右方，正下方是旗。"><span class="open">2</span><span class="open">2</span><span class="unknown">B</span><span class="unknown">?</span><span class="flag">旗</span><span class="unknown">C</span><span class="open">4</span><span class="unknown">A</span><span class="unknown">?</span><span class="unknown">?</span><span class="flag">旗</span><span class="flag">旗</span></div><figcaption>图的上边就是棋盘顶边。旗是已知雷；字母和问号都是未定格。</figcaption></figure>

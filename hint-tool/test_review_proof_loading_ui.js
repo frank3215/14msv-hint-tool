@@ -22,6 +22,7 @@ const record={source:'proof',variant:'L',target:9,clues:[2,3,5],total:26,useTota
     if(!live)await page.route('http://127.0.0.1:8765/**',route=>route.fulfill({
       headers:{'Access-Control-Allow-Origin':origin},json:route.request().url().endsWith('/review-problems')?[record]:{}}));
     await page.goto(origin+'/#review');
+    if(await page.locator('#reviewOnlyReduced').isHidden()){console.log('SKIP: 简化盘面当前已停用，仅保留原盘面与 × 掩码。');return;}
     if(live)await page.locator('#reviewSearch').fill('094');
     await page.locator('.rv-row').filter({hasText:'目标 (2,2)'}).first().click();
     await page.locator('#reviewMaskClues').check();
@@ -32,7 +33,7 @@ const record={source:'proof',variant:'L',target:9,clues:[2,3,5],total:26,useTota
     async function success(){
       await box.locator('.proof-status').filter({hasText:'已通过形式化校验'}).waitFor();
       assert.match(await box.locator('.ptheorem').innerText(),/目标格必为雷/);
-      assert.match(await box.locator('.proof-status').innerText(),/2 步 · 0 个分支/);
+      assert.match(await box.locator('.proof-status').innerText(),/2 步 · 0 个显式证明分支/);
       assert.equal(await page.locator('#reviewProofTitle').innerText(),'简化盘面的形式化证明');
     }
     const reset=async()=>{await close.click();await reduced.uncheck();await reduce();};

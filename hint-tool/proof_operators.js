@@ -1440,6 +1440,24 @@
           claims:rest.map((c,i)=>({id:src.nextId+i,prop:Composition.bool(c,1-val)})),children:[]}],'outside-corner-quota');
       }
     }
+
+    if(ctx.outside&&ordinary(ctx))for(const block of E.quadBlocks(ctx.N)){
+      for(const [hi,ki,ai,bi] of [[0,1,2,3],[1,3,0,2],[3,2,1,0],[2,0,3,1]])
+        for(const [h,k,a,b] of [[block[hi],block[ki],block[ai],block[bi]],[block[ki],block[hi],block[bi],block[ai]]]){
+          const val=snap.st[h];
+          if(![0,1].includes(val)||snap.st[k]!==1-val||snap.st[a]!==-1||snap.st[b]!==-1)continue;
+          for(const src of countPremises(entries,snap.scope,id)){
+            if(src===WORK){yield WORK;continue;}
+            const {ref,f}=src;
+            if(!equal(f)||!f.cells.includes(a)||!f.cells.includes(b))continue;
+            const free=f.cells.filter(c=>snap.st[c]===-1);
+            const remaining=f.value-f.cells.filter(c=>snap.st[c]===1).length;
+            if((val?remaining:free.length-remaining)!==1)continue;
+            yield candidate([...src.prefix,{kind:'operator',op:'bool.outside-corner-quota',args:{pair:[a,b],edge:[h,k],val},premises:[ref],
+              claims:[{id:src.nextId,prop:Composition.bool(b,1-val)}],children:[]}],'outside-corner-quota');
+          }
+        }
+    }
     for(const block of ctx.outside?E.quadBlocks(ctx.N):[])for(let i=0;i<4;i++){
       const h=block[i],a=block[3-i],v=snap.st[h];
       if(v===-1||snap.st[a]!==-1)continue;

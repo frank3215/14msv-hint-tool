@@ -94,6 +94,17 @@
   .ecell.t-question { color: #808080; }
   .ecell.t-target { background: #004000; color: #00ff00; }
   .ecell.sel { outline: 2px solid var(--blue); outline-offset: -2px; z-index: 1; }
+  .ecell.inc-cell { box-shadow: inset 0 0 0 3px #ff5555; z-index: 2; }
+  .rule-row.inc-rule { outline: 2px solid #e05656; outline-offset: 2px; border-radius: 4px; }
+  .edit-conflict-note { margin-bottom: 10px; padding: 8px 10px; border: 1.5px solid #b64a4a; border-radius: 5px; background: #2b1414; color: #ffd6d6; font-size: 12.5px; line-height: 1.55; }
+  .edit-conflict-note b { color: #ff9a9a; }
+  html[data-theme="paper"] .edit-conflict-note { background: #fbeeee; border-color: #c46b6b; color: #5c2c2c; }
+  html[data-theme="paper"] .edit-conflict-note b { color: #a83232; }
+  .parse-msg .parse-link { color: #9fd0ff; text-decoration: underline; text-underline-offset: .18em; font-weight: 600; cursor: pointer; }
+  .parse-msg button.parse-link { background: transparent; border: 0; padding: 0; font-family: inherit; font-size: inherit; }
+  .parse-msg .parse-link:hover { color: #d3ebff; }
+  html[data-theme="paper"] .parse-msg .parse-link { color: var(--blue-ink); }
+  html[data-theme="paper"] .parse-msg .parse-link:hover { color: var(--pine-deep); }
   .edit-toolbar { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
   .edit-toolbar .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .edit-toolbar .lbl { color: var(--dim); font-size: 12px; margin-right: 2px; }
@@ -184,6 +195,7 @@
   .inconsistent-notice { border: 2px solid #a33; background: #2b1010; border-radius: 6px; padding: 14px 16px; margin-bottom: 12px; color: #ffe0e0; }
   .inconsistent-notice .inc-title { font-size: 16px; font-weight: 700; color: #ff9a9a; margin-bottom: 4px; }
   .inconsistent-notice .inc-body { font-size: 13px; margin-bottom: 12px; }
+  .inconsistent-notice .inc-core { font-size: 13px; font-weight: 600; margin: -4px 0 12px; }
   .inconsistent-notice .inc-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .inconsistent-notice a { color: #ffd0a0; text-decoration: underline; font-size: 12.5px; }
   #btnReRecognize { font-size: 17px; font-weight: 700; padding: 12px 30px; border-radius: 6px; border: 2px solid #e06c6c; background: #b83232; color: #fff; }
@@ -250,6 +262,10 @@
   .hint-box b { color: #8fe08f; }
   .hint-box .auto-hint-line { margin-top: 5px; padding-top: 5px; border-top: 1px dashed #2e3a2e; color: #ffe58a; }
   :is(#proofBox, #reviewProofBox) .proof-status { font-size: 12.5px; color: #8fe08f; margin-bottom: 4px; }
+  .proof-review-link { margin-left: 2px; color: #9fd0ff; text-decoration: underline; text-underline-offset: .2em; font-weight: 600; white-space: nowrap; }
+  .proof-review-link:hover { color: #d3ebff; }
+  html[data-theme="paper"] .proof-review-link { color: var(--blue-ink); }
+  html[data-theme="paper"] .proof-review-link:hover { color: var(--pine-deep); }
   .proof-method { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 9px; font-size: 12.5px; color: #cfe6cf; }
   .proof-method select { font: inherit; color: #e4f1e4; background: #1b251b; border: 1px solid #4b6648; border-radius: 4px; padding: 4px 7px; }
   .proof-preferences { border: 1px solid #3d493d; border-radius: 7px; margin: 0 0 12px; padding: 9px 12px 11px; }
@@ -259,6 +275,10 @@
   .proof-preference-options input { accent-color: #8fe08f; width: 16px; height: 16px; margin: 0; cursor: pointer; }
   .proof-preferences p { margin: 7px 0 0; font-size: 11.5px; color: #a8b4a8; }
   .proof-preference-fallback { margin: 6px 0; color: #ffe082; font-size: 12px; }
+  .proof-pref-link { color: #9fd0ff; text-decoration: underline; text-underline-offset: .18em; font-weight: 600; cursor: pointer; }
+  .proof-pref-link:hover { color: #d3ebff; }
+  html[data-theme="paper"] .proof-pref-link { color: var(--blue-ink); }
+  html[data-theme="paper"] .proof-pref-link:hover { color: var(--pine-deep); }
   :is(#proofBox, #reviewProofBox) .proof-err { font-size: 12.5px; color: #ff8a8a; margin-bottom: 4px; }
   #proofBox .proof-pre { white-space: pre-wrap; word-break: break-word; font: 12.5px/1.75 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #0d0d0d; border: 1px solid #2a2a2a; border-radius: 4px; padding: 10px 12px; color: #dcdcdc; margin: 6px 0 0; }
   /* visual proof figures */
@@ -524,6 +544,7 @@
 
       <div class="panel" id="panel-edit">
         <h2>② 校对解析结果 <small>点击格子后可改类型/数字</small></h2>
+        <div id="editConflictNote" class="edit-conflict-note" role="alert" hidden></div>
         <div class="egrid" id="egrid"></div>
         <div class="edit-toolbar">
           <div class="row" id="editTypes">
@@ -693,8 +714,8 @@
         <p id="reviewCount" class="rv-count" role="status">按记录时间倒序</p>
         <fieldset class="rv-view-settings">
           <legend>盘面显示</legend>
-          <label class="rv-check"><input type="checkbox" id="reviewOnlyReduced" role="switch"> 仅显示简化盘面</label>
-          <label class="rv-check"><input type="checkbox" id="reviewMaskClues" role="switch"> 简化盘面的非提示数字显示为 ×</label>
+          <label class="rv-check"><input type="checkbox" id="reviewMaskClues" role="switch"> 非提示数字显示为 ×</label>
+          <input type="checkbox" id="reviewOnlyReduced" hidden>
         </fieldset>
       </div>
       <ul id="reviewList" class="rv-list" aria-label="已归档题目"></ul>
@@ -910,6 +931,61 @@
     return invalid < 0 ? null : `请先校对线索 (${cellRC1(invalid).join(',')}) 的数字。`;
   }
 
+  // 与自动提示内核同一套输入：所有已翻开线索 + 规则条 + 总雷数，以及旗子/安全格事实。
+  function kernelConsistencyInput() {
+    const N = S.N, n = N * N, wall = hasWall();
+    const rows = buildProofRows(null);
+    const facts = new Int8Array(n).fill(-1);
+    const cons = [];
+    const multi = hasMulti(), liar = hasLiar(), cancellation = hasCancellation(), cross = hasCross();
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const ch = rows[r][c], i = r * N + c;
+      if (ch === 'F') { facts[i] = 1; continue; }
+      if (ch === '?') { facts[i] = 0; continue; }
+      if (ch === '.') continue;
+      facts[i] = 0;
+      const value = E.clueValue(ch, wall);
+      const [rr, cc] = cellRC1(i);
+      cons.push({ id: 'k' + i, kind: 'clue', cell: i, value, multi, liar, wall, cancellation, coloring: 'checker',
+        ...(cross ? { cross: true, reach: 2 } : {}), label: `(${rr},${cc})=${displayClue(value)}` });
+    }
+    let hasConn = false, hasQuad = false;
+    for (const rl of S.rules) {
+      if (rl.kind === 'conn' && !hasConn) { hasConn = true; cons.push({ kind: 'conn', label: '[C] 八连通' }); }
+      else if (rl.kind === 'triple' && !cons.some(c => c.kind === 'triple')) cons.push({ kind: 'triple', label: '[T] 无三连' });
+      else if (rl.kind === 'domino' && !cons.some(c => c.kind === 'domino')) cons.push({ kind: 'domino', label: '[D] 多米诺' });
+      else if (rl.kind === 'outside' && !cons.some(c => c.kind === 'outside')) cons.push({ kind: 'outside', label: '[O] 外部' });
+      else if (rl.kind === 'quad' && !hasQuad) { hasQuad = true; cons.push({ kind: 'quad', label: '[Q] 无方' }); }
+    }
+    const { total } = editorTotal();
+    if (total != null) cons.push({ kind: 'total', value: total, label: `[R] 总雷数=${total}` });
+    return { facts, cons };
+  }
+
+  // 找出一组彼此矛盾的最小约束（删除法求 MUS）；只在全部约束无解时逐个尝试删除。
+  function findUnsatCore(N, facts, cons) {
+    const E2 = window.HintEngine;
+    if (!E2 || !cons.length || cons.length > 40) return null;
+    function sat(list) {
+      const { varCount, enc } = E2.encodeConstraints(N, list);
+      const s = new E2.SatSolver();
+      for (let i = 0; i < varCount; i++) s.newVar();
+      for (let i = 0; i < N * N; i++) {
+        if (facts[i] === 1) s.addClause([i + 1]);
+        else if (facts[i] === 0) s.addClause([-(i + 1)]);
+      }
+      for (const cls of enc) for (const cl of cls) s.addClause(cl);
+      return s.ok && s.solve();
+    }
+    if (sat(cons)) return null;
+    const core = cons.slice();
+    for (let i = core.length - 1; i >= 0; i--) {
+      const trial = core.slice(0, i).concat(core.slice(i + 1));
+      if (!sat(trial)) core.splice(i, 1);
+    }
+    return core;
+  }
+
   function resetBoard(N, parsed, rules, highlightMode = false) {
     if (S.calcTimer) { clearTimeout(S.calcTimer); S.calcTimer = null; }
     S.calcPending = false;
@@ -1003,6 +1079,13 @@
       err = inputError;
       if (!err) res = solveMaxCached(S.N, facts, cons);
     } catch (e) { err = e && e.message ? e.message : String(e); }
+    let unsatCore = null;
+    if (!err) {
+      try {
+        const kc = kernelConsistencyInput();
+        unsatCore = findUnsatCore(S.N, kc.facts, kc.cons);
+      } catch (_) { unsatCore = null; }
+    }
     const highlightTargets = new Map();
     if (S.highlightMode && S.useBaseFacts && cons.length && !inputError) {
       if ((res && res.max !== cons.length) || cons.some(c => c.kind === 'clue' && facts[c.cell] !== 0)) {
@@ -1014,7 +1097,8 @@
           highlightTargets.set(t.cell, t.value);
       } catch (e) { highlightError = '高亮提示计算失败：' + e.message; }
     }
-    S.result = { res, err, all, cons, facts, highlightTargets, highlightError: inputError || highlightError };
+    S.result = { res, err, all, cons, facts, highlightTargets, highlightError: inputError || highlightError,
+      unsatCore, inconsistent: Array.isArray(unsatCore) && unsatCore.length > 0 };
     if (res && res.results.length) {
       if (!res.results.some(r => r.mask === S.selectedMask)) S.selectedMask = res.results[0].mask;
     } else {
@@ -2308,12 +2392,20 @@
     };
   }
 
-  async function saveReviewProblem(problem, status, prefix = '') {
+  async function saveReviewProblem(problem, status, prefix = '', withReviewLink = false) {
     status.textContent = prefix + '正在记录难题…';
     try {
       // 难题归档只写浏览器 localStorage：记录结构、去重键与旧后端 /replay/review-problems 一致。
       const { added } = window.HintReviewStore.add(problem);
       status.textContent = prefix + (added ? '已记录难题（保存在此浏览器）' : '已收录此难题');
+      if (withReviewLink) {
+        const link = document.createElement('a');
+        link.href = '#review';
+        link.className = 'proof-review-link';
+        link.title = '到复习难题页回顾这道题的完整盘面';
+        link.innerHTML = '去复习难题 <span aria-hidden="true">↗</span>';
+        status.append(' ', link);
+      }
       if (added) reviewPage.refreshIfOpen();
     } catch (e) { status.textContent = prefix + '未记录难题：' + e.message; }
   }
@@ -2412,6 +2504,20 @@
   } catch (_) {}
   if (proofPreferences.forceRefutation) proofPreferences.avoidRefutation = false;
   const proofPreferenceRuns = new WeakMap();
+  function openProofPreferences(from) {
+    const host = (from && from.closest('#proofBox, #reviewProofBox')) ||
+      document.getElementById('proofBox') || document.getElementById('reviewProofBox');
+    if (!host) return;
+    const pref = host.querySelector('.proof-preferences');
+    if (!pref) return;
+    const fold = pref.closest('details');
+    if (fold) fold.open = true;
+    const target = fold || pref;
+    try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    catch (_) { target.scrollIntoView(); }
+    const first = pref.querySelector('input[data-preference]');
+    if (first) { try { first.focus({ preventScroll: true }); } catch (_) {} }
+  }
   async function solveAndRenderProof(box, N, rows, info, current) {
     const host = box, callerCurrent = current, run = {};
     proofPreferenceRuns.set(host, run);
@@ -2482,8 +2588,20 @@
       content.innerHTML = proofHtml(p);
       const unmet = p.selection?.unmet || [];
       fallback.hidden = !unmet.length;
-      fallback.textContent = unmet.length ? (manual ? '当前所选证法使用了偏好中尽量避免的：' : '本次搜索未找到完全符合偏好的证法，已回退使用：') +
-        unmet.map(key => ({ avoidRefutation: '反证法', avoidCases: '分类讨论', avoidImplications: '蕴含关系', avoidAttention: '观察负担较高的中间结论', avoidArithmetic: '加减推导' })[key]).join('、') + '。' : '';
+      fallback.textContent = '';
+      if (unmet.length) {
+        const prefix = manual ? '当前所选证法使用了偏好中尽量避免的：' : '本次搜索未找到完全符合偏好的证法，已回退使用：';
+        const names = unmet.map(key => ({ avoidRefutation: '反证法', avoidCases: '分类讨论', avoidImplications: '蕴含关系', avoidAttention: '观察负担较高的中间结论', avoidArithmetic: '加减推导' })[key]).join('、') + '。';
+        const idx = prefix.indexOf('偏好');
+        fallback.append(prefix.slice(0, idx));
+        const link = document.createElement('a');
+        link.href = '#proofPreferences';
+        link.className = 'proof-pref-link';
+        link.textContent = '偏好';
+        link.title = '展开并跳到证法偏好设置';
+        link.addEventListener('click', (e) => { e.preventDefault(); openProofPreferences(link); });
+        fallback.append(link, prefix.slice(idx + 2) + names);
+      }
       return { proof: p, steps, branches };
     };
     if (res.alternatives?.length) {
@@ -2597,7 +2715,7 @@
         if (proof.total != null) evidence.push({ kind: 'total', value: proof.total });
         const status = document.createElement('span');
         box.querySelector('.proof-status').append(status);
-        saveReviewProblem(reviewSnapshot('proof', proof.rows, proof.target.cell, evidence, originalRules), status, ' · ');
+        saveReviewProblem(reviewSnapshot('proof', proof.rows, proof.target.cell, evidence, originalRules), status, ' · ', true);
       }
       if (proof.verified && (steps >= 12 || branches >= 4)) {
         const status = document.createElement('span');
@@ -3132,13 +3250,50 @@
 
   function renderParseMsg() {
     const el = $('parseMsg');
-    el.textContent = S.parseMsg || '尚未载入截图。';
+    const msg = S.parseMsg || '尚未载入截图。';
     el.className = 'parse-msg' + (S.parseErr ? ' err' : '');
+    const phrase = '请检查「校对解析结果」。';
+    if (S.parseErr && msg.includes('互相矛盾') && msg.includes(phrase)) {
+      el.textContent = '';
+      el.append(msg.slice(0, msg.indexOf(phrase)) + '请检查「');
+      const edit = document.createElement('a');
+      edit.href = '#panel-edit';
+      edit.className = 'parse-link parse-edit-link';
+      edit.textContent = '校对解析结果';
+      edit.title = '展开并跳到校对区，红框标出互相矛盾的位置';
+      el.append(edit, '」，或');
+      const again = document.createElement('button');
+      again.type = 'button';
+      again.className = 'parse-link parse-rerecognize-link';
+      again.textContent = '重新识别一次';
+      again.title = '重新抓取游戏窗口画面，或重新选择截图再识别';
+      el.append(again, '。');
+      return;
+    }
+    el.textContent = msg;
+  }
+
+  function jumpToParseCorrection() {
+    const fold = document.getElementById('fEditFold');
+    if (fold) fold.open = true;
+    const core = S.result && S.result.unsatCore;
+    const firstClue = core && core.find(c => c.kind === 'clue');
+    if (firstClue && firstClue.cell >= 0) {
+      S.editSel = firstClue.cell;
+      renderEditGrid();
+    }
+    const target = fold || $('panel-edit');
+    if (target) {
+      try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      catch (_) { target.scrollIntoView(); }
+    }
   }
 
   function renderEditGrid() {
     const el = $('egrid');
     const N = S.N, multi = hasMulti();
+    const core = S.result && S.result.unsatCore;
+    const incCells = new Set((core || []).filter(c => c.kind === 'clue').map(c => c.cell));
     el.style.setProperty('--n', N);
     el.style.gridTemplateColumns = `repeat(${N}, 1fr)`;
     el.style.gridTemplateRows = `repeat(${N}, 1fr)`;
@@ -3152,9 +3307,21 @@
       else if (p.type === 'target') txt = '!';
       const [r, c] = cellRC(i);
       const colored = E.mineWeight(r, c, multi) === 2;
-      html += `<div class="ecell t-${p.type}${colored ? ' weight-two' : ''}${hasWall() && p.value >= 11 ? ' wall-segments' : ''}${i === S.editSel ? ' sel' : ''}" data-i="${i}" title="(${r + 1},${c + 1})${colored ? ' 染色格' : ''}">${txt}</div>`;
+      const inc = incCells.has(i);
+      html += `<div class="ecell t-${p.type}${colored ? ' weight-two' : ''}${hasWall() && p.value >= 11 ? ' wall-segments' : ''}${i === S.editSel ? ' sel' : ''}${inc ? ' inc-cell' : ''}" data-i="${i}" title="(${r + 1},${c + 1})${colored ? ' 染色格' : ''}${inc ? ' 红框：与其他约束矛盾' : ''}">${txt}</div>`;
     }
     el.innerHTML = html;
+    const note = $('editConflictNote');
+    if (note) {
+      if (core && core.length) {
+        note.hidden = false;
+        note.innerHTML = `<b>红框位置彼此矛盾：</b>${escapeHtml(core.map(c => c.label).join('、'))}` +
+          `<br>先点红框格子改数字或类型，或移除红框规则；也可能只是识别错了，可点上面提示里的「重新识别一次」。`;
+      } else {
+        note.hidden = true;
+        note.innerHTML = '';
+      }
+    }
     const digit = $('editDigit');
     const mode = hasWall() ? 'wall' : 'count';
     if (digit.dataset.mode !== mode) {
@@ -3183,8 +3350,10 @@
       return;
     }
     let html = '';
+    const core = S.result && S.result.unsatCore;
+    const incKinds = new Set((core || []).filter(c => c.kind !== 'clue').map(c => c.kind));
     S.rules.forEach((r, k) => {
-      html += `<div class="rule-row" data-k="${k}">`;
+      html += `<div class="rule-row${incKinds.has(r.kind) ? ' inc-rule' : ''}" data-k="${k}">`;
       if (r.img) html += `<img src="${r.img}" alt="高亮规则条">`;
       html += `<select class="rule-kind">
           <option value="conn"${r.kind === 'conn' ? ' selected' : ''}>[C] 八连通（雷区连通）</option>
@@ -3292,16 +3461,23 @@
     const ocrInconsistent = !S.calcPending && S.view !== 'witness' && !hasAnyMark() && (
       S.parseErr ||
       !!(R0 && R0.res && (R0.res.max < 0 || (R0.res.max >= 0 && R0.res.max < cons0))) ||
+      !!(R0 && R0.inconsistent) ||
       !!(R0 && R0.highlightError) ||
       !!(S.parseMsg && S.parseMsg.includes('互相矛盾'))
     );
     const inc = $('inconsistentNotice');
     if (ocrInconsistent) {
+      const core = (R0 && R0.unsatCore) || [];
+      const coreLine = core.length
+        ? `<div class="inc-core">红框标出的矛盾项：${escapeHtml(core.map(c => c.label).join('、'))}</div>`
+        : '';
       inc.hidden = false;
       inc.innerHTML = `<div class="inc-title">盘面不自洽：识别结果互相矛盾</div>` +
-        `<div class="inc-body">线索、旗子或规则无法同时成立，多半是 OCR 认错了数字或规则条。点下面按钮重新识别，或展开「校对解析结果」逐格改正。</div>` +
+        `<div class="inc-body">线索、旗子或规则无法同时成立，多半是 OCR 认错了数字或规则条。点下面按钮重新识别，或展开「校对解析结果」逐格改正（红框为矛盾位置）。</div>` +
+        coreLine +
         `<div class="inc-actions"><button type="button" id="btnReRecognize">重新识别</button>` +
-        `<a href="#panel-upload">换一张截图 / 校对解析结果</a></div>`;
+        `<a href="#panel-edit" id="incEditLink">校对解析结果</a>` +
+        `<a href="#panel-upload">换一张截图</a></div>`;
     } else {
       inc.hidden = true;
       inc.innerHTML = '';
@@ -3736,6 +3912,11 @@
   }
   $('inconsistentNotice').addEventListener('click', (e) => {
     if (e.target.closest('#btnReRecognize')) reRecognizeBoard();
+    else if (e.target.closest('#incEditLink')) { e.preventDefault(); jumpToParseCorrection(); }
+  });
+  $('parseMsg').addEventListener('click', (e) => {
+    if (e.target.closest('.parse-edit-link')) { e.preventDefault(); jumpToParseCorrection(); }
+    else if (e.target.closest('.parse-rerecognize-link')) { e.preventDefault(); reRecognizeBoard(); }
   });
   $('btnReturn').addEventListener('click', () => { S.view = 'annot'; renderAll(); });
 
@@ -3780,7 +3961,8 @@
     if (e.target.checked) startWatch(); else pauseWatch();
   });
   $('btnWatchSnap').addEventListener('click', () => watchSnap());
-  $('btnHeroRecord').addEventListener('click', () => {
+  const heroRecord = $('btnHeroRecord');
+  if (heroRecord) heroRecord.addEventListener('click', () => {
     // 与工具条「根据游戏窗口更新盘面」是同一个一次性手动抓帧动作：首次选择窗口，
     // 之后复用常驻屏幕共享直接抓帧；不启动已隐藏的自动轮询（startWatch）。
     $('boardPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });

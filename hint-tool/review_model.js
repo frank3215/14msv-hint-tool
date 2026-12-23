@@ -140,7 +140,7 @@
       const mapLit = lit => Math.sign(lit) * (index[Math.abs(lit) - 1] + 1);
       const compactSize = rs.length * cs.length;
       const compactWeights = weights && rs.flatMap(r => cs.map(c => weights[r * n + c]));
-      const compact = makeModel(rs.length, cs.length, clues.map(c => ({ ...c, cell: index[c.cell] })), quad, conn, compactWeights, liar, wall, triple);
+      const compact = makeModel(rs.length, cs.length, clues.map(c => ({ ...c, cell: index[c.cell] })), quad, conn, compactWeights, liar, wall, triple, outside);
       // All clue cells and their neighbours are inside. The exterior can
       // contribute any count between its fixed flags and flags + unknowns
       // under [R] alone; the compact model has no exterior [C] or [Q] rules.
@@ -171,9 +171,13 @@
     function removeFacts() {
       let changed = false;
       // With the geometry fixed, a counterexample remains valid under later deletions.
+      // [O] can prove directly on a square compact board, but a non-square
+      // compact (or a rule set that board cannot express) falls back to the
+      // original board, so the original board must keep forcing the target.
+      const compactProof = !multi && !liar && !wall && rows.length === cols.length && !bounds;
       for (const lit of retained) {
         const trial = retained.filter(other => other !== lit);
-        if (view?.solve(trial, opposite) || model(trial, opposite)) continue;
+        if (view?.solve(trial, opposite) || ((!outside || bounds || !compactProof) && model(trial, opposite))) continue;
         retained = trial;
         record({ kind: 'fact', cell: Math.abs(lit) - 1 });
         changed = true;
@@ -187,11 +191,13 @@
       const candidate = compactView(rs, cs);
       const nextFacts = total == null ? retained.filter(candidate.local) : retained;
 
-      // Cutting a boundary may destroy a path; closing a gap may create one.
-      // Require a solution on the compact board and rule out the opposite value
-      // there as well as on the original graph with just the retained facts.
-      if (!candidate.solve(nextFacts, -opposite) || candidate.solve(nextFacts, opposite) ||
-          (retained.length !== nextFacts.length && model(nextFacts, opposite))) return false;
+      // Deleting a row or column redraws the remaining lines as adjacent, so
+      // the compact board itself is the puzzle shown to the reader. Validate
+      // that board directly (both for [O] and [C]); facts hidden inside the
+      // removed lines may be cropped with them. Facts erased explicitly are
+      // still checked against both boards in removeFacts().
+      if (!candidate.solve(nextFacts, -opposite) || candidate.solve(nextFacts, opposite)) return false;
+      if (!outside && !conn && retained.length !== nextFacts.length && model(nextFacts, opposite)) return false;
       rows = rs;
       cols = cs;
       retained = nextFacts;
@@ -200,14 +206,20 @@
       return true;
     }
 
+    const lineRemovable = line => true;
     function removeLine() {
-      for (const line of rows) if (!needed.rows.has(line) && tryRemoveLine('row', line)) return true;
-      for (const line of cols) if (!needed.cols.has(line) && tryRemoveLine('col', line)) return true;
+      for (const line of cols) if (lineRemovable(line) && !needed.cols.has(line) && tryRemoveLine('col', line)) return true;
+      for (const line of rows) if (lineRemovable(line) && !needed.rows.has(line) && tryRemoveLine('row', line)) return true;
       return false;
     }
 
-    // Cropping would invent a new exterior for [O]. Keep the original boundary.
-    if(outside)return {steps};
+    // [O] 不能裁剪边界（会改变“板外”的形状）；但可删中间行列并逐格验证简化盘面仍唯一确定目标。
+    if (outside) {
+      do {
+        while (removeLine()) { /* recheck coordinates and connectivity after every cut */ }
+      } while (removeFacts());
+      return { steps };
+    }
     if (conn) {
       do {
         while (removeLine()) { /* recheck coordinates and connectivity after every cut */ }

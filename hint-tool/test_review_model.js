@@ -22,31 +22,34 @@ const cases = [
     rect: { top: 0, left: 0, bottom: 2, right: 2 }, kept: [0, 1, 3], result: 1,
   },
   {
+    // Cropping irrelevant rows redraws the compact board as adjacent; the
+    // simplified board itself must still force the target.
     grid: ['F?F', '...', '???'], target: 4, evidence: [{ kind: 'conn' }],
-    rect: { top: 0, left: 0, bottom: 3, right: 3 }, kept: [0, 1, 2, 7], result: 1,
+    axes: [[0, 1], [0, 1, 2]], kept: [0, 1, 2], result: 1,
   },
   {
-    // Deleting the interior row closes a gap; the original board must still
-    // force the target with only the facts visible after closing it.
+    // Deleting the interior row and the extra columns closes gaps on the
+    // compact board; keep only the clue/flag/fact substructure it needs.
     grid: ['F?..', '.?..', '....', 'F...'], target: 4, evidence: [{ kind: 'conn' }],
-    axes: [[0, 1, 3], [0, 1]], kept: [0, 1, 5, 12], result: 1,
+    axes: [[0, 1, 3], [0]], kept: [0, 12], result: 1,
   },
   {
     grid: ['F..F', '??..', '....', '....'], target: 1, evidence: [{ kind: 'conn' }],
-    axes: [[0, 1], [0, 1, 3]], kept: [0, 3, 4, 5], result: 1,
+    axes: [[0], [0, 1, 3]], kept: [0, 3], result: 1,
   },
   {
+    // Target alone remains visible; the exterior facts only enter the mine range.
     grid: ['F..', '.?F', '...'], target: 1, evidence: [total(2)],
-    axes: [[0], [1]], kept: [0, 5], result: 0,
+    axes: [[0], [1]], kept: [], result: 0,
   },
   {
     grid: ['??.', '??.', '???'], target: 2, evidence: [total(2)],
-    axes: [[0], [2]], kept: [0, 1, 3, 4, 6, 7, 8], result: 1,
+    axes: [[0], [2]], kept: [], result: 1,
   },
   {
     // Two adjacent [Q] blocks must share the single mine allowed inside.
     grid: ['.?.', '...', '.F.'], target: 4, evidence: [total(2), { kind: 'quad' }],
-    axes: [[0, 1], [0, 1, 2]], kept: [1, 7], result: 1,
+    axes: [[0, 1], [0, 1, 2]], kept: [1], result: 1,
   },
   {
     // All four [Q] blocks are needed to determine the only mine.
@@ -56,7 +59,7 @@ const cases = [
   {
     // Outside safe cells may still matter in the proof on the original graph.
     grid: ['F.F', '.?.', '...'], target: 1, evidence: [total(3), { kind: 'conn' }],
-    axes: [[0], [0, 1, 2]], kept: [0, 2, 4], result: 1,
+    axes: [[0], [0, 1, 2]], kept: [0, 2], result: 1,
   },
   {
     // The crop flips checkerboard parity. The single mine can meet clue 2
@@ -147,15 +150,17 @@ for (const p of cases) {
       if (step.kind === 'crop') { rows = step.rows; cols = step.cols; }
       if (step.kind === 'row') rows = rows.filter(r => r !== step.line);
       if (step.kind === 'col') cols = cols.filter(c => c !== step.line);
-      for (let i = 0; totalMines == null && i < facts.length; i++) {
-        if (!rows.includes(Math.floor(i / n)) || !cols.includes(i % n)) facts[i] = '.';
-      }
     }
+    // Proof replay keeps facts hidden inside removed rows/columns; the compact
+    // board shown to the reader uses only the cells that remain visible.
     assert.deepEqual(fullOutcomes(facts), expected);
     assert.deepEqual(compactOutcomes(facts, step), expected);
   }
   assert.deepEqual([rows, cols], p.axes || [range(p.rect.top, p.rect.bottom), range(p.rect.left, p.rect.right)]);
-  const kept = facts.flatMap((ch, i) => ch !== '.' && !pins.includes(i) ? [i] : []);
+  // Only facts that remain visible are cell-level information of the reduced
+  // board; facts hidden in removed lines are summarized by the mine range.
+  const kept = facts.flatMap((ch, i) => ch !== '.' && !pins.includes(i) &&
+    rows.includes(Math.floor(i / n)) && cols.includes(i % n) ? [i] : []);
   assert.deepEqual(kept, p.kept);
   for (const cell of kept) {
     const less = facts.slice();

@@ -1180,6 +1180,8 @@
           // satisfy a preference for a proof without refutation.
           if(r?.type==='cases'&&r.split?.type==='cell'&&r.split.cell===target.cell)refutation=true;
           if(r?.type==='cell-count-cases'&&r.shared?.[0]===target.cell)refutation=true;
+          // 杂项性质「四邻覆盖斜角」属于高观察负担的中间结论，由 avoidAttention 偏好尽量避开。
+          if (s.op === 'count.side-coverage') attention = true;
           if (r?.type === 'triple-deficit-cover' || r?.type === 'intersection' && s.presentation?.type !== 'shared-capacity' ||
               r?.type === 'triple-clique-exclusion' && r.regions?.some(p => p.add.length) ||
               s.kind === 'linear-bound' && s.bound?.terms?.length > 4) attention = true;
@@ -1360,7 +1362,7 @@
 
     function proofMethod(node) {
       if(node.steps.some(s=>s.rule?.type==='cases'&&s.rule.split?.type==='layout'))return '局部雷位枚举';
-      if(node.steps.some(s=>s.op==='implication.outside-corner'))return '2×2 不交错';
+      if(node.steps.some(s=>s.op==='implication.outside-corner'||s.op==='bool.outside-corner-quota'))return '2×2 不交错';
       if(node.steps.some(s=>s.op==='count.outside-quota-exit'))return '雷路出口';
       if(node.steps.some(s=>s.op==='count.outside-split-face')&&node.steps.some(s=>s.op==='bool.count-combination'))return '摆雷位置排除';
       if(node.steps.some(s=>s.rule?.type==='clue-layout-cases'&&s.rule.layouts.some(l=>l.trace.some(t=>t.ref.kind==='layout-pack'))))return '小线索枚举与无三连占位';
