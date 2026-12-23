@@ -1,0 +1,491 @@
+/* ============================================================
+   theme.css — 基础布局 + 默认 dark 主题（原暗色工具皮肤）
+   - 本文件始终加载：骨架布局、移动端防溢出、主题切换按钮。
+   - 旧工具区（面板/棋盘/证明卡/复习页）的暗色皮肤主要来自
+     index.html 内联 <style> 与 review.css，这里只补新组件。
+   - 备选「暖纸浅色」皮肤见 paper.css，仅在
+     <html data-theme="paper"> 时生效。
+   ============================================================ */
+
+/* ============ 与主题无关的基础 ============ */
+
+* { -webkit-tap-highlight-color: transparent; }
+
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection { background: rgba(159, 216, 191, .28); color: #f4f8f1; }
+
+:focus-visible { outline: 2px solid #7fd3ff; outline-offset: 2px; }
+
+[id] { scroll-margin-top: 14px; }
+
+/* 工具页由 #toolPage.hidden 与复习页切换；作者样式不得覆盖 hidden */
+#toolPage [hidden] { display: none !important; }
+
+/* ============ 全宽深绿顶条 + 1200 内容栏 ============ */
+
+.wrap { max-width: none; padding: 0; }
+
+.page-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 4vw, 24px) 54px;
+}
+
+.sitebar {
+  background: #20382d;
+  color: #eef3ea;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 22px;
+  flex-wrap: wrap;
+  padding: 13px max(clamp(16px, 4vw, 24px), calc((100% - 1200px) / 2 + clamp(16px, 4vw, 24px)));
+  border-bottom: 3px solid #163025;
+}
+
+.sitebrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  text-decoration: none;
+  color: #fff;
+}
+.sitebrand:hover .sitebrand-text strong { color: #ffffff; }
+
+.sitebrand-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 7px;
+  background: #175944;
+  border: 1px solid rgba(218, 231, 210, .35);
+  color: #f3f7ee;
+  font-family: "Songti SC", "Noto Serif CJK SC", serif;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1;
+  flex: none;
+}
+
+.sitebrand-text { display: flex; flex-direction: column; line-height: 1.3; }
+.sitebrand-text strong {
+  font-family: "Songti SC", "Noto Serif CJK SC", serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: #f7f3e6;
+  transition: color .15s;
+}
+.sitebrand-text small {
+  font: 600 9.5px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: .18em;
+  color: #9fb8a8;
+}
+
+.sitenav { gap: 6px 18px; }
+.sitenav > a:not(.review-link) {
+  color: #dae7d2;
+  text-decoration: none;
+  font-size: 13.5px;
+  padding: 5px 1px;
+  border-bottom: 1px solid transparent;
+  transition: color .15s, border-color .15s;
+}
+.sitenav > a:not(.review-link):hover {
+  color: #fff;
+  border-bottom-color: rgba(218, 231, 210, .55);
+}
+
+/* 顶条里的复习入口：幽灵药丸按钮（覆盖 review.css 的暗橄榄按钮） */
+.sitenav .review-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border: 1px solid rgba(218, 231, 210, .42);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .04);
+  color: #e7efe2;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.sitenav .review-link:hover {
+  background: rgba(255, 255, 255, .12);
+  border-color: #dae7d2;
+  color: #fff;
+}
+.sitenav .review-link[hidden] { display: none !important; }
+.sitenav .review-link:focus-visible { outline: 3px solid #d8b36a; outline-offset: 2px; }
+
+/* ============ 主题切换按钮（顶条深绿底上两套主题共用幽灵样式） ============ */
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.theme-toggle .tt-icon { flex: none; }
+.theme-toggle .tt-icon-sun { display: none; }
+.theme-toggle.is-paper .tt-icon-moon { display: none; }
+.theme-toggle.is-paper .tt-icon-sun { display: block; }
+
+/* 顶条始终是深绿底：按钮在两套主题下都用幽灵药丸样式。
+   选择器提到 .sitenav 作用域，以盖过 paper.css 中
+   html[data-theme="paper"] button(:hover) 的浅色按钮皮肤。 */
+.sitenav .theme-toggle {
+  border: 1px solid rgba(218, 231, 210, .42);
+  background: rgba(255, 255, 255, .04);
+  color: #e7efe2;
+}
+.sitenav .theme-toggle:hover {
+  background: rgba(255, 255, 255, .12);
+  border-color: #dae7d2;
+  color: #fff;
+}
+.sitenav .theme-toggle:focus-visible { outline: 3px solid #d8b36a; outline-offset: 2px; }
+
+/* 复习页导航右侧：切换按钮 + kicker */
+.rv-nav-right { display: inline-flex; align-items: center; gap: 14px; min-width: 0; }
+
+/* 复习页默认 dark：按钮对齐 review.css 的暗色控件（特异性略高于 .rv-page button） */
+.rv-page .theme-toggle--rv {
+  background: #201f18;
+  border-color: #414034;
+  color: #f0eee2;
+  min-height: 34px;
+}
+.rv-page .theme-toggle--rv:hover {
+  background: #29271c;
+  border-color: #746e44;
+  color: #fff0a5;
+}
+.rv-page .theme-toggle--rv:focus-visible { outline: 2px solid #b1dfef; outline-offset: 3px; }
+
+/* ============ 首屏 Hero（dark 皮肤；布局两套共用） ============ */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr);
+  gap: clamp(26px, 4.2vw, 54px);
+  align-items: center;
+  padding: clamp(30px, 5vw, 58px) 0 clamp(10px, 2vw, 22px);
+}
+
+.hero-kicker {
+  font: 700 11.5px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  letter-spacing: .16em;
+  color: #d8b36a;
+}
+
+.hero h1 {
+  margin: 14px 0 16px;
+  font-family: "Songti SC", "Noto Serif CJK SC", "STSong", serif;
+  font-size: clamp(29px, 4.4vw, 46px);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: .01em;
+  color: #f4f1e6;
+}
+.hero h1 em {
+  font-style: normal;
+  color: #9fd8bf;
+  box-shadow: inset 0 -.32em 0 rgba(216, 179, 106, .30);
+  padding: 0 .08em;
+}
+
+.hero-lead {
+  margin: 0 0 24px;
+  max-width: 35em;
+  font-size: 15px;
+  line-height: 1.9;
+  color: #b6b5a7;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.hero-cta {
+  padding: 12px 24px !important;
+  font-size: 15px !important;
+  border-radius: 8px !important;
+  font-weight: 700;
+  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, .85);
+}
+.hero-cta-secondary {
+  padding: 11px 20px;
+  font-size: 14.5px;
+  font-weight: 600;
+  border-radius: 8px;
+  background: #1c1c1c;
+  border: 1px solid #3a3a3a;
+  color: #e8e8e8;
+}
+.hero-cta-secondary:hover { background: #242424; border-color: #6a6a6a; }
+
+.hero-wiki {
+  font-size: 13.5px;
+  color: #9fd8bf;
+  text-underline-offset: .22em;
+  white-space: nowrap;
+}
+
+.hero-points {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 20px;
+}
+.hero-points li {
+  position: relative;
+  padding-left: 23px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #9a9a8c;
+}
+.hero-points li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #1f6b52;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+.hero-figure {
+  margin: 0;
+  background: #131313;
+  border: 1px solid #2c2c2c;
+  border-radius: 12px;
+  padding: 12px 12px 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 22px 44px -28px rgba(0, 0, 0, .9);
+}
+.hero-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid #2c2c2c;
+}
+.hero-figure figcaption {
+  padding: 10px 4px 3px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: #8f8f8f;
+}
+.hero-figure figcaption b { color: #e8e8e8; }
+
+/* ============ 三步上手指南（dark 皮肤） ============ */
+
+.guide { margin: clamp(30px, 4.4vw, 48px) 0 6px; }
+
+.guide-head h2 {
+  margin: 0 0 7px;
+  font-family: "Songti SC", "Noto Serif CJK SC", "STSong", serif;
+  font-size: clamp(23px, 3vw, 31px);
+  font-weight: 700;
+  color: #f4f1e6;
+  letter-spacing: .02em;
+}
+.guide-head p { margin: 0 0 18px; font-size: 13.5px; color: #8f8f8f; }
+
+.guide-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  counter-reset: step;
+}
+.guide-steps li { min-width: 0; }
+.guide-steps a {
+  display: flex;
+  gap: 13px;
+  align-items: flex-start;
+  height: 100%;
+  padding: 17px 17px 15px;
+  background: #131313;
+  border: 1px solid #2c2c2c;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.guide-steps a:hover {
+  transform: translateY(-2px);
+  border-color: #3f6b59;
+  box-shadow: 0 14px 30px -20px rgba(0, 0, 0, .9);
+}
+.step-no {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #1f6b52;
+  color: #fff;
+  font-family: "Songti SC", "Noto Serif CJK SC", serif;
+  font-size: 16px;
+  font-weight: 700;
+}
+.guide-steps h3 {
+  margin: 3px 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #f4f1e6;
+}
+.guide-steps p { margin: 0; font-size: 12.5px; line-height: 1.75; color: #9a9a8c; }
+
+.guide-glossary {
+  margin-top: 15px;
+  background: #131313;
+  border: 1px solid #2c2c2c;
+  border-radius: 10px;
+  padding: 13px 18px 15px;
+}
+.guide-glossary > summary {
+  cursor: pointer;
+  color: #9fd8bf;
+  font-weight: 700;
+  font-size: 13.5px;
+  list-style: revert;
+}
+.guide-glossary[open] > summary { margin-bottom: 4px; }
+.chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 10px;
+}
+.chip-grid span {
+  display: inline-block;
+  background: #0d0d0d;
+  border: 1px solid #2c2c2c;
+  border-radius: 999px;
+  padding: 4px 13px;
+  font-size: 12.5px;
+  color: #d8d8c8;
+  white-space: nowrap;
+}
+.chip-grid b {
+  color: #e3c173;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-weight: 700;
+  margin-right: 2px;
+}
+.glossary-note { margin: 2px 0 0; font-size: 12.5px; line-height: 1.75; color: #8f8f8f; }
+.glossary-note a { color: #9fd8bf; text-underline-offset: .2em; }
+
+/* ============ 工具区移动端防溢出（两套主题都需要） ============ */
+
+.layout > * { min-width: 0; }
+.rule-row { min-width: 0; }
+.rule-row .rule-kind { flex: 1 1 200px; min-width: 0; max-width: 100%; }
+.panel { min-width: 0; }
+.pstep { min-width: 0; }
+.pstep-fig { max-width: 100%; overflow-x: auto; }
+
+/* 去内联色后的主题相关 class：dark 恢复原暗色值 */
+.legend-unsat { color: #ff4d4d; }
+.res-big.res-pending { color: #ffe58a; }
+
+/* ============ 页脚（深绿收口，两套主题共用） ============ */
+
+.site-footer {
+  background: #20382d;
+  color: #cdd9cb;
+  border-top: 3px solid #163025;
+}
+.site-footer-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 34px clamp(16px, 4vw, 24px) 42px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 26px;
+  flex-wrap: wrap;
+}
+.site-footer-brand { display: flex; gap: 13px; align-items: flex-start; max-width: 580px; }
+.sitebrand-mark-footer {
+  width: 42px;
+  height: 42px;
+  font-size: 23px;
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(218, 231, 210, .3);
+}
+.site-footer-brand strong {
+  font-family: "Songti SC", "Noto Serif CJK SC", serif;
+  font-size: 15px;
+  letter-spacing: .05em;
+  color: #f3f7ee;
+}
+.site-footer-brand p {
+  margin: 7px 0 0;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: #a9bdae;
+}
+.site-footer-links { display: flex; flex-direction: column; gap: 9px; font-size: 13px; }
+.site-footer-links a {
+  color: #dae7d2;
+  text-decoration: none;
+  text-underline-offset: .2em;
+}
+.site-footer-links a:hover { color: #fff; text-decoration: underline; }
+
+/* ============ 响应式布局（结构断点两套共用；paper 的尺寸覆盖在 paper.css） ============ */
+
+@media (max-width: 960px) {
+  .hero { grid-template-columns: 1fr; gap: 26px; }
+  .hero-figure { max-width: 580px; width: 100%; margin: 0 auto; }
+  .hero-copy { max-width: 640px; }
+}
+
+@media (max-width: 860px) {
+  .guide-steps { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .sitebar { padding-top: 11px; padding-bottom: 11px; }
+  .sitebrand-text small { font-size: 8.5px; letter-spacing: .12em; }
+  .hero-actions { align-items: stretch; }
+  .hero-cta,
+  .hero-cta-secondary { width: 100%; }
+  .hero-wiki { width: 100%; text-align: center; }
+  .hero-points { gap: 8px 14px; }
+  .site-footer-inner { flex-direction: column; gap: 20px; }
+  .rv-nav-right { gap: 8px; }
+  .rv-nav-right .rv-kicker { display: none; }
+}

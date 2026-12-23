@@ -3,7 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>提示理解工具 · 14 Minesweeper Variants</title>
+<script>
+/* 主题须在样式表生效前落盘，避免首屏闪烁；默认 dark（原暗色主题），paper 为备选浅色主题 */
+(function () {
+  try {
+    if (localStorage.getItem('hint-tool-theme') === 'paper') {
+      document.documentElement.setAttribute('data-theme', 'paper');
+    } else {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  } catch (e) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  }
+})();
+</script>
+<meta name="description" content="上传 14 Minesweeper Variants 扫雷截图，自动识别棋盘与高亮线索，给出下一步提示和可逐格核对的形式化证明。识别与计算均在浏览器本地完成。">
+<meta name="theme-color" content="#20382d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%23175944'/%3E%3Crect x='1.5' y='1.5' width='61' height='61' rx='11.5' fill='none' stroke='%23dae7d2' stroke-opacity='.55' stroke-width='2'/%3E%3Ctext x='32' y='45' font-size='36' text-anchor='middle' fill='%23f7f3e6' font-family='Songti SC,serif' font-weight='700'%3E%E6%89%AB%3C/text%3E%3C/svg%3E">
+<title>扫雷提示工具 · 截图识别与逐步证明 · 14 Minesweeper Variants</title>
 <style>
   :root {
     --bg: #0a0a0a; --panel: #131313; --panel2: #0d0d0d; --line: #2c2c2c;
@@ -336,24 +353,111 @@
   .toast.show { opacity: 1; }
 </style>
 <link rel="stylesheet" href="review.css?v=3">
+<link rel="stylesheet" href="theme.css?v=3">
+<link rel="stylesheet" href="paper.css?v=1">
 </head>
 <body>
 <div class="wrap" id="toolPage">
-  <header class="tool-header">
-    <div>
-      <h1>提示理解工具 · 14 Minesweeper Variants</h1>
-      <p>上传一张提示截图 → 只保留高亮线索与高亮规则组成限制盘面 → 自己标注雷/空 → 用 CNF / MaxSAT 算出最多能满足几条限制、哪些限制子集、以及对应的见证盘面。</p>
-    </div>
-    <nav class="tool-links" aria-label="相关页面">
-      <a href="proof-wiki.html" class="review-link" target="_blank" rel="noopener noreferrer">推理 Wiki <span aria-hidden="true">↗</span></a>
+  <header class="sitebar">
+    <a class="sitebrand" href="#top" aria-label="扫雷提示工具，回到顶部">
+      <span class="sitebrand-mark" aria-hidden="true">扫</span>
+      <span class="sitebrand-text">
+        <strong>扫雷提示工具</strong>
+        <small>14 MINESWEEPER VARIANTS</small>
+      </span>
+    </a>
+    <nav class="tool-links sitenav" aria-label="相关页面">
+      <a href="#guide">新手指南</a>
+      <a href="proof-wiki.html" target="_blank" rel="noopener noreferrer">推理 Wiki <span aria-hidden="true">↗</span></a>
+      <button type="button" class="theme-toggle" data-theme-toggle aria-pressed="false" title="在暗色（默认）与暖纸浅色主题之间切换">
+        <svg class="tt-icon tt-icon-moon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13.2 9.1A5.6 5.6 0 0 1 6.9 2.8a5.6 5.6 0 1 0 6.3 6.3Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        <svg class="tt-icon tt-icon-sun" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="3.1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.4v1.7M8 12.9v1.7M1.4 8h1.7M12.9 8h1.7M3.3 3.3l1.2 1.2M11.5 11.5l1.2 1.2M12.7 3.3l-1.2 1.2M4.5 11.5l-1.2 1.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <span class="theme-toggle-label">浅色主题</span>
+      </button>
       <a href="#review" class="review-link" id="reviewEntry" hidden>复习难题 <span aria-hidden="true">↗</span></a>
     </nav>
   </header>
 
+  <div class="page-inner" id="top">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <div class="hero-kicker">截图识别 · 下一步提示 · 逐步证明</div>
+        <h1 id="hero-title">一张截图，看懂下一步<br>该点<em>哪格</em>，以及<em>为什么</em>。</h1>
+        <p class="hero-lead">把游戏截图拖进来，工具会自动认出棋盘、橄榄色高亮线索和顶部规则条，标出当前最值得处理的格子；每条提示都附一张能对着棋盘逐步核对的证明卡，讲清它到底是雷还是安全格。识别与计算全程在本机浏览器完成，截图不会上传。</p>
+        <div class="hero-actions">
+          <button type="button" class="primary hero-cta" onclick="document.getElementById('btnPick').click()">选择截图开始</button>
+          <button type="button" class="hero-cta-secondary" onclick="document.getElementById('btnDemo').click()">先载入示例截图</button>
+          <a class="hero-wiki" href="proof-wiki.html" target="_blank" rel="noopener noreferrer">或先翻翻推理 Wiki ↗</a>
+        </div>
+        <ul class="hero-points">
+          <li>拖入 / 选择 / Ctrl+V 粘贴</li>
+          <li>识别有误可逐格校对</li>
+          <li>覆盖 [C][Q][T][D][M][L][N][X][W][R] 变体规则</li>
+          <li>提示附带自动校验的形式化证明</li>
+        </ul>
+      </div>
+      <figure class="hero-figure">
+        <img src="assets/sample.png" width="720" height="454" alt="《14 Minesweeper Variants》游戏截图：8×8 棋盘上有橄榄色高亮线索、绿色提示格、黄色旗子和顶部高亮规则条">
+        <figcaption><b>就上传这样的截图：</b>包含高亮线索、绿色提示格（!）与顶部规则条；工具只提取这些信息组成限制盘面。</figcaption>
+      </figure>
+    </section>
+
+    <section class="guide" id="guide" aria-labelledby="guide-title">
+      <div class="guide-head">
+        <h2 id="guide-title">三步上手</h2>
+        <p>第一次使用？跟着走一遍，一两分钟就能拿到带证明的提示。</p>
+      </div>
+      <ol class="guide-steps">
+        <li>
+          <a href="#panel-upload">
+            <span class="step-no" aria-hidden="true">1</span>
+            <span>
+              <h3>截下当前局面</h3>
+              <p>在游戏里截取包含高亮线索和顶部规则条的画面，拖入第 ① 步区域，或直接 Ctrl+V 粘贴。没有截图可先点「载入示例截图」。</p>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href="#panel-edit">
+            <span class="step-no" aria-hidden="true">2</span>
+            <span>
+              <h3>核对认出的棋盘</h3>
+              <p>第 ② 步点格子即可修改类型和数字；第 ③ 步确认高亮规则条，漏掉的变体规则可以手动添加。</p>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a href="#boardPanel">
+            <span class="step-no" aria-hidden="true">3</span>
+            <span>
+              <h3>读提示与证明</h3>
+              <p>右侧盘面按 #1、#2 列出提示；点提示卡上的「证明」，每一步都能用眼前的旗子、数字和格组关系核对。</p>
+            </span>
+          </a>
+        </li>
+      </ol>
+      <details class="guide-glossary">
+        <summary>这些 [C] [D] [N] 规则代号是什么？</summary>
+        <div class="chip-grid" aria-label="支持的变体规则代号">
+          <span><b>[C]</b> 八连通</span>
+          <span><b>[Q]</b> 无方</span>
+          <span><b>[T]</b> 无三连</span>
+          <span><b>[D]</b> 多米诺</span>
+          <span><b>[M]</b> 多雷</span>
+          <span><b>[L]</b> 误差</span>
+          <span><b>[N]</b> 相消</span>
+          <span><b>[X]</b> 十字线</span>
+          <span><b>[W]</b> 数墙</span>
+          <span><b>[R]</b> 总雷数</span>
+        </div>
+        <p class="glossary-note">截图中高亮的规则条会被自动识别并加入；也可以在第 ③ 步手动增删。每条规则的图解和常用推理套路，都能在<a href="proof-wiki.html" target="_blank" rel="noopener noreferrer">推理 Wiki</a> 里找到。</p>
+      </details>
+    </section>
+
   <div class="layout">
     <!-- ============ LEFT ============ -->
     <div>
-      <div class="panel">
+      <div class="panel" id="panel-upload">
         <h2>① 截图解析 <small>拖入 / 选择 / Ctrl+V 粘贴</small></h2>
         <div class="drop" id="drop">
           <b>拖入提示截图，或点击选择图片</b>
@@ -368,7 +472,7 @@
         <div class="parse-msg" id="parseMsg"></div>
       </div>
 
-      <div class="panel">
+      <div class="panel" id="panel-edit">
         <h2>② 校对解析结果 <small>点击格子后可改类型/数字</small></h2>
         <div class="egrid" id="egrid"></div>
         <div class="edit-toolbar">
@@ -390,7 +494,7 @@
         <div class="edit-tip">「高亮线索」= 作为约束的线索（橄榄色底）；「线索」= 已翻开但未高亮的盘面事实（安全）；「问号」= 已翻开的安全空格。</div>
       </div>
 
-      <div class="panel">
+      <div class="panel" id="panel-rules">
         <h2>③ 高亮规则条</h2>
         <div id="rulesBox"></div>
         <div class="rule-add">
@@ -416,8 +520,8 @@
     </div>
 
     <!-- ============ RIGHT ============ -->
-    <div>
-      <div class="panel">
+    <div class="col-right">
+      <div class="panel" id="boardPanel">
         <h2 id="mainBoardHeading" tabindex="-1">限制盘面 <small id="boardMode"></small></h2>
         <div class="rulebars" id="rulebars"></div>
         <div class="ev-sum" id="evSum"></div>
@@ -466,17 +570,43 @@
         <div id="propertyQueryResult" class="small" role="status"></div>
       </div>
 
-      <div class="panel">
+      <div class="panel" id="panel-result">
         <h2>计算结果 <small>MaxSAT：最多满足的限制条数</small></h2>
         <div id="resultBox"></div>
       </div>
     </div>
   </div>
+
+  </div><!-- /.page-inner -->
+
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <div class="site-footer-brand">
+        <span class="sitebrand-mark sitebrand-mark-footer" aria-hidden="true">扫</span>
+        <div>
+          <strong>扫雷提示工具 · 14 Minesweeper Variants</strong>
+          <p>截图识别、约束计算与证明生成全部在你的浏览器本地运行，截图与盘面数据不会上传到任何服务器。</p>
+        </div>
+      </div>
+      <nav class="site-footer-links" aria-label="页脚导航">
+        <a href="#guide">新手指南</a>
+        <a href="proof-wiki.html" target="_blank" rel="noopener noreferrer">推理 Wiki ↗</a>
+        <a href="https://github.com/frank3215/14msv-hint-tool" target="_blank" rel="noopener noreferrer">GitHub 源码 ↗</a>
+      </nav>
+    </div>
+  </footer>
 </div>
 <main class="rv-page" id="reviewPage" hidden>
   <nav class="rv-nav" aria-label="页面导航">
     <a href="#" id="reviewBack"><span aria-hidden="true">←</span> 返回提示工具</a>
-    <span class="rv-kicker">14 MINESWEEPER VARIANTS</span>
+    <span class="rv-nav-right">
+      <button type="button" class="theme-toggle theme-toggle--rv" data-theme-toggle aria-pressed="false" title="在暗色（默认）与暖纸浅色主题之间切换">
+        <svg class="tt-icon tt-icon-moon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M13.2 9.1A5.6 5.6 0 0 1 6.9 2.8a5.6 5.6 0 1 0 6.3 6.3Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        <svg class="tt-icon tt-icon-sun" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="3.1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.4v1.7M8 12.9v1.7M1.4 8h1.7M12.9 8h1.7M3.3 3.3l1.2 1.2M11.5 11.5l1.2 1.2M12.7 3.3l-1.2 1.2M4.5 11.5l-1.2 1.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        <span class="theme-toggle-label">浅色主题</span>
+      </button>
+      <span class="rv-kicker">14 MINESWEEPER VARIANTS</span>
+    </span>
   </nav>
   <header class="rv-header">
     <div>
@@ -3012,7 +3142,7 @@
     // legend
     const lg = $('legend');
     if (S.view === 'witness') {
-      lg.innerHTML = `<span><i class="sw mine"></i>雷（见证推演）</span><span><i class="sw flag"></i>⚑ 截图原有的旗（原有已知雷）</span><span><i class="sw dim"></i>· 安全</span><span>右下角 × = 已知空白格（仍显示数字 / ?，不计入提示，不变红）</span><span><i class="sw olive"></i>橄榄底数字 = 提示证据线索</span><span style="color:#ff4d4d">红色数字 = 提示证据中不满足的线索</span><span><i class="sw green"></i>绿框 ! = 提示目标格</span>` +
+      lg.innerHTML = `<span><i class="sw mine"></i>雷（见证推演）</span><span><i class="sw flag"></i>⚑ 截图原有的旗（原有已知雷）</span><span><i class="sw dim"></i>· 安全</span><span>右下角 × = 已知空白格（仍显示数字 / ?，不计入提示，不变红）</span><span><i class="sw olive"></i>橄榄底数字 = 提示证据线索</span><span class="legend-unsat">红色数字 = 提示证据中不满足的线索</span><span><i class="sw green"></i>绿框 ! = 提示目标格</span>` +
         (multiComp ? `<span><i class="sw comp0"></i><i class="sw comp1"></i><i class="sw comp2"></i>不同底色 = 不同雷区块（互不相连，[C] 未满足）</span>` : '');
     } else {
       lg.innerHTML = `<span><i class="sw olive"></i>高亮线索（约束）</span><span><i class="sw mine"></i>雷（我的标注）</span><span><i class="sw empty"></i>空（我的标注）</span><span><i class="sw green"></i>! 提示目标格</span><span>右下角 × = 已知空白格（仍显示数字 / ?）</span><span>⚑ = 截图中的旗</span>`;
@@ -3023,7 +3153,7 @@
   function renderResult() {
     const box = $('resultBox');
     if (S.calcPending) {
-      box.innerHTML = `<div class="res-big" style="color:#ffe58a">正在重新计算…</div><div class="res-note">盘面标注已更新，正在求解 SAT / MaxSAT（含 [C]/[R] 时可能需要 1–4 秒；相同局面会命中缓存）。</div>`;
+      box.innerHTML = `<div class="res-big res-pending">正在重新计算…</div><div class="res-note">盘面标注已更新，正在求解 SAT / MaxSAT（含 [C]/[R] 时可能需要 1–4 秒；相同局面会命中缓存）。</div>`;
       return;
     }
     const R = S.result;
@@ -3387,6 +3517,46 @@
       else recompute();
     },
   });
+})();
+</script>
+<script>
+/* 主题切换：dark（默认原暗色）/ paper（暖纸浅色，见 theme.css 中 html[data-theme="paper"] 作用域） */
+(function () {
+  const KEY = 'hint-tool-theme';
+  const root = document.documentElement;
+
+  function currentTheme() {
+    return root.getAttribute('data-theme') === 'paper' ? 'paper' : 'dark';
+  }
+
+  function syncButtons(theme) {
+    document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
+      const paper = theme === 'paper';
+      btn.setAttribute('aria-pressed', paper ? 'true' : 'false');
+      btn.title = paper
+        ? '当前为暖纸浅色主题，点击切回暗色（默认）'
+        : '当前为暗色主题（默认），点击切换到暖纸浅色';
+      const label = btn.querySelector('.theme-toggle-label');
+      if (label) label.textContent = paper ? '暗色主题' : '浅色主题';
+      btn.classList.toggle('is-paper', paper);
+    });
+  }
+
+  function setTheme(theme, persist) {
+    root.setAttribute('data-theme', theme === 'paper' ? 'paper' : 'dark');
+    if (persist) {
+      try { localStorage.setItem(KEY, theme === 'paper' ? 'paper' : 'dark'); } catch (e) {}
+    }
+    syncButtons(currentTheme());
+  }
+
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest && e.target.closest('[data-theme-toggle]');
+    if (!btn) return;
+    setTheme(currentTheme() === 'paper' ? 'dark' : 'paper', true);
+  });
+
+  syncButtons(currentTheme());
 })();
 </script>
 </body>
