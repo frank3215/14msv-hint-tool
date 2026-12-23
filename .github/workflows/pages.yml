@@ -1,0 +1,38 @@
+name: Deploy hint tool to GitHub Pages
+
+# 站点内容以 feat-1600-dnxs-short-proof-scan 为准；该分支推送时会用其分支内的
+# 同名 workflow 自动部署。此文件只在默认分支保留手动入口，避免推送 stable 时
+# 用旧版 stable 内容覆盖线上站点。
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "要部署的分支或 ref"
+        required: true
+        default: "feat-1600-dnxs-short-proof-scan"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: hint-tool
+      - id: deployment
+        uses: actions/deploy-pages@v4
