@@ -634,6 +634,7 @@
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
 <script id="proofMainScript" src="prover.js?v=76"></script>
 <script src="replay.js?v=12"></script>
+<script src="review_store.js?v=1"></script>
 <script src="review.js?v=9"></script>
 <script>
 (function () {
@@ -1552,6 +1553,9 @@
   let replayBusy = false;
   let autoPlayRun = null;
   const replayOrigin = location.origin === 'http://127.0.0.1:8769' || location.origin === 'http://localhost:8769';
+  // 只有页面由本机回环源（本地 8769 工具）打开时，才可能使用 8765 原生内核；
+  // GitHub Pages 等线上静态源与 file:// 一律直接使用浏览器内置 JS 求解内核。
+  const nativeHintOrigin = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
   async function refreshReplayButton() {
     if (!replayOrigin || replayBusy || !window.GameReplay) return;
     let available = false;
@@ -1773,6 +1777,9 @@
   let altSeq = 0;
   async function loadAlts(entry) {
     if(entry.fallback){S.altState=null;return;}
+    // 同格全部最小代价证据集由本地原生内核枚举；纯静态/离线来源没有该服务，
+    // 主提示与证明均由浏览器内核完成，这里不发起注定失败的回环请求。
+    if (!nativeHintOrigin) { S.altState = null; return; }
     const t = entry.targets && entry.targets[0];
     if (!t || !currentEntry(entry)) return;
     const board = S.hintEnum.board;
@@ -2018,10 +2025,35 @@
   async function saveReviewProblem(problem, status, prefix = '') {
     status.textContent = prefix + '正在记录难题…';
     try {
-      const { added } = await (await replayFetch('review-problems' + modeSuffix(problem.multi, problem.liar, problem.wall), problem)).json();
-      status.textContent = prefix + (added ? '已记录难题' : '已收录此难题');
+      // 难题归档只写浏览器 localStorage：记录结构、去重键与旧后端 /replay/review-problems 一致。
+      const { added } = window.HintReviewStore.add(problem);
+      status.textContent = prefix + (added ? '已记录难题（保存在此浏览器）' : '已收录此难题');
       if (added) reviewPage.refreshIfOpen();
     } catch (e) { status.textContent = prefix + '未记录难题：' + e.message; }
+  }
+
+  // 旧版本仅在本地工具源（8769）把难题存在本机后端的 jsonl。首次从该来源打开新版时只读拉取一次，
+  // 迁入浏览器本地存储；GitHub Pages 等其他来源不发起任何回环/云端请求。
+  const reviewMigrateKey = '14msv-review-archive-migrated-v1';
+  let reviewMigrationPromise = null;
+  function migrateReviewArchiveFromBackend() {
+    if (reviewMigrationPromise) return reviewMigrationPromise;
+    reviewMigrationPromise = (async () => {
+      if (!replayOrigin) return;
+      let done = false;
+      try { done = localStorage.getItem(reviewMigrateKey) === '1'; } catch (_) { return; }
+      if (done) return;
+      let records = null;
+      try {
+        records = await (await replayFetch('review-problems', null, 5000)).json();
+      } catch (_) { return; } // 后端不在线：不写标记，下次在本地服务源打开时再试
+      try {
+        if (Array.isArray(records) && records.length) window.HintReviewStore.importMany(records);
+        try { localStorage.setItem(reviewMigrateKey, '1'); } catch (_) {}
+        reviewPage.refreshIfOpen();
+      } catch (_) { /* 存储不可写：保留后端归档，下次再试 */ }
+    })();
+    return reviewMigrationPromise;
   }
 
   async function recordCurrentProblem() {
@@ -2098,6 +2130,8 @@
     const host = box, callerCurrent = current, run = {};
     proofPreferenceRuns.set(host, run);
     current = () => callerCurrent() && proofPreferenceRuns.get(host) === run;
+    // 过期运行（如出证后立刻改规则）不得再构建偏好设置等持久 DOM，避免隐藏的 proofBox 残留内容。
+    if (!current()) return null;
     let options = host.querySelector(':scope > .proof-preferences');
     if (!options) {
       options = document.createElement('fieldset'); options.className = 'proof-preferences';
@@ -2264,9 +2298,9 @@
       }
       if (!rendered || !current()) return;
       const { proof, steps, branches } = rendered;
-      if (proof.verified && replayOrigin && developerMode.checked) {
-        box.querySelector('.proof-status').append(' · 开发者模式：未写入错题本');
-      } else if (proof.verified && replayOrigin && recordViewedProof.checked) {
+      if (proof.verified && developerMode.checked) {
+        box.querySelector('.proof-status').append(' · 开发者模式：未写入难题记录');
+      } else if (proof.verified && recordViewedProof.checked) {
         const evidence = proof.clues.map(c => ({ kind: 'clue', cell: c.cell }));
         if (proof.conn) evidence.push({ kind: 'conn' });
         if (proof.outside) evidence.push({ kind: 'outside' });
@@ -2587,23 +2621,28 @@
       return;
     }
     const preferJs = board.triple || board.outside || board.domino || board.cancellation || board.cross;
-    S.parseMsg = base + (preferJs ? '　正在后台计算提示…' : '　正在请求本地原生求解服务（原游戏 CSP 内核）…');
+    // 非回环来源（线上静态站、file://、断网打开）没有也不允许依赖 8765 服务，直接走内置 JS 内核；
+    // 回环源（本地 8769 工具）仍优先原生内核，单次请求失败时按原有逻辑回退 JS 内核。
+    const useJsKernel = preferJs || !nativeHintOrigin;
+    S.parseMsg = base + (useJsKernel ? '　正在后台计算提示…' : '　正在请求本地原生求解服务（原游戏 CSP 内核）…');
     S.parseErr = false;
     renderAll();
     const t0 = Date.now();
-    let text = null, errMsg = null, usedJsFallback = false;
-    try {
+    let text = null, errMsg = null, usedJsFallback = useJsKernel;
+    if (!useJsKernel) {
       const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 30000);
-      if (preferJs) { clearTimeout(timer); throw new Error('使用页面内置求解器'); }
-      const resp = await fetch(BACKEND_URL + '/hint' + board.suffix, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: board.body, signal: ctl.signal
-      });
-      clearTimeout(timer);
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      text = await resp.text();
-    } catch (e) {
-      errMsg = e && e.message ? e.message : String(e);
+      const nativeTimer = setTimeout(() => ctl.abort(), 30000);
+      try {
+        const resp = await fetch(BACKEND_URL + '/hint' + board.suffix, {
+          method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: board.body, signal: ctl.signal
+        });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        text = await resp.text();
+      } catch (e) {
+        errMsg = e && e.message ? e.message : String(e);
+      } finally {
+        clearTimeout(nativeTimer);
+      }
     }
     if (syncHintBoard() !== board || replayBusy) return;
     // Fallback: if the local native service is not reachable, compute the same IHS hints
@@ -3320,21 +3359,22 @@
   $('btnWatchSnap').addEventListener('click', () => watchSnap());
   $('btnReplay').addEventListener('click', restoreGame);
   $('btnAutoPlay').addEventListener('click', toggleAutoPlay);
-  if (replayOrigin) {
-    $('reviewShelf').hidden = false;
-    try {
-      recordViewedProof.checked = localStorage.getItem(reviewPreference) !== 'off';
-      developerMode.checked = localStorage.getItem(developerModePreference) === 'on';
-    } catch (_) {}
+  // 难题记录与偏好设置在所有来源下都可用：数据保存在浏览器本地，不依赖本地后端。
+  $('reviewShelf').hidden = false;
+  try {
+    recordViewedProof.checked = localStorage.getItem(reviewPreference) !== 'off';
+    developerMode.checked = localStorage.getItem(developerModePreference) === 'on';
+  } catch (_) {}
+  recordViewedProof.disabled = developerMode.checked;
+  recordViewedProof.addEventListener('change', () => {
+    try { localStorage.setItem(reviewPreference, recordViewedProof.checked ? 'on' : 'off'); } catch (_) {}
+  });
+  developerMode.addEventListener('change', () => {
     recordViewedProof.disabled = developerMode.checked;
-    recordViewedProof.addEventListener('change', () => {
-      try { localStorage.setItem(reviewPreference, recordViewedProof.checked ? 'on' : 'off'); } catch (_) {}
-    });
-    developerMode.addEventListener('change', () => {
-      recordViewedProof.disabled = developerMode.checked;
-      try { localStorage.setItem(developerModePreference, developerMode.checked ? 'on' : 'off'); } catch (_) {}
-    });
-    $('btnRecordProblem').addEventListener('click', recordCurrentProblem);
+    try { localStorage.setItem(developerModePreference, developerMode.checked ? 'on' : 'off'); } catch (_) {}
+  });
+  $('btnRecordProblem').addEventListener('click', recordCurrentProblem);
+  if (replayOrigin) {
     refreshReplayButton();
     window.addEventListener('focus', refreshReplayButton);
     setInterval(refreshReplayButton, 15000);
@@ -3372,8 +3412,12 @@
   });
   let toolInitialized = false;
   const reviewPage = window.HintReview.mount({
-    available: replayOrigin,
-    load: async () => (await replayFetch('review-problems', null, 5000)).json(),
+    available: true,
+    load: async () => {
+      // 回环源首次打开时先完成旧后端归档的一次性迁移；其他来源立即返回本地存储。
+      await migrateReviewArchiveFromBackend();
+      return window.HintReviewStore.list();
+    },
     open: openReviewProblem,
     renderProof: (box, problem, evidence, current) => solveAndRenderProof(
       box, problem.grid.length, problem.grid, { ti: problem.target, evidence, multi: problem.multi, liar: problem.liar, wall: problem.wall, domino: problem.domino === true },
@@ -3387,6 +3431,15 @@
       else recompute();
     },
   });
+
+  // 离线壳：仅在非回环的 http(s) 来源（GitHub Pages 等线上静态站）注册 Service Worker，
+  // 首次在线访问后，断网也能打开页面、识图、求解与记录复习难题。
+  // 回环源由本地 CLI/UI 测试以路由拦截方式驱动，不注册 SW，避免拦截测试流量。
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !nativeHintOrigin) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => { /* 离线壳不可用时页面仍可在线使用 */ });
+    });
+  }
 })();
 </script>
 </body>
