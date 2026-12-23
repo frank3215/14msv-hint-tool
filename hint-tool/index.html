@@ -514,6 +514,7 @@
           <div class="hint">按示例同款深色主题自动识别棋盘尺寸、高亮线索（橄榄色）、高亮规则条（橄榄色）与绿色提示格；识别有误可在下方手动校对</div>
           <div class="drop-actions">
             <button type="button" class="primary" id="btnPick">选择图片…</button>
+            <button type="button" id="btnPickWindow" title="直接选择游戏窗口录屏抓取当前画面，无需先截图">选择窗口</button>
           </div>
         </div>
         <input type="file" accept="image/*" id="fileInput" class="file-hidden">
@@ -3564,6 +3565,11 @@
   // --- upload ---
   const drop = $('drop'), fileInput = $('fileInput');
   $('btnPick').addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
+  $('btnPickWindow').addEventListener('click', (e) => {
+    e.stopPropagation();
+    $('boardPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    watchSnap();
+  });
   drop.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', () => {
     const f = fileInput.files && fileInput.files[0];
