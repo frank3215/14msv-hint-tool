@@ -366,7 +366,13 @@
       },
     });
 
-    return { kind: 'mine', target, definitions };
+    return {
+      kind: 'mine', target, definitions,
+      reserved: [
+        { cells: F, color: 'blue' },
+        { cells: partCells, color: 'orange' },
+      ],
+    };
   }
 
   function subsetOf(part, whole) {
@@ -743,6 +749,7 @@
         number,
         before: state.before.slice(),
         conclusions: state.conclusions.slice(),
+        reserved: analysis.reserved || [],
         css: definition.css,
         describe: api => definition.describe(api),
       });

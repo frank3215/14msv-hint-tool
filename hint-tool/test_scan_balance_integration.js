@@ -9,11 +9,13 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const Levels = require('./scan_levels');
 const Runner = require('./scan_simple_direct');
 const Worker = require('./scan_worker');
 const Decoder = require('./game_clue_decoder');
+const HintEngine = require('./engine');
 const IHS = require('./ihs');
 const Prover = require('./prover');
 
@@ -224,6 +226,167 @@ function verifyDecoderAndRunnerSemantics() {
   assert.equal(Decoder.validateRunnerOptions({ p: true, wall: true }).ok, false);
 }
 
+function loadReviewModel() {
+  const module = { exports: {} };
+  const sandbox = { window: { HintEngine }, module, exports: module.exports };
+  vm.runInNewContext(fs.readFileSync(require.resolve('./review.js'), 'utf8'), sandbox);
+  return module.exports;
+}
+
+function verifyReviewArchiveReading() {
+  const Review = loadReviewModel();
+  const reviewSource = fs.readFileSync(require.resolve('./review.js'), 'utf8');
+  assert.doesNotMatch(reviewSource, /\b1\s*<<\s*variantOrder\.length\b/,
+    'review variants and names must be generated on demand rather than prebuilt exponentially');
+  const record = fields => ({
+    timestamp: '2026-12-24T00:00:00.000Z',
+    source: 'proof',
+    level: '',
+    total: null,
+    target: 0,
+    clues: [],
+    grid: ['.....', '.....', '.....', '.....', '.....'],
+    ...fields,
+  });
+  const read = fields => Review.entries([record(fields)]);
+
+  assert.equal(Review.normalizedVariant({ domino: true }), 'D');
+  assert.equal(Review.normalizedVariant({ useCancellation: true }), 'N');
+  assert.equal(Review.normalizedVariant({ cross: true, reach: 2 }), 'X');
+  assert.equal(Review.normalizedVariant({ variant: 'DN' }), 'DN');
+  for (const invalid of ['DX', 'NX', 'MX', 'WX', 'MN', 'PW', 'PEML']) {
+    assert.equal(Review.normalizedVariant({ variant: invalid }), 'V', `${invalid} must be rejected`);
+  }
+  assert.equal(Review.variantOfRules([
+    { kind: 'domino' }, { kind: 'cancellation' }, { kind: 'snake' }, { kind: 'balance' },
+  ]), 'DNSB');
+  assert.equal(Review.variantName('ML'), '多雷 + 误差');
+  assert.equal(Review.variantName('DB'), '多米诺 + 行列平衡');
+  assert.equal(Review.variantName('DX'), '普通');
+  const plain = value => JSON.parse(JSON.stringify(value));
+
+  assert.equal(Review.clueLimit('D'), 8);
+  assert.equal(Review.clueLimit('N'), 8);
+  assert.equal(Review.clueLimit('X'), 9);
+  assert.equal(Review.clueLimit('P'), 4);
+  assert.equal(Review.clueLimit('E'), 13);
+  assert.equal(Review.clueLimit('M'), 12);
+  assert.equal(Review.clueLimit('L'), 9);
+  assert.equal(Review.clueLimit('ML'), 13);
+  assert.equal(HintEngine.clueCode(13), 'D');
+  assert.equal(HintEngine.clueCode(15), undefined, 'normal single-character clues end at 13');
+
+  assert.equal(read({ variant: 'D', grid: ['8....', '.....', '.....', '.....', '.....'] }).length, 1);
+  assert.equal(read({ variant: 'D', grid: ['9....', '.....', '.....', '.....', '.....'] }).length, 0);
+  assert.equal(read({ variant: 'N', grid: ['8....', '.....', '.....', '.....', '.....'] }).length, 1);
+  assert.equal(read({ variant: 'N', grid: ['9....', '.....', '.....', '.....', '.....'] }).length, 0);
+  assert.equal(read({ variant: 'X', grid: ['9....', '.....', '.....', '.....', '.....'] }).length, 1);
+  assert.equal(read({ variant: 'X', grid: ['A....', '.....', '.....', '.....', '.....'] }).length, 0);
+  assert.equal(read({ variant: 'P', grid: ['4....', '.....', '.....', '.....', '.....'] }).length, 1);
+  assert.equal(read({ variant: 'P', grid: ['5....', '.....', '.....', '.....', '.....'] }).length, 0);
+  assert.equal(read({ variant: 'E', grid: ['D....', '.....', '.....', '.....', '.....'] }).length, 1);
+  assert.equal(read({ variant: 'ML', grid: ['D....', '.....', '.....', '.....', '.....'] }).length, 1);
+  assert.equal(read({ variant: 'M', grid: ['D....', '.....', '.....', '.....', '.....'] }).length, 0);
+  assert.equal(read({ variant: 'L', grid: ['A....', '.....', '.....', '.....', '.....'] }).length, 0);
+  assert.equal(read({ variant: 'N', coloring: 'striped' }).length, 0);
+  assert.equal(read({ variant: 'X', reach: 0 }).length, 0);
+
+  const dominoOnly = read({
+    grid: ['1....', '.....', '.....', '.....', '.....'],
+    domino: true, useDomino: true, balance: true, useBalance: false, clues: [0],
+  })[0];
+  assert.equal(dominoOnly.variant, 'DB');
+  assert.equal(dominoOnly.label, '[DB] 多米诺 + 行列平衡');
+  assert.deepEqual(plain(dominoOnly.rules.map(rule => [rule.kind, rule.used])), [
+    ['domino', true], ['balance', false],
+  ]);
+  assert.deepEqual(plain(dominoOnly.evidence), [
+    { kind: 'clue', cell: 0, value: 1 },
+    { kind: 'domino' },
+  ]);
+
+  const cancellation = read({
+    cancellation: true, useCancellation: true, coloring: 'checker',
+  })[0];
+  assert.equal(cancellation.label, '[N] 相消');
+  assert.equal(cancellation.coloring, 'checker');
+  assert.deepEqual(plain(cancellation.rules.map(rule => [rule.kind, rule.used, rule.coloring])), [
+    ['cancellation', true, 'checker'],
+  ]);
+  assert.deepEqual(plain(cancellation.evidence), [{ kind: 'cancellation', coloring: 'checker' }]);
+
+  const cross = read({
+    cross: true, useCross: true, reach: 2,
+  })[0];
+  assert.equal(cross.label, '[X] 十字线');
+  assert.equal(cross.reach, 2);
+  assert.deepEqual(plain(cross.rules.map(rule => [rule.kind, rule.used, rule.reach])), [
+    ['cross', true, 2],
+  ]);
+  assert.deepEqual(plain(cross.evidence), [{ kind: 'cross', shape: 'plus-line', reach: 2 }]);
+
+  const dnxUnused = read({
+    variant: 'DN', grid: ['1....', '.....', '.....', '.....', '.....'],
+    domino: true, cancellation: true,
+    useDomino: false, useCancellation: false, clues: [0],
+  })[0];
+  assert.deepEqual(plain(dnxUnused.evidence), [{ kind: 'clue', cell: 0, value: 1 }],
+    'full-rule variant must not leak unused D/N/X into replay evidence');
+
+  const pUsed = read({ variant: 'PB', p: true, useP: true, useBalance: true })[0];
+  assert.deepEqual(plain(pUsed.evidence), [{ kind: 'p' }, { kind: 'balance' }]);
+  const pUnused = read({ variant: 'P', p: true, useP: false })[0];
+  assert.deepEqual(plain(pUnused.evidence), []);
+  const pLegacy = read({ variant: 'P', p: true })[0];
+  assert.equal(pLegacy.variant, 'P', 'display variant remains available for old P archives');
+  assert.equal(pLegacy.useP, false, 'missing useP must not be treated as true');
+  assert.deepEqual(plain(pLegacy.evidence), []);
+  const pEvidence = read({ variant: 'P', evidence: [{ kind: 'p' }] })[0];
+  assert.equal(pEvidence.useP, true);
+  assert.deepEqual(plain(pEvidence.evidence), [{ kind: 'p' }]);
+  const pLocalEvidence = read({
+    variant: 'P', grid: ['1....', '.....', '.....', '.....', '.....'], clues: [0],
+    evidence: [{ kind: 'clue', cell: 0, value: 1, p: true }],
+  })[0];
+  assert.equal(pLocalEvidence.useP, true);
+  assert.deepEqual(plain(pLocalEvidence.evidence), [
+    { kind: 'clue', cell: 0, value: 1 },
+    { kind: 'p' },
+  ]);
+  const eLegacy = read({ variant: 'E', e: true })[0];
+  assert.equal(eLegacy.variant, 'E');
+  assert.equal(eLegacy.useE, false, 'missing useE must not be treated as true');
+  assert.deepEqual(plain(eLegacy.evidence), []);
+  const eEvidence = read({ variant: 'E', evidence: [{ kind: 'e' }] })[0];
+  assert.equal(eEvidence.useE, true);
+  assert.deepEqual(plain(eEvidence.evidence), [{ kind: 'e' }]);
+
+  for (const variant of ['D', 'N', 'X', 'P', 'E', 'S', 'B']) {
+    const item = read({ variant })[0];
+    assert.equal(Review.compactBlocked(item), true, `[${variant}] must reject compact proof replay`);
+    assert.equal(Review.canSimplify({
+      target: 0,
+      evidence: [{ kind: 'clue', cell: 0, value: 1 }, { kind: item.rules[0].kind }],
+    }), false, `[${variant}] must not enter the generic simplification worker`);
+  }
+  assert.equal(Review.canSimplify({
+    target: 0,
+    evidence: [{ kind: 'clue', cell: 0, value: 1 }],
+  }), true);
+  assert.equal(Review.compactBlocked(read({ variant: 'COQT' })[0]), false);
+  assert.equal(Review.compactBlocked({
+    variant: 'V', evidence: [{ kind: 'clue', cell: 0, value: 1, cancellation: true, coloring: 'checker' }],
+  }), true);
+  assert.equal(Review.compactBlocked({
+    variant: 'V', evidence: [{ kind: 'domino' }],
+  }), true);
+
+  console.log(
+    'PASS review archive · D/N/X/P/E/S/B variants, evidence-only rebuild, ' +
+    'ML=13 / E=13 / N=8 / X=9 guards, compact rejection',
+  );
+}
+
 async function verifyAuthoritativeSelection(parsed, manifest) {
   const bGroups = manifest.groups.filter(group => group.rule === RULE);
   assert.equal(bGroups.length, SIZES.length);
@@ -390,6 +553,7 @@ async function run() {
   const originalManifestSha = sha256(Levels.DEFAULT_MANIFEST_PATH);
   verifyDecoderAndRunnerSemantics();
   verifyWorkerEvidenceBoundary();
+  verifyReviewArchiveReading();
 
   const parsed = Levels.parseFile(Levels.DEFAULT_DATA_PATH);
   const manifest = Levels.buildManifest({ dataPath: Levels.DEFAULT_DATA_PATH });

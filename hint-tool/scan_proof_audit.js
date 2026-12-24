@@ -20,10 +20,14 @@ const OutsideNeighborCoverView = require('./proof_outside_neighbor_cover_view.js
 const WeightedSideComparisonView = require('./proof_weighted_side_comparison_view.js');
 const BalanceCountView = require('./proof_balance_count_view.js');
 const ConnCapacityPartitionView = require('./proof_conn_capacity_partition_view.js');
+const ClueOverlapUnitView = require('./proof_clue_overlap_unit_view.js');
+const BalanceLineFillView = require('./proof_balance_line_fill_view.js');
+const ConnGateSingleView = require('./proof_conn_gate_single_view.js');
+const XOverlapTightView = require('./proof_x_overlap_tight_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 4;
+const CARD_METRIC_RENDERER_VERSION = 9;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -999,6 +1003,21 @@ function auditProof(input, result) {
   // Approve only the checked relation that has a matching readable view.
   // No operator name alone exempts a proof from the evidence/text audit.
   const readableRecords=new Set();
+  if (proof.version === 1 && proof.mode === 'direct' &&
+      proof.root?.steps?.length === 1 && trace.steps.length === 1 &&
+      records.length === 1 && records[0].name === 'clue-overlap-unit') {
+    try {
+      const shown = ClueOverlapUnitView.render(proof, trace);
+      if (shown?.cards.length === 1) readableRecords.add(records[0]);
+    } catch (_) {}
+  }
+  if (proof.version === 1 && proof.mode === 'direct' &&
+      records.length === 1 && records[0].name === 'conn-gate-quota') {
+    try {
+      const shown = ConnGateSingleView.render(proof, trace);
+      if (shown?.cards.length) readableRecords.add(records[0]);
+    } catch (_) {}
+  }
   const readableViews=[ConnReachGroupView,OutsideNeighborCoverView];
   for(const record of records){
     for(const view of readableViews){
@@ -1019,7 +1038,8 @@ function auditProof(input, result) {
   if(proof.mode==='direct'&&proof.balance===true&&
       records.every(record=>!record.traceEntry.children?.length)){
     try{
-      const shown=BalanceCountView.render(proof,records.map(record=>record.traceEntry));
+      const entries=records.map(record=>record.traceEntry);
+      const shown=BalanceLineFillView.render(proof,entries)||BalanceCountView.render(proof,entries);
       if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
     }catch(_){}
   }
@@ -1029,6 +1049,15 @@ function auditProof(input, result) {
       const shown=ConnCapacityPartitionView.render(proof,records.map(record=>record.traceEntry));
       if(shown?.cards.length===3)records.forEach(record=>readableRecords.add(record));
     }catch(_){}
+  }
+  if (proof.mode === 'direct' && proof.cross === true) {
+    try {
+      const shown = XOverlapTightView.render(proof, trace);
+      // Unit sources can be counted directly. Mixed readings retain the
+      // arithmetic review until their card explains that comparison visibly.
+      if (shown?.cards.length && shown.info.sources.every(source => source.value === 1))
+        records.forEach(record => readableRecords.add(record));
+    } catch (_) {}
   }
   const usedOperators = uniq(records.map(record => record.name));
   const assumptions = [];
@@ -1105,13 +1134,13 @@ function auditProof(input, result) {
       flags.push('count-refutation');
       unmet.add('avoidRefutation');
     }
-    if (EMBEDDED_REFUTATION_OPERATORS.has(record.name)) {
+    if (EMBEDDED_REFUTATION_OPERATORS.has(record.name) && !readableRecords.has(record)) {
       flags.push(`embedded-refutation-operator:${record.name}`);
       unmet.add('avoidRefutation');
     }
   }
 
-  const connGateUsed = records.some(record => record.name === 'conn-gate-quota');
+  const connGateUsed = records.some(record => record.name === 'conn-gate-quota' && !readableRecords.has(record));
   if (connGateUsed && (textAudit.refutation.length || /若|先看|矛盾|放不下/u.test(proofText))) {
     structuralReasons.push('conn-gate-quota 在当前卡面中用条件分支推出矛盾，需要改写成非反证直接推导');
     flags.push('positive-language-refutation');

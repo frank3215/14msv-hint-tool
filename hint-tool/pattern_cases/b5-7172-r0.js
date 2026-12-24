@@ -45,7 +45,7 @@ module.exports = {
     'bool.cover',
   ],
   cardTitles: [
-    '蓝区至多1颗雷',
+    '橙区至多1颗雷',
     '蓝区至少有1颗雷',
     'A是雷',
   ],

@@ -2,12 +2,12 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
-      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'),require('./proof_conn_reach_group_view.js'),require('./proof_cancellation_zero_fill_view.js'),require('./proof_outside_neighbor_cover_view.js'),require('./proof_weighted_side_comparison_view.js'),require('./proof_balance_count_view.js'),require('./proof_conn_capacity_partition_view.js'));
+      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'),require('./proof_conn_reach_group_view.js'),require('./proof_cancellation_zero_fill_view.js'),require('./proof_outside_neighbor_cover_view.js'),require('./proof_weighted_side_comparison_view.js'),require('./proof_balance_count_view.js'),require('./proof_conn_capacity_partition_view.js'),require('./proof_balance_line_fill_view.js'),require('./proof_x_overlap_tight_view.js'));
   } else {
     root.HintProofAlgebraView = factory(root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules,
-      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView,root.HintProofConnReachGroupView,root.HintProofCancellationZeroFillView,root.HintProofOutsideNeighborCoverView,root.HintProofWeightedSideComparisonView,root.HintProofBalanceCountView,root.HintConnCapacityPartitionView);
+      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView,root.HintProofConnReachGroupView,root.HintProofCancellationZeroFillView,root.HintProofOutsideNeighborCoverView,root.HintProofWeightedSideComparisonView,root.HintProofBalanceCountView,root.HintConnCapacityPartitionView,root.HintProofBalanceLineFillView,root.HintProofXOverlapTightView);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView,ConnReachGroupView,CancellationZeroFillView,OutsideNeighborCoverView,WeightedSideComparisonView,BalanceCountView,ConnCapacityPartitionView) {
+})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView,ConnReachGroupView,CancellationZeroFillView,OutsideNeighborCoverView,WeightedSideComparisonView,BalanceCountView,ConnCapacityPartitionView,BalanceLineFillView,XOverlapTightView) {
   'use strict';
   const { MINE, SAFE, cellsName, valText, adjacentClues, sameCells } = Core;
   const {
@@ -1058,7 +1058,13 @@
       }
     }
     if(proof.mode==='direct'&&trace.steps.every(entry=>!entry.children?.length)){
+      if(proof.cross===true){
+        const readable=XOverlapTightView?.render(proof,trace);
+        if(readable)return {writer:readable.writer,cards:readable.cards};
+      }
       if(proof.balance===true){
+        const lineFill=BalanceLineFillView?.render(proof,trace);
+        if(lineFill)return {writer:lineFill.writer,cards:lineFill.cards};
         const readable=BalanceCountView?.render(proof,trace);
         if(readable)return {writer:readable.writer,cards:readable.cards};
       }

@@ -4,11 +4,84 @@
   const $ = id => document.getElementById(id);
   const E = window.HintEngine;
   const sourceName = { proof: '证明归档', manual: '手动记录', autoplay: '自动游玩' };
-  const ruleNames = { C: '八连通', O:'外部', Q: '无方', M: '多雷', L: '误差', W: '数墙', T: '无三连' };
-  const variants = Object.fromEntries(Array.from({ length: 128 }, (_, mask) => {
-    const rules = Object.keys(ruleNames).filter((_, i) => mask & (1 << i));
-    return [rules.join('') || 'V', rules.map(c => ruleNames[c]).join(' + ') || '普通'];
-  }).filter(([rules]) => !rules.includes('W') || !/[ML]/.test(rules)));
+  const ruleNames = {
+    C: '八连通', O: '外部', Q: '无方', M: '多雷', L: '误差', W: '数墙', T: '无三连',
+    D: '多米诺', N: '相消', X: '十字线', P: '墙 2', E: '山洞', S: '蛇', B: '行列平衡',
+  };
+  const variantOrder = Object.keys(ruleNames);
+  const variantConflicts = Object.freeze([
+    ['P', 'E'],
+    ...['M', 'L', 'W', 'N', 'X'].flatMap(ch => [['P', ch], ['E', ch]]),
+    ['W', 'M'], ['W', 'L'], ['W', 'N'],
+    ['N', 'M'], ['N', 'L'],
+    ['X', 'M'], ['X', 'L'], ['X', 'W'], ['X', 'N'], ['X', 'D'],
+  ]);
+  function canonicalVariant(value) {
+    const letters = new Set();
+    for (const ch of typeof value === 'string' ? value : '') {
+      if (Object.hasOwn(ruleNames, ch)) letters.add(ch);
+    }
+    if (!letters.size || variantConflicts.some(([a, b]) => letters.has(a) && letters.has(b))) return 'V';
+    return variantOrder.filter(ch => letters.has(ch)).join('');
+  }
+  function variantName(value) {
+    const variant = canonicalVariant(value);
+    return variant === 'V' ? '普通' : [...variant].map(ch => ruleNames[ch]).join(' + ');
+  }
+  function evidenceMarks(evidence, key) {
+    return Array.isArray(evidence) &&
+      evidence.some(item => item?.kind === key || item?.[key] === true);
+  }
+  const ruleTags = [
+    ['conn', 'C'], ['outside', 'O'], ['quad', 'Q'], ['multi', 'M'], ['liar', 'L'],
+    ['wall', 'W'], ['triple', 'T'], ['domino', 'D'], ['cancellation', 'N'], ['cross', 'X'],
+    ['p', 'P'], ['e', 'E'], ['snake', 'S'], ['balance', 'B'],
+  ];
+  function variantOfRules(rules) {
+    const present = new Set((Array.isArray(rules) ? rules : []).map(rule => rule?.kind));
+    const variant = ruleTags.filter(([kind]) => present.has(kind)).map(([, ch]) => ch).join('') || 'V';
+    return canonicalVariant(variant);
+  }
+  function normalizedVariant(p) {
+    const letters = new Set();
+    if (typeof p?.variant === 'string') {
+      for (const ch of p.variant) if (Object.hasOwn(ruleNames, ch)) letters.add(ch);
+    }
+    const flags = [
+      ['conn', 'C', 'useConn'], ['outside', 'O', 'useOutside'], ['quad', 'Q', 'useQuad'],
+      ['multi', 'M'], ['liar', 'L'], ['wall', 'W'], ['triple', 'T', 'useTriple'],
+      ['domino', 'D', 'useDomino'], ['cancellation', 'N', 'useCancellation'], ['cross', 'X', 'useCross'],
+      ['p', 'P', 'useP'], ['e', 'E', 'useE'], ['snake', 'S', 'useSnake'], ['balance', 'B', 'useBalance'],
+    ];
+    const evidence = Array.isArray(p?.evidence) ? p.evidence : [];
+    for (const [key, ch, useKey] of flags) {
+      if (p?.[key] === true || (useKey && p?.[useKey] === true) ||
+          evidenceMarks(evidence, key)) letters.add(ch);
+    }
+    const variant = variantOrder.filter(ch => letters.has(ch)).join('') || 'V';
+    return canonicalVariant(variant);
+  }
+  function clueLimit(variant) {
+    if (variant.includes('W')) return Infinity;
+    if (variant.includes('E')) return 13;
+    if (variant.includes('P')) return 4;
+    if (variant.includes('X')) return 9;
+    if (variant.includes('N')) return 8;
+    return (variant.includes('M') ? 12 : 8) + Number(variant.includes('L'));
+  }
+  function compactBlocked(p) {
+    if (p.multi || p.liar || p.wall || /[DNXPESB]/.test(p.variant || '') ||
+        /[DNXPESB]/.test(normalizedVariant(p)) ||
+        p.domino || p.cancellation || p.cross || p.p || p.e || p.snake || p.balance) return true;
+    const evidence = Array.isArray(p.evidence) ? p.evidence : [];
+    const kinds = new Set(evidence.map(item => item?.kind));
+    if (['domino', 'cancellation', 'cross', 'p', 'e', 'snake', 'balance'].some(kind => kinds.has(kind))) return true;
+    return evidence.some(item => item?.kind === 'clue' &&
+      (item.domino || item.cancellation || item.cross || item.p || item.e));
+  }
+  function canSimplify(p) {
+    return Boolean(p && p.target != null && Array.isArray(p.evidence) && p.evidence.length && !compactBlocked(p));
+  }
   const clueLabel = (value, wall) => wall ? E.wallLabel(value) : String(value);
   const dateFormat = new Intl.DateTimeFormat('zh-CN', {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -29,22 +102,42 @@
     if (!Array.isArray(raw)) throw new Error('归档格式无法读取。');
     const valid = raw.filter(p => {
       const n = p?.grid?.length;
-      const variant = Object.hasOwn(variants, p?.variant) ? p.variant : 'V';
+      const variant = normalizedVariant(p);
       const wall = variant.includes('W');
-      const max = wall ? Infinity : (variant.includes('M') ? 12 : 8) + Number(variant.includes('L'));
-      return Array.isArray(p?.grid) && n >= 2 && n <= 16 &&
+      const max = clueLimit(variant);
+      const rawEvidence = Array.isArray(p?.evidence) ? p.evidence : [];
+      const cancellationEvidence = rawEvidence.find(item => item?.kind === 'cancellation' || item?.cancellation === true);
+      const crossEvidence = rawEvidence.find(item => item?.kind === 'cross' || item?.cross === true);
+      const coloring = cancellationEvidence?.coloring ?? p?.coloring ?? 'checker';
+      const reach = crossEvidence?.reach ?? p?.reach ?? 2;
+      const parameterOk = (!variant.includes('N') || coloring === 'checker') &&
+        (!variant.includes('X') || (Number.isInteger(reach) && reach >= 1 && reach <= Math.max(n || 0, 2)));
+      return parameterOk && Array.isArray(p?.grid) && n >= 2 && n <= 16 &&
         p.grid.every(row => typeof row === 'string' && row.length === n &&
           [...row].every(ch => '.?F'.includes(ch) || (E.clueValue(ch, wall) >= 0 && E.clueValue(ch, wall) <= max)));
     });
     return valid.map((p, i) => {
       const n = p.grid.length, cells = p.grid.join('');
       const target = Number.isInteger(p.target) && cells[p.target] === '.' ? p.target : null;
-      const variant = Object.hasOwn(variants, p.variant) ? p.variant : 'V';
+      const variant = normalizedVariant(p);
       const wall = variant.includes('W');
       const clues = Array.isArray(p.clues)
         ? [...new Set(p.clues.filter(c => Number.isInteger(c) && E.clueValue(cells[c], wall) >= 0))] : [];
       const multi = variant.includes('M');
       const liar = variant.includes('L');
+      const domino = variant.includes('D');
+      const cancellation = variant.includes('N');
+      const cross = variant.includes('X');
+      const rawEvidence = Array.isArray(p.evidence) ? p.evidence : [];
+      const cancellationEvidence = rawEvidence.find(item => item?.kind === 'cancellation' || item?.cancellation === true);
+      const crossEvidence = rawEvidence.find(item => item?.kind === 'cross' || item?.cross === true);
+      const coloring = cancellation ? (cancellationEvidence?.coloring ?? p.coloring ?? 'checker') : p.coloring;
+      const reach = cross ? (crossEvidence?.reach ?? p.reach ?? 2) : p.reach;
+      const used = kind => evidenceMarks(rawEvidence, kind) || ({
+        conn: p.useConn, outside: p.useOutside, quad: p.useQuad, triple: p.useTriple,
+        domino: p.useDomino, cancellation: p.useCancellation, cross: p.useCross,
+        p: p.useP, e: p.useE, snake: p.useSnake, balance: p.useBalance, total: p.useTotal,
+      })[kind] === true;
       const source = Object.hasOwn(sourceName, p.source) ? p.source : '';
       const timestamp = p.timestamp ? Date.parse(p.timestamp) : NaN;
       const level = typeof p.level === 'string' ? p.level.trim() : '';
@@ -53,21 +146,46 @@
       if (multi) rules.push({ kind: 'multi', text: '[M] 多雷：灰格的雷在线索中计 2，总雷数按雷格计', used: false });
       if (liar) rules.push({ kind: 'liar', text: '[L] 误差：实际值为显示值减 1 或加 1', used: false });
       if (wall) rules.push({ kind: 'wall', text: '[W] 数墙：每个数字是一段连续雷的长度', used: false });
-      if (variant.includes('C')) rules.push({ kind: 'conn', text: '[C] 八连通', used: p.useConn === true });
-      if (variant.includes('O')) rules.push({kind:'outside',text:'[O] 外部',used:p.useOutside===true});
-      if (variant.includes('Q')) rules.push({ kind: 'quad', text: '[Q] 无方', used: p.useQuad === true });
-      if (variant.includes('T')) rules.push({ kind: 'triple', text: '[T] 无三连', used: p.useTriple === true });
-      if (total != null) rules.push({ kind: 'total', value: total, text: '[R] 总雷数 ' + total, used: p.useTotal === true });
-      const id = JSON.stringify([p.timestamp, source, level, variant, total, p.grid, target, clues, rules.map(r => r.used)]);
+      if (variant.includes('C')) rules.push({ kind: 'conn', text: '[C] 八连通', used: used('conn') });
+      if (variant.includes('O')) rules.push({kind:'outside',text:'[O] 外部',used:used('outside')});
+      if (variant.includes('Q')) rules.push({ kind: 'quad', text: '[Q] 无方', used: used('quad') });
+      if (variant.includes('T')) rules.push({ kind: 'triple', text: '[T] 无三连', used: used('triple') });
+      if (domino) rules.push({ kind: 'domino', text: '[D] 多米诺', used: used('domino') });
+      if (cancellation) rules.push({ kind: 'cancellation', text: '[N] 相消', used: used('cancellation'), coloring });
+      if (cross) rules.push({ kind: 'cross', text: '[X] 十字线', used: used('cross'), reach });
+      if (variant.includes('P')) rules.push({ kind: 'p', text: '[P] 墙 2', used: used('p') });
+      if (variant.includes('E')) rules.push({ kind: 'e', text: '[E] 山洞', used: used('e') });
+      if (variant.includes('S')) rules.push({ kind: 'snake', text: '[S] 蛇', used: used('snake') });
+      if (variant.includes('B')) rules.push({ kind: 'balance', text: '[B] 行列平衡', used: used('balance') });
+      if (total != null) rules.push({ kind: 'total', value: total, text: '[R] 总雷数 ' + total, used: used('total') });
+      const evidence = [
+        ...clues.map(cell => ({ kind: 'clue', cell, value: E.clueValue(cells[cell], wall) })),
+        ...rules.filter(rule => rule.used).map(rule => ({
+          kind: rule.kind,
+          ...(rule.kind === 'total' ? { value: rule.value } : {}),
+          ...(rule.kind === 'cancellation' ? { coloring: rule.coloring } : {}),
+          ...(rule.kind === 'cross' ? { shape: 'plus-line', reach: rule.reach } : {}),
+        })),
+      ];
+      const id = JSON.stringify([
+        p.timestamp, source, level, variant, total, p.grid, target, clues,
+        coloring || '', reach || '', rules.map(r => r.used),
+      ]);
       return {
-        ...p, variant, multi, liar, wall, source, total, target, clues, level, cells, n, id, rules,
+        ...p, variant, multi, liar, wall, domino, cancellation, cross, coloring, reach, source, total,
+        target, clues, level, cells, n, id, rules, evidence,
+        conn: variant.includes('C'), outside: variant.includes('O'), quad: variant.includes('Q'),
+        triple: variant.includes('T'), p: variant.includes('P'), e: variant.includes('E'),
+        snake: variant.includes('S'), balance: variant.includes('B'),
+        useConn: used('conn'), useOutside: used('outside'),
+        useQuad: used('quad'), useTriple: used('triple'),
+        useDomino: used('domino'), useCancellation: used('cancellation'),
+        useCross: used('cross'), useP: used('p'),
+        useE: used('e'), useSnake: used('snake'),
+        useBalance: used('balance'), useTotal: used('total'),
         date: Number.isFinite(timestamp) ? dateFormat.format(timestamp) : '日期未记录',
         number: number(valid.length - i),
-        label: level || '[' + variant + '] ' + variants[variant],
-        evidence: [
-          ...clues.map(cell => ({ kind: 'clue', cell, value: E.clueValue(cells[cell], wall) })),
-          ...rules.filter(r => r.used).map(({ kind, value }) => ({ kind, value })),
-        ],
+        label: level || '[' + variant + '] ' + variantName(variant),
       };
     });
   }
@@ -99,6 +217,7 @@
     let invoker, openedOriginal = false;
     const activeMarks = () => reducedStep === null ? marks : reducedMarks;
     const eligible = () => selected?.target != null && selected.evidence.length > 0;
+    const simplifiable = () => eligible() && canSimplify(selected);
     const saveView = () => {
       try {
         localStorage.setItem(viewKey, JSON.stringify({ maskClues: maskClues.checked }));
@@ -407,11 +526,13 @@
       if (!selected) return;
       stopSimplify();
       if (!onlyReduced.checked) { showReduction(null); return; }
-      if (reduction) { showReduction(reduction.steps.length); return; }
-      showBoard(false, eligible() ? '正在生成简化盘面…' : '这题未记录目标格或原提示。关闭「仅显示简化盘面」可练习原盘面。');
+      if (reduction && simplifiable()) { showReduction(reduction.steps.length); return; }
+      showBoard(false, simplifiable() ? '正在生成简化盘面…'
+        : eligible() ? '当前证据使用 [D]/[N]/[X]/[P]/[E]/[S]/[B] 或未明确作用规则，不能用通用简化删除行列。关闭「仅显示简化盘面」可查看原盘面。'
+          : '这题未记录目标格或原提示。关闭「仅显示简化盘面」可练习原盘面。');
       resetProof();
       updateReductionUi();
-      if (eligible()) startSimplify();
+      if (simplifiable()) startSimplify();
     }
 
     function select(problem) {
@@ -419,7 +540,7 @@
       resetProof();
       stopSimplify();
       hintOpen = false;
-      reduction = problem ? reductionsByEntry.get(problem.id) || null : null;
+      reduction = problem && canSimplify(problem) ? reductionsByEntry.get(problem.id) || null : null;
       reducedStep = null;
       reductionSteps.open = false;
       updateReductionUi();
@@ -570,6 +691,10 @@
         else simplifyStatus.textContent = message;
       };
       try {
+        if (!canSimplify(selected)) {
+          fail('当前提示证据包含会随删行列改变含义的规则，或没有明确作用规则，不能交给通用盘面简化。');
+          return;
+        }
         const worker = new Worker('review_model.js?v=8');
         simplifyWorker = worker;
         worker.onmessage = ({ data }) => {
@@ -611,7 +736,8 @@
     function compactProofProblem(p) {
       // 简化后的紧凑盘面才是读者看到的盘面，证明也应直接建立在它上面。
       // 其它已知格（非提示线索、旗子）只保留为安全/雷事实，不再保留线索读数。
-      if (reducedMineRange() || p.multi || p.liar || p.wall) return null;
+      // D/N/X/P/E 的格关系或读数随删行列改变，S/B 是整盘约束；紧凑盘面不能沿用同一证明。
+      if (reducedMineRange() || compactBlocked(p)) return null;
       const height = viewRows.length, width = viewCols.length;
       const kinds = new Set(p.evidence.map(e => e.kind));
       // [O] 的板外边界随盘面形状变化，[Q] 的 2×2 方块也不能靠补雷/空保形；
@@ -682,5 +808,8 @@
     return { refreshIfOpen: () => { if (!page.hidden) refresh(); } };
   }
 
-  window.HintReview = { mount };
+  window.HintReview = { mount, normalizedVariant, variantOfRules };
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { entries, normalizedVariant, variantOfRules, variantName, clueLimit, compactBlocked, canSimplify };
+  }
 })();

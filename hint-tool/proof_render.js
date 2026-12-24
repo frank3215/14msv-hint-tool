@@ -4,13 +4,13 @@
     module.exports = factory(require('./engine.js'), require('./count_bounds_core.js'), require('./weighted_counts.js'),
       require('./linear_bounds.js'), require('./mine_rules.js'), require('./liar_counts.js'),
       require('./proof_core.js'), require('./proof_view.js'), require('./proof_algebra_view.js'),
-      require('./proof_liar_view.js'), require('./proof_certificate.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_wall_readable.js'),require('./proof_weighted_difference_view.js'),require('./proof_wall_enumeration_view.js'),require('./proof_triple_fill_groups_view.js'));
+      require('./proof_liar_view.js'), require('./proof_certificate.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_wall_readable.js'),require('./proof_weighted_difference_view.js'),require('./proof_wall_enumeration_view.js'),require('./proof_triple_fill_groups_view.js'),require('./proof_clue_overlap_unit_view.js'),require('./proof_conn_gate_single_view.js'));
   } else {
     root.HintProofRender = factory(root.HintEngine, root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds,
       root.HintMineRules, root.HintLiarCounts, root.HintProofCore, root.HintProofView,
-      root.HintProofAlgebraView, root.HintProofLiarView, root.HintProofCertificate,root.HintWallPositions,root.HintWallGroupCover,root.HintCancellationProof,root.HintCrossProof,root.HintWallReadable,root.HintProofWeightedDifferenceView,root.HintWallEnumerationView,root.HintProofTripleFillGroupsView);
+      root.HintProofAlgebraView, root.HintProofLiarView, root.HintProofCertificate,root.HintWallPositions,root.HintWallGroupCover,root.HintCancellationProof,root.HintCrossProof,root.HintWallReadable,root.HintProofWeightedDifferenceView,root.HintWallEnumerationView,root.HintProofTripleFillGroupsView,root.HintProofClueOverlapUnitView,root.HintConnGateSingleView);
   }
-})(typeof self !== 'undefined' ? self : this, function (E, Count, Weighted, Linear, MineRules, Liar, Core, View, AlgebraView, LiarView, Certificate, Positions, GroupCover, Cancellation, Cross, WallReadable, WeightedDifference,WallEnumeration,TripleFillGroupsView) {
+})(typeof self !== 'undefined' ? self : this, function (E, Count, Weighted, Linear, MineRules, Liar, Core, View, AlgebraView, LiarView, Certificate, Positions, GroupCover, Cancellation, Cross, WallReadable, WeightedDifference,WallEnumeration,TripleFillGroupsView,ClueOverlapUnitView,ConnGateSingleView) {
   'use strict';
   const {
     MINE, SAFE, UNK, cellName, cellsName, valText, buildAdj, weightedInfo, totalPartitionInfo, quadPackingInfo,
@@ -2664,10 +2664,25 @@ const {xs,ps,reason} = best;
       `<div class="pl-sub">${subCards}<div class="pl-subend">上述反设推出矛盾，故 <b>${escHtml(L)}</b> 格必为${valText(val)}，引理得证。</div></div>`;
   }
 
+  function readableSingleStepProof(proof) {
+    if (proof?.version !== 1 || proof.mode !== 'direct' ||
+        proof.root?.steps?.length !== 1 ||
+        !['clue-overlap-unit','conn-gate-quota'].includes(proof.root.steps[0].rule?.type)) return null;
+    const checked = Certificate.verifyProof(proof);
+    if (!checked.ok || checked.trace.steps.length !== 1) return null;
+    try {
+      const view = proof.root.steps[0].rule.type === 'conn-gate-quota' ? ConnGateSingleView : ClueOverlapUnitView;
+      return view?.render(proof, checked.trace);
+    }
+    catch (_) { return null; }
+  }
+
   function renderProofHtml(proof) {
     if (proof && Object.prototype.hasOwnProperty.call(proof, 'version') && proof.version !== 1) {
       return AlgebraView.renderUnifiedProofHtml(proof);
     }
+    const overlap = readableSingleStepProof(proof);
+    if (overlap) return overlap.html;
     const triple=TripleFillGroupsView.render(proof);
     if(triple)return triple.html;
     const facts = Int8Array.from(proof.facts);
@@ -2776,6 +2791,8 @@ const {xs,ps,reason} = best;
     if (proof && Object.prototype.hasOwnProperty.call(proof, 'version') && proof.version !== 1) {
       return AlgebraView.renderUnifiedProofText(proof);
     }
+    const overlap = readableSingleStepProof(proof);
+    if (overlap) return overlap.text;
     const triple=TripleFillGroupsView.render(proof);
     if(triple)return triple.text;
     const N = proof.N;

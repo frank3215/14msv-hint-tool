@@ -608,6 +608,7 @@
           <button type="button" id="btnAddP">＋ [P] 墙 2</button>
           <button type="button" id="btnAddE">＋ [E] 山洞</button>
           <button type="button" id="btnAddS">＋ [S] 蛇</button>
+          <button type="button" id="btnAddB">＋ [B] 平衡</button>
           <button type="button" id="btnAddTotal">＋ [R] 总雷数</button>
         </div>
       </div>
@@ -847,6 +848,8 @@
 <script id="proofShortestScript" src="proof_shortest.js?v=1"></script>
 <script id="proofDominoImplicationScript" src="proof_domino_implication.js?v=1"></script>
 <script id="proofColorDifferenceScript" src="proof_color_difference.js?v=1"></script>
+<script id="proofCountDifferenceScript" src="proof_count_difference.js?v=1"></script>
+<script id="proofBalanceDifferenceRecipesScript" src="proof_balance_difference_recipes.js?v=1"></script>
 <script id="proofCrossCountSourceScript" src="proof_cross_count_source.js?v=1"></script>
 <script id="proofEyeExtremeScript" src="proof_eye_extreme.js?v=2"></script>
 <script id="proofEyePrefixScript" src="proof_eye_prefix.js?v=1"></script>
@@ -854,11 +857,11 @@
 <script id="proofSnakeLocalScript" src="proof_snake_local.js?v=1"></script>
 <script id="proofDominoPartnerCoverScript" src="proof_domino_partner_cover.js?v=1"></script>
 <script id="proofLiarCountSourceScript" src="proof_liar_count_source.js?v=1"></script>
-<script id="proofGroupParityScript" src="proof_group_parity.js?v=1"></script>
-<script id="proofCountDifferenceScript" src="proof_count_difference.js?v=1"></script>
+<script id="proofGroupParityScript" src="proof_group_parity.js?v=2"></script>
+<script id="proofBalanceCountSourceScript" src="proof_balance_count_source.js?v=2"></script>
 <script id="proofConnReachGroupScript" src="proof_conn_reach_group.js?v=1"></script>
 <script id="proofWeightedSideComparisonScript" src="proof_weighted_side_comparison.js?v=1"></script>
-<script id="proofCompositionScript" src="proof_composition.js?v=31"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=33"></script>
 <script id="proofCostScript" src="proof_cost.js?v=11"></script>
 <script id="proofStateScript" src="proof_state.js?v=4"></script>
 <script id="proofCountCoreScript" src="count_bounds_core.js?v=4"></script>
@@ -881,13 +884,14 @@
 <script id="proofCrossCountViewScript" src="proof_cross_count_view.js?v=1"></script>
 <script id="proofQuadGroupCoverScript" src="proof_quad_group_cover.js?v=1"></script>
 <script id="proofCancellationZeroFillScript" src="proof_cancellation_zero_fill.js?v=1"></script>
-<script id="proofOperatorsScript" src="proof_operators.js?v=41"></script>
+<script id="proofXOverlapTightSourceScript" src="proof_x_overlap_tight_source.js?v=1"></script>
+<script id="proofOperatorsScript" src="proof_operators.js?v=42"></script>
 <script id="proofCasesScript" src="proof_cases.js?v=7"></script>
 <script id="wallEnumerationViewScript" src="proof_wall_enumeration_view.js?v=2"></script>
-<script id="proofCertificateScript" src="proof_certificate.js?v=50"></script>
+<script id="proofCertificateScript" src="proof_certificate.js?v=51"></script>
 <script id="proofCountScript" src="count_bounds.js?v=52"></script>
 <script id="proofTripleFillGroupsScript" src="proof_triple_fill_groups.js?v=1"></script>
-<script id="proofSearchScript" src="proof_search.js?v=93"></script>
+<script id="proofSearchScript" src="proof_search.js?v=94"></script>
 <script id="proofEyeExtremeViewScript" src="proof_eye_extreme_view.js?v=3"></script>
 <script id="proofEyePrefixViewScript" src="proof_eye_prefix_view.js?v=1"></script>
 <script id="proofWall2SimpleViewScript" src="proof_wall2_simple_view.js?v=1"></script>
@@ -898,15 +902,21 @@
 <script id="proofCancellationZeroFillViewScript" src="proof_cancellation_zero_fill_view.js?v=1"></script>
 <script id="proofOutsideNeighborCoverViewScript" src="proof_outside_neighbor_cover_view.js?v=2"></script>
 <script id="proofWeightedSideComparisonViewScript" src="proof_weighted_side_comparison_view.js?v=3"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=141"></script>
+<script id="proofBalanceCountViewScript" src="proof_balance_count_view.js?v=2"></script>
+<script id="proofBalanceLineFillViewScript" src="proof_balance_line_fill_view.js?v=2"></script>
+<script id="proofConnCapacityPartitionViewScript" src="proof_conn_capacity_partition_view.js?v=1"></script>
+<script id="proofXOverlapTightViewScript" src="proof_x_overlap_tight_view.js?v=1"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=145"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofTripleFillGroupsViewScript" src="proof_triple_fill_groups_view.js?v=1"></script>
-<script id="proofRenderScript" src="proof_render.js?v=101"></script>
+<script id="proofConnGateSingleViewScript" src="proof_conn_gate_single_view.js?v=1"></script>
+<script id="proofClueOverlapUnitViewScript" src="proof_clue_overlap_unit_view.js?v=2"></script>
+<script id="proofRenderScript" src="proof_render.js?v=103"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
 <script id="proofMainScript" src="prover.js?v=76"></script>
-<script src="replay.js?v=12"></script>
+<script src="replay.js?v=14"></script>
 <script src="review_store.js?v=1"></script>
-<script src="review.js?v=9"></script>
+<script src="review.js?v=11"></script>
 <script src="proof_equations_ui.js?v=1"></script>
 <script>
 (function () {
@@ -988,6 +998,7 @@
   const hasP = () => S.rules.some(r => r.kind === 'p');
   const hasE = () => S.rules.some(r => r.kind === 'e');
   const hasS = () => S.rules.some(r => r.kind === 'snake');
+  const hasB = () => S.rules.some(r => r.kind === 'balance');
   const hasDomino = () => S.rules.some(r => r.kind === 'domino');
   const modeSuffix = (multi, liar, wall) => wall ? '/wall' : multi ? (liar ? '/multi-liar' : '/multi') : liar ? '/liar' : '';
   const solverSuffix = () => hasP() ? '/p' : hasE() ? '/e' : modeSuffix(hasMulti(), hasLiar(), hasWall());
@@ -1030,6 +1041,7 @@
       if (rl.kind === 'conn' && !hasConn) { hasConn = true; cons.push({ kind: 'conn', label: '[C] 八连通' }); }
       else if (rl.kind === 'triple' && !cons.some(c => c.kind === 'triple')) cons.push({ kind: 'triple', label: '[T] 无三连' });
       else if (rl.kind === 'snake' && !cons.some(c => c.kind === 'snake')) cons.push({ kind: 'snake', label: '[S] 蛇' });
+      else if (rl.kind === 'balance' && !cons.some(c => c.kind === 'balance')) cons.push({ kind: 'balance', label: '[B] 行列平衡' });
       else if (rl.kind === 'domino' && !cons.some(c => c.kind === 'domino')) cons.push({ kind: 'domino', label: '[D] 多米诺' });
       else if (rl.kind === 'outside' && !cons.some(c => c.kind === 'outside')) cons.push({ kind: 'outside', label: '[O] 外部' });
       else if (rl.kind === 'quad' && !hasQuad) { hasQuad = true; cons.push({ kind: 'quad', label: '[Q] 无方' }); }
@@ -1107,6 +1119,8 @@
         out.push({ id: 'domino', kind: 'domino', label: '[D] 多米诺', short: '[D] 多米诺' });
       } else if (r.kind === 'snake' && !out.some(c => c.kind === 'snake')) {
         out.push({ id: 'snake', kind: 'snake', label: '[S] 蛇', short: '[S] 蛇' });
+      } else if (r.kind === 'balance' && !out.some(c => c.kind === 'balance')) {
+        out.push({ id: 'balance', kind: 'balance', label: '[B] 行列平衡', short: '[B] 行列平衡' });
       } else if (r.kind === 'outside' && !out.some(c => c.kind === 'outside')) {
         out.push({ id: 'outside', kind: 'outside', label: '[O] 外部', short: '[O] 外部' });
       } else if (r.kind === 'quad' && !hasQuad) {
@@ -1655,7 +1669,7 @@
         }
       }
     }
-    const ruleKind = { C: 'conn', O: 'outside', Q: 'quad', T: 'triple', D: 'domino', M: 'multi', L: 'liar', N: 'cancellation', W: 'wall', P: 'p', E: 'e', S: 'snake', R: 'total', X: 'cross' };
+    const ruleKind = { C: 'conn', O: 'outside', Q: 'quad', T: 'triple', D: 'domino', M: 'multi', L: 'liar', N: 'cancellation', W: 'wall', P: 'p', E: 'e', S: 'snake', B: 'balance', R: 'total', X: 'cross' };
     const ruleLetters = Object.keys(ruleKind);
     const exactRuleLetters = ruleLetters.filter(c => c !== 'L' && c !== 'W');
     const isBracket = (g, expected) => g.key === expected && g.score >= 0.6 && g.score - g.nextScore >= 0.18;
@@ -1813,7 +1827,7 @@
               }
             }
           }
-          if ((['M', 'L', 'W', 'D', 'N', 'X'].includes(letter) || (!clueModesOnly && ['C', 'O', 'Q', 'T'].includes(letter))) &&
+          if ((['M', 'L', 'W', 'D', 'N', 'X'].includes(letter) || (!clueModesOnly && ['C', 'O', 'Q', 'T', 'B'].includes(letter))) &&
               !rules.some(r => r.kind === ruleKind[letter])) {
             rules.push({ kind: ruleKind[letter], value: null, img: null });
           }
@@ -2126,11 +2140,11 @@
     const domino = S.rules.some(r => r.kind === 'domino');
     const outside = S.rules.some(r => r.kind === 'outside');
     const cancellation = hasCancellation();
-    const cross = hasCross(), p = hasP(), e = hasE(), snake = hasS();
-    const body = ['N ' + S.N, 'CONN ' + Number(conn), 'OUTSIDE ' + Number(outside), 'QUAD ' + Number(quad), ...(triple ? ['TRIPLE 1'] : []), ...(domino ? ['DOMINO 1'] : []), ...(cancellation ? ['CANCELLATION 1', 'NEG 1'] : []), ...(cross ? ['CROSS 1'] : []), ...(p ? ['P 1'] : []), ...(e ? ['E 1'] : []), ...(snake ? ['SNAKE 1'] : []), 'TOTAL ' + (total ?? -1), 'GRID', ...rows, ''].join('\n');
+    const cross = hasCross(), p = hasP(), e = hasE(), snake = hasS(), balance = hasB();
+    const body = ['N ' + S.N, 'CONN ' + Number(conn), 'OUTSIDE ' + Number(outside), 'QUAD ' + Number(quad), ...(triple ? ['TRIPLE 1'] : []), ...(domino ? ['DOMINO 1'] : []), ...(cancellation ? ['CANCELLATION 1', 'NEG 1'] : []), ...(cross ? ['CROSS 1'] : []), ...(p ? ['P 1'] : []), ...(e ? ['E 1'] : []), ...(snake ? ['SNAKE 1'] : []), ...(balance ? ['BALANCE 1'] : []), 'TOTAL ' + (total ?? -1), 'GRID', ...rows, ''].join('\n');
     const key = error ? null : suffix + '|' + body;
     if (reset || hintBoard?.key !== key || hintBoard.error !== error) {
-      hintBoard = { key, error, body, rows, suffix, conn, outside, quad, triple, domino, cancellation, cross, p, e, snake, multi: hasMulti(), liar: hasLiar(), wall: hasWall(), total };
+      hintBoard = { key, error, body, rows, suffix, conn, outside, quad, triple, domino, cancellation, cross, p, e, snake, balance, multi: hasMulti(), liar: hasLiar(), wall: hasWall(), total };
       S.hintEnum = null;
       clearHintSelection();
       S.parseMsg = S.parseBase || '';
@@ -2161,6 +2175,7 @@
       else if (tok === 'triple') ev.push({ kind: 'triple', label: '[T] 无三连' });
       else if (tok === 'domino') ev.push({ kind: 'domino', label: '[D] 多米诺' });
       else if (tok === 'snake') ev.push({ kind: 'snake', label: '[S] 蛇' });
+      else if (tok === 'balance') ev.push({ kind: 'balance', label: '[B] 行列平衡' });
       else if (tok === 'p') ev.push({ kind: 'p', label: '[P] 墙 2' });
       else if (tok === 'e') ev.push({ kind: 'e', label: '[E] 山洞' });
       else if (tok === 'cross') ev.push({ kind: 'cross', shape: 'plus-line', reach: 2, label: '[X] 十字线' });
@@ -2195,7 +2210,7 @@
     if(entry.fallback){S.altState=null;return;}
     // 同格全部最小代价证据集由本地原生内核枚举；纯静态/离线来源没有该服务，
     // 主提示与证明均由浏览器内核完成，这里不发起注定失败的回环请求。
-    if (!nativeHintOrigin || markingGated || hasP() || hasE() || hasS()) { S.altState = null; return; }
+    if (!nativeHintOrigin || markingGated || hasP() || hasE() || hasS() || hasB()) { S.altState = null; return; }
     const t = entry.targets && entry.targets[0];
     if (!t || !currentEntry(entry)) return;
     const board = S.hintEnum.board;
@@ -2347,6 +2362,9 @@
     ['proofShortestScript', () => typeof window.HintProofShortest?.search === 'function'],
     ['proofDominoImplicationScript', () => typeof window.HintProofDominoImplication?.candidates === 'function'],
     ['proofColorDifferenceScript', () => typeof window.HintProofColorDifference?.normalizeColorDifference === 'function'],
+    ['proofCountDifferenceScript', () => !!window.HintProofCountDifference?.operators],
+    ['proofBalanceDifferenceRecipesScript', () => typeof window.HintProofBalanceDifferenceRecipes?.generate === 'function'],
+    ['proofBalanceCountSourceScript', () => typeof window.HintProofBalanceCountSource?.analyze === 'function'],
     ['proofCrossCountSourceScript', () => typeof window.HintProofCrossCountSource?.analyze === 'function'],
     ['proofEyeExtremeScript', () => typeof window.HintProofEyeExtreme?.analyze === 'function'],
     ['proofEyePrefixScript', () => typeof window.HintProofEyePrefix?.analyze === 'function'],
@@ -2364,8 +2382,7 @@
     ['proofWeightedSideComparisonScript', () => !!window.HintProofWeightedSideComparison?.operators],
     ['proofWeightedSideComparisonViewScript', () => typeof window.HintProofWeightedSideComparisonView?.render === 'function'],
     ['proofGroupParityScript', () => !!window.HintProofGroupParity?.extension],
-    ['proofCountDifferenceScript', () => !!window.HintProofCountDifference?.operators],
-    ['proofCompositionScript', () => ['implication.outside-mine-gate', 'bool.wall2-zero-safe', 'bool.eye-visible-prefix-safe', 'bool.snake-degree-safe', 'bool.domino-partner-cover-safe']
+    ['proofCompositionScript', () => ['implication.outside-mine-gate', 'bool.wall2-zero-safe', 'bool.eye-visible-prefix-safe', 'bool.snake-degree-safe', 'bool.domino-partner-cover-safe', 'b.line-difference', 'count.domino-partner-exclusion', 'count.domino-known-mine-contact-cap']
       .every(op => !!window.HintProofComposition?.registry?.operators[op])],
     ['proofCostScript', () => typeof window.HintProofCost?.fromTrace === 'function'],
     ['proofStateScript', () => !!window.HintProofState],
@@ -2385,14 +2402,21 @@
     ['proofWeightedDifferenceScript', () => typeof window.HintProofWeightedDifferenceView?.inspect === 'function'],
     ['proofColorDifferenceViewScript', () => typeof window.HintProofColorDifferenceView?.inspect === 'function'],
     ['proofCrossCountViewScript', () => typeof window.HintProofCrossCountView?.inspect === 'function'],
+    ['proofBalanceCountViewScript', () => typeof window.HintProofBalanceCountView?.render === 'function'],
+    ['proofBalanceLineFillViewScript', () => typeof window.HintProofBalanceLineFillView?.render === 'function'],
+    ['proofConnCapacityPartitionViewScript', () => typeof window.HintConnCapacityPartitionView?.render === 'function'],
     ['wallEnumerationViewScript', () => typeof window.HintWallEnumerationView?.inspect === 'function'],
     ['proofQuadGroupCoverScript', () => typeof window.HintQuadGroupCover?.propose === 'function'],
+    ['proofXOverlapTightSourceScript', () => typeof window.HintProofXOverlapTightSource?.propose === 'function'],
     ...['Operators', 'Cases', 'Certificate']
       .map(name => ['proof' + name + 'Script', () => !!window['HintProof' + name]]),
     ['proofCountScript', () => typeof window.HintCountBounds?.read === 'function'],
     ...['EyeExtremeView', 'EyePrefixView', 'Wall2SimpleView', 'SnakeLocalView', 'DominoPartnerCoverView']
       .map(name => ['proof' + name + 'Script', () => typeof window['HintProof' + name]?.inspect === 'function']),
     ['proofLiarCountViewScript', () => typeof window.HintProofLiarCountView?.render === 'function'],
+    ['proofXOverlapTightViewScript', () => typeof window.HintProofXOverlapTightView?.render === 'function'],
+    ['proofConnGateSingleViewScript', () => typeof window.HintConnGateSingleView?.render === 'function'],
+    ['proofClueOverlapUnitViewScript', () => typeof window.HintProofClueOverlapUnitView?.render === 'function'],
     ...['Search', 'AlgebraView', 'LiarView', 'Render']
       .map(name => ['proof' + name + 'Script', () => !!window['HintProof' + name]]),
     ['proofPropertiesScript',()=>typeof window.HintProperties?.search==='function'],
@@ -2452,6 +2476,44 @@
     }
     return rows;
   }
+  function evidenceReading(evidence) {
+    const list = Array.isArray(evidence) ? evidence : [];
+    const cancellationItem = list.find(item => item?.kind === 'cancellation' || item?.cancellation === true);
+    const crossItem = list.find(item => item?.kind === 'cross' || item?.cross === true);
+    return {
+      p: list.some(item => item?.kind === 'p' || item?.p === true),
+      e: list.some(item => item?.kind === 'e' || item?.e === true),
+      cancellation: Boolean(cancellationItem),
+      coloring: cancellationItem?.coloring || 'checker',
+      cross: Boolean(crossItem),
+      reach: Number.isInteger(crossItem?.reach) && crossItem.reach > 0 ? crossItem.reach : 2,
+      domino: list.some(item => item?.kind === 'domino' || item?.domino === true),
+      snake: list.some(item => item?.kind === 'snake' || item?.snake === true),
+      balance: list.some(item => item?.kind === 'balance' || item?.balance === true),
+    };
+  }
+  function cleanEvidence(evidence) {
+    return (Array.isArray(evidence) ? evidence : []).flatMap(item => {
+      if (!item || typeof item !== 'object') return [];
+      if (item.kind === 'clue') return [{
+        kind: 'clue', cell: item.cell, value: item.value,
+        ...(item.p === true ? { p: true } : {}),
+        ...(item.e === true ? { e: true } : {}),
+        ...(item.cancellation === true ? { cancellation: true, coloring: item.coloring || 'checker' } : {}),
+        ...(item.cross === true ? { cross: true, reach: Number.isInteger(item.reach) && item.reach > 0 ? item.reach : 2 } : {}),
+        ...(item.domino === true ? { domino: true } : {}),
+        ...(item.snake === true ? { snake: true } : {}),
+        ...(item.balance === true ? { balance: true } : {}),
+      }];
+      if (item.kind === 'total') return [{ kind: 'total', value: item.value }];
+      if (item.kind === 'cancellation') return [{ kind: 'cancellation', coloring: item.coloring || 'checker' }];
+      if (item.kind === 'cross') return [{
+        kind: 'cross', shape: item.shape || 'plus-line',
+        reach: Number.isInteger(item.reach) && item.reach > 0 ? item.reach : 2,
+      }];
+      return [{ kind: item.kind }];
+    });
+  }
   function gatherProofInput() {
     const ti = getTargetIdx();
     if (ti < 0 || (S.marks[ti] && S.counterTest?.cell !== ti)) return null;
@@ -2464,17 +2526,14 @@
     const crossMarker = () => cross ? [{ kind: 'cross', shape: 'plus-line', reach: 2 }] : [];
     if (currentEntry(entry) && entry.targets[0]?.cell === ti) {
       const ev = S.appliedEvidence || entry.evidence || [];
+      const reading = evidenceReading(ev);
       return {
         ti,
-        evidence: [
-          ...ev.map(item =>
-            item.kind === 'clue' ? { kind: 'clue', cell: item.cell, value: item.value, ...(p || item.p ? { p: true } : {}), ...(e || item.e ? { e: true } : {}), ...(cancellation || item.cancellation ? { cancellation: true, coloring: item.coloring || 'checker' } : {}), ...(cross || item.cross ? { cross: true, reach: item.reach || 2 } : {}) }
-              : (item.kind === 'total' ? { kind: 'total', value: item.value } : { kind: item.kind })),
-          ...cancelMarker(),
-          ...crossMarker(),
-          ...readingMarkers(),
-        ],
-        cancellation, cross, p, e, snake: ev.some(item => item.kind === 'snake'),
+        evidence: cleanEvidence(ev),
+        p: reading.p, e: reading.e,
+        cancellation: reading.cancellation, coloring: reading.coloring,
+        cross: reading.cross, reach: reading.reach,
+        domino: reading.domino, snake: reading.snake, balance: reading.balance,
         targetVal: entry.targets[0].value,
       };
     }
@@ -2490,37 +2549,66 @@
       else if (c.kind === 'triple') evidence.push({ kind: 'triple' });
       else if (c.kind === 'domino') evidence.push({ kind: 'domino' });
       else if (c.kind === 'snake') evidence.push({ kind: 'snake' });
+      else if (c.kind === 'balance') evidence.push({ kind: 'balance' });
       else if (c.kind === 'total') evidence.push({ kind: 'total', value: c.value });
     }
-    return { ti, evidence, cancellation, cross, p, e, snake: evidence.some(item => item.kind === 'snake'), targetVal: S.highlightMode ? S.result?.highlightTargets.get(ti) ?? null : null };
+    return {
+      ti, evidence, cancellation, cross, p, e, coloring: 'checker', reach: 2,
+      domino: hasDomino(), snake: evidence.some(item => item.kind === 'snake'),
+      balance: evidence.some(item => item.kind === 'balance'),
+      targetVal: S.highlightMode ? S.result?.highlightTargets.get(ti) ?? null : null,
+    };
   }
 
   // ---------- review archive ----------
   const reviewPreference = '14msv-record-viewed-proofs';
   const recordViewedProof = $('optRecordViewedProof');
   function reviewSnapshot(source, grid, target, evidence, rules) {
-    const useConn = evidence.some(e => e.kind === 'conn');
-    const useQuad = evidence.some(e => e.kind === 'quad');
-    const useTriple = evidence.some(e => e.kind === 'triple');
-    const useDomino = evidence.some(e => e.kind === 'domino');
-    const proofTotal = evidence.find(e => e.kind === 'total');
+    const proofEvidence = Array.isArray(evidence) ? evidence : [];
+    const ruleList = Array.isArray(rules) ? rules : [];
+    const ruleKinds = new Set(ruleList.map(rule => rule?.kind));
+    const useConn = proofEvidence.some(e => e.kind === 'conn' || e.conn === true);
+    const useOutside = proofEvidence.some(e => e.kind === 'outside' || e.outside === true);
+    const useQuad = proofEvidence.some(e => e.kind === 'quad' || e.quad === true);
+    const useTriple = proofEvidence.some(e => e.kind === 'triple' || e.triple === true);
+    const useDomino = proofEvidence.some(e => e.kind === 'domino' || e.domino === true);
+    const cancellationItem = proofEvidence.find(e => e.kind === 'cancellation' || e.cancellation === true);
+    const crossItem = proofEvidence.find(e => e.kind === 'cross' || e.cross === true);
+    const useCancellation = Boolean(cancellationItem);
+    const useCross = Boolean(crossItem);
+    const useP = proofEvidence.some(e => e.kind === 'p' || e.p === true);
+    const useE = proofEvidence.some(e => e.kind === 'e' || e.e === true);
+    const useSnake = proofEvidence.some(e => e.kind === 'snake' || e.snake === true);
+    const useBalance = proofEvidence.some(e => e.kind === 'balance' || e.balance === true);
+    const proofTotal = proofEvidence.find(e => e.kind === 'total');
+    const variantKinds = new Set([
+      ...ruleKinds,
+      ...proofEvidence.map(e => e?.kind),
+      ...(useDomino ? ['domino'] : []), ...(useCancellation ? ['cancellation'] : []),
+      ...(useCross ? ['cross'] : []),
+      ...(useP ? ['p'] : []), ...(useE ? ['e'] : []),
+      ...(useSnake ? ['snake'] : []), ...(useBalance ? ['balance'] : []),
+    ]);
+    const coloring = cancellationItem?.coloring || 'checker';
+    const reach = Number.isInteger(crossItem?.reach) ? crossItem.reach : 2;
     return {
-      source, grid, target, useConn, useQuad, useTriple, useDomino, useTotal: Boolean(proofTotal),
-      ...(['p', 'e', 'snake'].some(kind => rules.some(r => r.kind === kind)) ? { variant:
-        [['conn', 'C'], ['outside', 'O'], ['quad', 'Q'], ['multi', 'M'], ['liar', 'L'], ['wall', 'W'], ['triple', 'T'], ['p', 'P'], ['e', 'E'], ['snake', 'S']]
-          .filter(([kind]) => rules.some(r => r.kind === kind)).map(([, tag]) => tag).join('') } : {}),
-      conn: useConn || rules.some(e => e.kind === 'conn'),
-      outside: rules.some(e=>e.kind==='outside'), useOutside: evidence.some(e=>e.kind==='outside'),
-      quad: useQuad || rules.some(e => e.kind === 'quad'),
-      triple: useTriple || rules.some(e => e.kind === 'triple'),
-      domino: useDomino || rules.some(e => e.kind === 'domino'),
-      multi: rules.some(e => e.kind === 'multi'),
-      liar: rules.some(e => e.kind === 'liar'),
-      wall: rules.some(e => e.kind === 'wall'),
-      p: rules.some(e => e.kind === 'p'), e: rules.some(e => e.kind === 'e'),
-      snake: rules.some(e => e.kind === 'snake'), useSnake: evidence.some(e => e.kind === 'snake'),
-      total: proofTotal?.value ?? E.readTotal(grid.length, rules, true).total,
-      clues: evidence.filter(e => e.kind === 'clue').map(e => e.cell),
+      source, grid, target,
+      variant: window.HintReview.variantOfRules([...variantKinds].map(kind => ({ kind }))),
+      useConn, useOutside, useQuad, useTriple, useDomino, useCancellation, useCross,
+      useP, useE, useSnake, useBalance, useTotal: Boolean(proofTotal),
+      coloring, reach,
+      conn: ruleKinds.has('conn') || useConn,
+      outside: ruleKinds.has('outside') || useOutside,
+      quad: ruleKinds.has('quad') || useQuad,
+      triple: ruleKinds.has('triple') || useTriple,
+      domino: ruleKinds.has('domino') || useDomino,
+      cancellation: ruleKinds.has('cancellation') || useCancellation,
+      cross: ruleKinds.has('cross') || useCross,
+      multi: ruleKinds.has('multi'), liar: ruleKinds.has('liar'), wall: ruleKinds.has('wall'),
+      p: ruleKinds.has('p') || useP, e: ruleKinds.has('e') || useE,
+      snake: ruleKinds.has('snake') || useSnake, balance: ruleKinds.has('balance') || useBalance,
+      total: proofTotal?.value ?? E.readTotal(grid.length, ruleList, true).total,
+      clues: proofEvidence.filter(e => e.kind === 'clue').map(e => e.cell),
     };
   }
 
@@ -2597,12 +2685,19 @@
     if (problem.variant.includes('Q')) rules.push({ kind: 'quad', value: null });
     if (problem.variant.includes('T')) rules.push({ kind: 'triple', value: null });
     if (problem.variant.includes('D') || problem.domino) rules.push({ kind: 'domino', value: null });
+    if (problem.variant.includes('N') || problem.cancellation) rules.push({
+      kind: 'cancellation', value: null, coloring: problem.coloring || 'checker',
+    });
+    if (problem.variant.includes('X') || problem.cross) rules.push({
+      kind: 'cross', value: null, reach: Number.isInteger(problem.reach) ? problem.reach : 2,
+    });
     if (problem.multi) rules.push({ kind: 'multi', value: null });
     if (problem.liar) rules.push({ kind: 'liar', value: null });
     if (problem.wall) rules.push({ kind: 'wall', value: null });
     if (problem.p) rules.push({ kind: 'p', value: null });
     if (problem.e) rules.push({ kind: 'e', value: null });
     if (problem.snake) rules.push({ kind: 'snake', value: null });
+    if (problem.variant.includes('B') || problem.balance) rules.push({ kind: 'balance', value: null });
     if (problem.total != null) rules.push({ kind: 'total', value: problem.total });
     hintQueued = false;
     if (watchOn) pauseWatch();
@@ -2613,6 +2708,7 @@
     if (problem.useTriple === false) S.enabled.triple = false;
     if (problem.useDomino === false) S.enabled.domino = false;
     if (problem.useSnake === false) S.enabled.snake = false;
+    if (problem.useBalance === false) S.enabled.balance = false;
     if (problem.useTotal === false) S.enabled.total = false;
     S.useBaseFacts = $('optBase').checked = true;
     S.geo = S._img = S.lastParsedSig = null;
@@ -2693,7 +2789,7 @@
     const t0 = Date.now();
     let res;
     try {
-      const prove = value => prover.proveHint({ N, rows, evidence: info.evidence, multi: info.multi, liar: info.liar, wall: info.wall, p: info.p === true, e: info.e === true, snake: info.snake === true, cancellation: info.cancellation === true, coloring: 'checker', cross: info.cross === true, reach: 2, domino: info.domino === true, target: { cell: info.ti, value } },
+      const prove = value => prover.proveHint({ N, rows, evidence: info.evidence, multi: info.multi, liar: info.liar, wall: info.wall, p: info.p === true, e: info.e === true, snake: info.snake === true, balance: info.balance === true, cancellation: info.cancellation === true, coloring: info.coloring || 'checker', cross: info.cross === true, reach: Number.isInteger(info.reach) ? info.reach : 2, domino: info.domino === true, target: { cell: info.ti, value } },
         { alternatives: true, preferences: { ...proofPreferences } });
       if (info.targetVal === 0 || info.targetVal === 1) res = prove(info.targetVal);
       else {
@@ -2803,12 +2899,12 @@
   async function runProperties(){
     const board=syncHintBoard(),info=gatherProofInput(),seq=++propertySeq,panel=$('propertyPanel');panel.style.display='block';
     if(!info){$('propertyStatus').textContent='请先选择一个提示或启用截图中的证据线索。';return;}
-    if (board.error || hasP() || hasE() || hasS()) {
+    if (board.error || hasP() || hasE() || hasS() || hasB()) {
       propertyInput = null;
-      $('propertyStatus').textContent = board.error || '[P]、[E]、[S] 暂未接入精确雷数性质搜索，请使用生成证明。';
+      $('propertyStatus').textContent = board.error || '[P]、[E]、[S]、[B] 暂未接入精确雷数性质搜索，请使用生成证明。';
       $('propertyResults').replaceChildren(); $('propertyQueryResult').textContent = ''; return;
     }
-    propertyInput={N:S.N,rows:buildProofRows(info.ti),evidence:info.evidence,multi:hasMulti(),liar:hasLiar(),wall:hasWall(),cancellation:hasCancellation(),coloring:'checker',target:{cell:info.ti,value:info.targetVal},boardKey:board.key};
+    propertyInput={N:S.N,rows:buildProofRows(info.ti),evidence:info.evidence,multi:hasMulti(),liar:hasLiar(),wall:hasWall(),cancellation:info.cancellation===true,coloring:info.coloring||'checker',target:{cell:info.ti,value:info.targetVal},boardKey:board.key};
     const input=propertyInput;$('propertyStatus').textContent='正在搜索精确雷数集合并检查反例…';$('propertyResults').replaceChildren();$('propertyQueryResult').textContent='';
     await ensureProofScripts();await new Promise(resolve=>setTimeout(resolve,0));
     const result=window.HintProperties.search(input);
@@ -2845,11 +2941,6 @@
     info.multi = hasMulti();
     info.liar = hasLiar();
     info.wall = hasWall();
-    info.p = hasP(); info.e = hasE();
-    info.snake = info.evidence.some(e => e.kind === 'snake');
-    info.cancellation = hasCancellation() || info.evidence.some(e => e.kind === 'cancellation');
-    info.cross = hasCross() || info.evidence.some(e => e.kind === 'cross' || e.cross);
-    info.domino = hasDomino() || info.evidence.some(e => e.kind === 'domino');
     const originalRules = S.rules.map(r => ({ kind: r.kind, value: r.value }));
     box.innerHTML = '<div class="small muted">正在生成形式化证明并机械校验…</div>';
     const current = () => syncHintBoard() === board && seq === proofSeq;
@@ -2872,6 +2963,12 @@
         if (proof.quad) evidence.push({ kind: 'quad' });
         if (proof.triple) evidence.push({ kind: 'triple' });
         if (proof.domino) evidence.push({ kind: 'domino' });
+        if (proof.cancellation) evidence.push({ kind: 'cancellation', coloring: proof.coloring || 'checker' });
+        if (proof.cross) evidence.push({ kind: 'cross', shape: 'plus-line', reach: Number.isInteger(proof.reach) ? proof.reach : 2 });
+        if (proof.p) evidence.push({ kind: 'p' });
+        if (proof.e) evidence.push({ kind: 'e' });
+        if (proof.snake) evidence.push({ kind: 'snake' });
+        if (proof.balance) evidence.push({ kind: 'balance' });
         if (proof.total != null) evidence.push({ kind: 'total', value: proof.total });
         const status = document.createElement('span');
         box.querySelector('.proof-status').append(status);
@@ -3258,7 +3355,7 @@
       renderAll();
       return;
     }
-    const preferJs = board.p || board.e || board.snake || board.triple || board.outside || board.domino || board.cancellation || board.cross;
+    const preferJs = board.p || board.e || board.snake || board.balance || board.triple || board.outside || board.domino || board.cancellation || board.cross;
     // 非回环来源（线上静态站、file://、断网打开）没有也不允许依赖 8765 服务，直接走内置 JS 内核；
     // 回环源（本地 8769 工具）仍优先原生内核，单次请求失败时按原有逻辑回退 JS 内核。
     const useJsKernel = preferJs || !nativeHintOrigin;
@@ -3293,7 +3390,7 @@
           S.parseMsg = base + (markingGated ? '　正在计算提示…' : '　正在后台计算提示…'); renderParseMsg();
           const out = await new Promise((resolve,reject) => {
             // These rules require their cores before engine captures its UMD dependencies.
-            const workerUrl = board.p || board.e || board.snake ? URL.createObjectURL(new Blob([
+            const workerUrl = board.p || board.e || board.snake || board.balance ? URL.createObjectURL(new Blob([
               'importScripts(' + ['wall2_core.js?v=1', 'eye_core.js?v=1', 'snake_proof.js?v=1', 'snake_core.js?v=1', 'balance_core.js?v=1',
                 'engine.js?v=20', 'minisat_js.js', 'theory_conn.js?v=2', 'outside_rules.js?v=11', 'ihs.js?v=18']
                 .map(src => JSON.stringify(new URL(src, location.href).href)).join(',') + ');' +
@@ -3301,14 +3398,14 @@
               'catch(error){self.postMessage({err:error.message});}};'
             ], { type: 'text/javascript' })) : null;
             let w;
-            try { w = new Worker(workerUrl || 'hint_worker.js?v=4'); }
+            try { w = new Worker(workerUrl || 'hint_worker.js?v=5'); }
             catch (error) { if (workerUrl) URL.revokeObjectURL(workerUrl); throw error; }
             const done = () => { clearTimeout(timer); w.terminate(); if (workerUrl) URL.revokeObjectURL(workerUrl); };
             const timer = setTimeout(() => { done(); reject(Error('后台计算超过 90 秒')); },90000);
             w.onmessage = ({data}) => { done(); resolve(data); };
             w.onerror = e => { done(); reject(Error(e.message)); };
             w.postMessage({N:S.N,rows:board.rows,options:{conn:board.conn,outside:board.outside,quad:board.quad,triple:board.triple,domino:board.domino,
-              multi:board.multi,liar:board.liar,wall:board.wall,p:board.p,e:board.e,snake:board.snake,cancellation:board.cancellation===true,coloring:'checker',cross:board.cross===true,reach:2,...(board.total!=null?{total:board.total}:{}),propagator:true}});
+              multi:board.multi,liar:board.liar,wall:board.wall,p:board.p,e:board.e,snake:board.snake,balance:board.balance,cancellation:board.cancellation===true,coloring:'checker',cross:board.cross===true,reach:2,...(board.total!=null?{total:board.total}:{}),propagator:true}});
           });
           if (syncHintBoard() !== board || replayBusy) { finishComputing(); return; }
           if (out.err && out.err !== 'inconsistent') throw Error(out.err);
@@ -3372,7 +3469,7 @@
         const value=E.clueValue(ch,hasWall()),cell=r*S.N+c;
         if(value>=0)evidence.push({kind:'clue',cell,value,...(board.p?{p:true}:{}),...(board.e?{e:true}:{}),label:`(${r+1},${c+1})=${displayClue(value)}`});
       }));
-      for(const [kind,enabled,label]of [['conn',board.conn,'[C] 八连通'],['outside',board.outside,'[O] 外部'],['quad',board.quad,'[Q] 无方'],['triple',board.triple,'[T] 无三连'],['domino',board.domino,'[D] 多米诺'],['snake',board.snake,'[S] 蛇']])if(enabled)evidence.push({kind,label});
+      for(const [kind,enabled,label]of [['conn',board.conn,'[C] 八连通'],['outside',board.outside,'[O] 外部'],['quad',board.quad,'[Q] 无方'],['triple',board.triple,'[T] 无三连'],['domino',board.domino,'[D] 多米诺'],['snake',board.snake,'[S] 蛇'],['balance',board.balance,'[B] 行列平衡']])if(enabled)evidence.push({kind,label});
       if(board.total!=null)evidence.push({kind:'total',value:board.total,label:`[R] 总雷数=${board.total}`});
       for(const target of unfound)if(!entries.some(e=>e.targets.some(t=>t.cell===target.cell)))entries.push({cost:evidence.length,evidence,targets:[target],fallback:true});
     }
@@ -3539,6 +3636,7 @@
           <option value="p"${r.kind === 'p' ? ' selected' : ''}>[P] 墙 2（八邻环上连续雷的段数，0–4）</option>
           <option value="e"${r.kind === 'e' ? ' selected' : ''}>[E] 山洞（含自身，四方向遇雷停止，可见空格数 1–13）</option>
           <option value="snake"${r.kind === 'snake' ? ' selected' : ''}>[S] 蛇（雷连成一条正交路径，普通数字仍数八邻雷）</option>
+          <option value="balance"${r.kind === 'balance' ? ' selected' : ''}>[B] 平衡（每一行和每一列包含同样多的雷）</option>
           <option value="total"${r.kind === 'total' ? ' selected' : ''}>[R] 总雷数</option>
           <option value="none"${r.kind === 'none' ? ' selected' : ''}>不参与计算 / 其他规则</option>
         </select>`;
@@ -3585,6 +3683,7 @@
       else if (c.kind === 'triple') html += `<div class="rulebar${on ? '' : ' off'}">[T] 无三连：雷不能在横、竖、斜向构成三连</div>`;
       else if (c.kind === 'domino') html += `<div class="rulebar${on ? '' : ' off'}">[D] 多米诺：每颗雷在上下左右恰有一颗相邻雷，雷只能组成横/竖成对多米诺，不同多米诺不能正交相邻（斜向可接触）</div>`;
       else if (c.kind === 'snake') html += `<div class="rulebar${on ? '' : ' off'}">[S] 蛇：所有雷连成一条四方向相连的路径，每颗雷有一或两颗正交邻雷，恰有两个端点，身体不能自我接触；数字仍数八邻雷。</div>`;
+      else if (c.kind === 'balance') html += `<div class="rulebar${on ? '' : ' off'}">[B] 行列平衡：每一行和每一列包含同样多的雷，共同雷数由盘面决定。</div>`;
       else if (c.kind === 'total') html += `<div class="rulebar r-total${on ? '' : ' off'}">[R] 總雷數：${c.value}</div>`;
     }
     rb.innerHTML = html;
@@ -3886,6 +3985,10 @@
         const snake = window.HintSnakeCore.check(wr.witness, S.N);
         connLine += `<div class="witness-conn ${snake.ok ? 'ok' : 'bad'}">[S] 蛇${snake.ok ? '满足：雷连成一条正交路径，恰有两个端点。' : '未满足：雷必须正交连成一条路径，每颗雷有一或两颗邻雷，恰有两个端点。'}</div>`;
       }
+      if (cons.some(c => c.kind === 'balance')) {
+        const balance = window.HintBalanceCore.check(wr.witness, S.N);
+        connLine += `<div class="witness-conn ${balance ? 'ok' : 'bad'}">[B] 行列平衡${balance ? '满足：每一行和每一列包含同样多的雷。' : '未满足：每一行和每一列必须包含同样多的雷。'}</div>`;
+      }
       html += `<div class="witness-info">当前见证盘面：满足 ${sat || '（无）'}${unsat ? `；未满足 ${unsat}` : ''}。共 ${mines} 颗雷，其中 <b>⚑ 原有旗（截图已知雷）${origFlags} 颗</b>、雷（见证推演）${mines - origFlags} 颗。${connLine}${hintLine}</div>`;
     }
     box.innerHTML = html;
@@ -4025,7 +4128,7 @@
   $('btnAddQuad').addEventListener('click', () => { S.rules.push({ kind: 'quad', value: null, img: null }); recompute(); });
   $('btnAddTriple').addEventListener('click', () => { S.rules.push({ kind: 'triple', value: null, img: null }); recompute(); });
   $('btnAddDomino').addEventListener('click', () => { if (!hasDomino()) { S.rules.push({ kind: 'domino', value: null, img: null }); recompute(); } });
-  for (const [button, kind, hasRule] of [['btnAddMulti', 'multi', hasMulti], ['btnAddLiar', 'liar', hasLiar], ['btnAddCancellation', 'cancellation', hasCancellation], ['btnAddCross', 'cross', hasCross], ['btnAddWall', 'wall', hasWall], ['btnAddP', 'p', hasP], ['btnAddE', 'e', hasE], ['btnAddS', 'snake', hasS]]) {
+  for (const [button, kind, hasRule] of [['btnAddMulti', 'multi', hasMulti], ['btnAddLiar', 'liar', hasLiar], ['btnAddCancellation', 'cancellation', hasCancellation], ['btnAddCross', 'cross', hasCross], ['btnAddWall', 'wall', hasWall], ['btnAddP', 'p', hasP], ['btnAddE', 'e', hasE], ['btnAddS', 'snake', hasS], ['btnAddB', 'balance', hasB]]) {
     $(button).addEventListener('click', () => {
       if (hasRule()) return;
       S.rules.push({ kind, value: null, img: null });
@@ -4225,10 +4328,21 @@
       return window.HintReviewStore.list();
     },
     open: openReviewProblem,
-    renderProof: (box, problem, evidence, current) => solveAndRenderProof(
-      box, problem.grid.length, problem.grid, { ti: problem.target, evidence, multi: problem.multi, liar: problem.liar, wall: problem.wall, p: problem.p === true, e: problem.e === true, snake: evidence.some(e => e.kind === 'snake') || problem.useSnake === true, domino: problem.domino === true },
-      current,
-    ),
+    renderProof: (box, problem, evidence, current) => {
+      const used = kind => evidence.some(item => item.kind === kind || item[kind] === true);
+      const cancellationItem = evidence.find(item => item.kind === 'cancellation' || item.cancellation === true);
+      const crossItem = evidence.find(item => item.kind === 'cross' || item.cross === true);
+      return solveAndRenderProof(
+        box, problem.grid.length, problem.grid, {
+          ti: problem.target, evidence, multi: problem.multi, liar: problem.liar, wall: problem.wall,
+          p: used('p'), e: used('e'), snake: used('snake'), balance: used('balance'),
+          domino: used('domino'), cancellation: Boolean(cancellationItem),
+          coloring: cancellationItem?.coloring || 'checker',
+          cross: Boolean(crossItem), reach: Number.isInteger(crossItem?.reach) ? crossItem.reach : 2,
+        },
+        current,
+      );
+    },
     showTool: openedOriginal => {
       if (toolInitialized) return;
       toolInitialized = true;

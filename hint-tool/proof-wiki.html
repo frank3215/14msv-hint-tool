@@ -195,37 +195,116 @@
       <p class="rule">通用结论：两组都已知至少有一颗雷；连接两组中雷的路必经某个分隔组。所有雷必须连通，因此分隔组至少有一颗雷。两组不必先确定具体的雷格，“至少一雷”也可以是此前已证的事实。</p>
       <p>起点和终点也算雷路经过的格子，因此已知有雷的两组可以与分隔组重叠。分隔组有多格时，结论只是这组至少有一颗雷；分隔组只有一格时，这格就是雷。这个现象与顶边、盘面大小或固定形状无关。</p>
     </article>
-    <article id="conn-gate-quota">
-      <div class="kicker">[C] 八连通</div>
-      <h2>窄口与重叠通道</h2>
-      <p class="lead"><strong>窄口（分隔组）</strong>是一组格子：在“未知格和已知旗”组成的通行图中删掉它们后，原本连通的两侧不再有路。它首先是一个<strong>纯图结构</strong>，并不要求两侧已经都是雷。</p>
-      <p>例如一侧是已知旗，另一侧只是线索逼出的候选雷区。先确认删除这组格后两边断开，再用线索容量判断雷的位置：如果线索还差的雷超过另一侧候选格能容纳的数量，那么至少有一颗雷必须落在窄口或候选区；候选区的雷要按 [C] 连到已知旗，也必须经过窄口，所以 <strong>窄口至少含一颗雷</strong>。</p>
-      <figure class="figure">
-        <svg class="diagram" style="max-width:470px" viewBox="0 0 470 190" role="img" aria-labelledby="gate-title gate-desc">
-          <title id="gate-title">共享窄口 X 与两个独有残组 R1、R2</title>
-          <desc id="gate-desc">左侧候选区 A、B 到右侧两面已知旗的所有路径都经过中间的 X 或 R1、R2；虚线框表示窄口组。</desc>
-          <line x1="70" y1="70" x2="190" y2="92" stroke="#8aa6b5" stroke-width="3"/>
-          <line x1="70" y1="120" x2="190" y2="98" stroke="#8aa6b5" stroke-width="3"/>
-          <line x1="220" y1="88" x2="390" y2="70" stroke="#8aa6b5" stroke-width="3"/>
-          <line x1="220" y1="102" x2="390" y2="120" stroke="#8aa6b5" stroke-width="3"/>
-          <rect x="166" y="48" width="92" height="96" rx="12" fill="rgba(23,89,68,.08)" stroke="#175944" stroke-width="2" stroke-dasharray="7 5"/>
-          <circle cx="70" cy="70" r="24" fill="#d3e5f2" stroke="#8aa6b5" stroke-width="2"/><text x="70" y="77" text-anchor="middle" font-size="20" font-weight="700" fill="#193b52">A</text>
-          <circle cx="70" cy="120" r="24" fill="#d3e5f2" stroke="#8aa6b5" stroke-width="2"/><text x="70" y="127" text-anchor="middle" font-size="20" font-weight="700" fill="#193b52">B</text>
-          <circle cx="210" cy="95" r="22" fill="#175944"/><text x="210" y="102" text-anchor="middle" font-size="20" font-weight="700" fill="#fff">X</text>
-          <circle cx="245" cy="58" r="18" fill="#f4e4be" stroke="#c98a2e" stroke-width="2"/><text x="245" y="64" text-anchor="middle" font-size="17" font-weight="700" fill="#573c1c">R1</text>
-          <circle cx="245" cy="132" r="18" fill="#f4e4be" stroke="#c98a2e" stroke-width="2"/><text x="245" y="138" text-anchor="middle" font-size="17" font-weight="700" fill="#573c1c">R2</text>
-          <circle cx="400" cy="70" r="24" fill="#574524"/><text x="400" y="77" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">旗</text>
-          <circle cx="400" cy="120" r="24" fill="#574524"/><text x="400" y="127" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">旗</text>
-          <text x="60" y="170" font-size="14" fill="#536257">候选区</text>
-          <text x="178" y="170" font-size="14" fill="#175944">窄口组</text>
-          <text x="386" y="170" font-size="14" fill="#536257">已知雷</text>
-        </svg>
-        <figcaption>X 是多个窄口共享的格子；R1、R2 是各窄口独有、互不重叠的残组。</figcaption>
-      </figure>
-      <h3>重叠通道为什么可以直接计数</h3>
-      <p>若有 <strong>k 个窄口</strong>，它们都经过同一个 X，那么 X 上的一颗雷会同时满足这 k 个窄口；每个独有残组互不相交，其中的雷只能满足自己的窄口。把所有残组放进同一条线索的未知邻格中，这条线索的剩余雷数就是残组雷数的硬上限。</p>
-      <p class="rule">在这种限制很强的星形结构里，也可以用一句假设说明：因为 X 是所有窄口唯一的公共点，先自然地假设 X 为空；于是 k 个互不重叠的残组必须各含一雷，共需 k 颗，超过线索容量 cap 时立刻矛盾。关键是假设由“所有通道汇聚到同一格”直接产生，而且这一个分支马上出矛盾，不需要展开分类。证书本身仍可用重复计数的容量恒等式校验。</p>
-    </article>
+    <style>
+  .cgq-wiki{color:#22332b;font:16px/1.85 system-ui,sans-serif;max-width:840px;margin:2em auto;padding:0 1em}
+  .cgq-wiki h2{font-size:1.6em;line-height:1.4}
+  .cgq-wiki h3{font-size:1.15em;margin-top:1.7em}
+  .cgq-wiki .cgq-kicker{color:#536257;font-size:.9em}
+  .cgq-wiki .cgq-lead{font-size:1.04em}
+  .cgq-wiki .cgq-figures{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:24px}
+  .cgq-wiki figure{margin:1em 0;max-width:300px}
+  .cgq-wiki figcaption{font-size:.9em;margin-top:.65em;color:#3f5046}
+  .cgq-wiki .cgq-board{display:grid;grid-template-columns:repeat(4,54px);gap:5px;width:max-content;margin:10px auto}
+  .cgq-wiki .cgq-cell{display:grid;place-items:center;width:54px;height:54px;box-sizing:border-box;border:1px solid #a0aaa4;border-radius:5px;font-size:15px;font-weight:700;line-height:1.1}
+  .cgq-wiki .cgq-safe{background:#edf1ef;color:#66756e;font-size:13px;font-weight:500}
+  .cgq-wiki .cgq-mine{background:#493a2d;color:#fff;border-color:#493a2d}
+  .cgq-wiki .cgq-unknown{background:#edf2f5;color:#283b45}
+  .cgq-wiki .cgq-clue{background:#fff1c7;color:#4d3815;border:2px solid #b78324}
+  .cgq-wiki .cgq-clue small{font-size:11px;font-weight:500}
+  .cgq-wiki .cgq-r1{box-shadow:inset 0 0 0 3px #c17928}
+  .cgq-wiki .cgq-r2{box-shadow:inset 0 0 0 3px #805ca7}
+  .cgq-wiki .cgq-shared{outline:2px solid #175944;outline-offset:1px}
+  .cgq-wiki .cgq-derived{background:#d9edda;color:#235b33;border-color:#588c60}
+  .cgq-wiki .cgq-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;margin:14px 0;font-size:14px}
+  .cgq-wiki .cgq-key{display:inline-block;width:16px;height:16px;border:1px solid #a0aaa4;border-radius:3px;vertical-align:-3px;margin-right:5px}
+  .cgq-wiki .cgq-key-mine{background:#493a2d;border-color:#493a2d}
+  .cgq-wiki .cgq-key-unknown{background:#edf2f5}
+  .cgq-wiki .cgq-key-derived{background:#d9edda;border-color:#588c60}
+  .cgq-wiki .cgq-key-clue{background:#fff1c7;border-color:#b78324}
+  .cgq-wiki .cgq-focus{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;margin:14px 0;font-size:14px}
+  .cgq-wiki .cgq-key-r1{box-shadow:inset 0 0 0 3px #c17928}
+  .cgq-wiki .cgq-key-r2{box-shadow:inset 0 0 0 3px #805ca7}
+  .cgq-wiki .cgq-rule{border-left:4px solid #527763;padding:10px 16px;background:#eef5ee}
+  .cgq-wiki .cgq-scope{padding:9px 13px;border:1px solid #c8d2cc;border-radius:6px;background:#f7f9f7;font-size:.94em}
+</style>
+<article id="conn-gate-quota" class="cgq-wiki" aria-labelledby="conn-gate-quota-title">
+  <div class="cgq-kicker">[C] 八连通</div>
+  <h2 id="conn-gate-quota-title">窄口与重叠通道</h2>
+
+  <p class="cgq-lead">[C] 要求所有雷连成一片：横、竖、斜着相邻都算接上。只看未定格和已知雷，已翻开的空格挡路。若删去一组格子后，两面原本相通的已知雷变得不再相通，这组格就是<strong>窄口</strong>：连接两面已知雷的雷路，至少有一颗雷落在这组格里。</p>
+
+  <p>下面是完整的 4×4 小盘。数字格写着线索 <strong>①</strong>，读数为 <strong>1</strong>；“雷”是两面已知旗，“空”是已翻开的安全格。带问号的 A、B、C 尚未确定。<strong>A 是不是雷？</strong></p>
+
+  <div class="cgq-legend" aria-label="格子状态图例">
+    <span><i class="cgq-key cgq-key-clue"></i>线索 ①</span>
+    <span><i class="cgq-key cgq-key-mine"></i>已知雷</span>
+    <span><i class="cgq-key cgq-key-unknown"></i>未定格</span>
+    <span><i class="cgq-key cgq-key-derived"></i>本步推出为雷</span>
+  </div>
+  <div class="cgq-focus" aria-label="窄口图例">
+    <span><i class="cgq-key cgq-key-unknown cgq-key-r1"></i>B 与 A 合成一个窄口</span>
+    <span><i class="cgq-key cgq-key-unknown cgq-key-r2"></i>C 与 A 合成另一个窄口</span>
+  </div>
+
+  <div class="cgq-figures">
+    <figure>
+      <div class="cgq-board" role="img" aria-label="四乘四棋盘推导前。线索一读到一，B与C是它紧邻的两个未定格。盘上有两面已知雷，A是另一个未定格，其余格都是已翻开的空安全格。B用橙框强调，C用紫框强调，A用绿框强调。">
+        <span class="cgq-cell cgq-clue" aria-hidden="true">1<small>①</small></span>
+        <span class="cgq-cell cgq-unknown cgq-r1" aria-hidden="true">B ?</span>
+        <span class="cgq-cell cgq-mine" aria-hidden="true">雷</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-unknown cgq-r2" aria-hidden="true">C ?</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-unknown cgq-shared" aria-hidden="true">A ?</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-mine" aria-hidden="true">雷</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+      </div>
+      <figcaption>推理前：线索 ① 只邻接 B、C，读数为 1。A 与 B 共用一个窄口，A 与 C 共用另一个窄口。</figcaption>
+    </figure>
+
+    <figure>
+      <div class="cgq-board" role="img" aria-label="同一四乘四棋盘推导后。A由未定格变为绿色雷；B和C仍是未定格。两面已知雷与所有已知空格不变。">
+        <span class="cgq-cell cgq-clue" aria-hidden="true">1<small>①</small></span>
+        <span class="cgq-cell cgq-unknown cgq-r1" aria-hidden="true">B ?</span>
+        <span class="cgq-cell cgq-mine" aria-hidden="true">雷</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-unknown cgq-r2" aria-hidden="true">C ?</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-derived cgq-shared" aria-hidden="true">A 雷</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-mine" aria-hidden="true">雷</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+        <span class="cgq-cell cgq-safe" aria-hidden="true">空</span>
+      </div>
+      <figcaption>结论：A 是雷。B、C 合计只有一颗雷，A 已经确定为雷。</figcaption>
+    </figure>
+  </div>
+
+  <h3>两个窄口各要一颗雷，A 是雷</h3>
+  <p>线索 ① 只邻接 B、C，读数又是 1，所以 <strong>B、C 合计恰有一颗雷</strong>。</p>
+  <p>看 A 与 B 这两个格。只把未定格和已知雷当作可以相连的格，删去 A、B 后，两面已知雷便分处不通的两边。按 [C]，连接两面已知雷的雷路必须在 A、B 中经过一颗雷，所以 <strong>A 与 B 合起来至少有一颗雷</strong>。</p>
+  <p>再看 A 与 C。删去 A、C 后，两面已知雷同样不再相通，所以 <strong>A 与 C 合起来至少有一颗雷</strong>。</p>
+  <p>现在分别从“A 或 B”和“A 或 C”中认一颗必须有的雷。B、C 合计只有一颗雷，不能替这两组各供一颗；两组共有的 A 就得承接其中一颗。<strong>A 是雷。</strong></p>
+  <p>B、C 中哪一格是雷仍未确定，A 已经确定为雷。</p>
+
+  <h3>独有格里的雷不够分时，共有格就是雷</h3>
+  <p>取若干个格组，它们都包含同一个目标格 A，每个格组都已确认至少含一颗雷。把每个格组里除 A 外的格子称为它的独有格，并假定不同格组的独有格两两不重叠。每个格组都已经由已知雷之间的连接路，或由授权线索还差的雷配合 [C] 证明至少有一颗雷；单看图上有切口，并不能跳过这一步。</p>
+  <p>从每个格组各认一颗雷。独有格互不重叠，所以独有格里的同一颗雷只能替一个格组完成要求；只有共同格 A 里的雷能同时属于两个或更多格组。若按授权线索，所有独有格合起来最多出现的雷数比格组数少，这些要求就不能全由独有格满足，至少有一颗雷必须落在共同部分。共同部分只有 A 时，<strong>A 是雷</strong>。若共同部分还有别的格，它们须先由读数已满的线索确定为空，剩下唯一未定的 A 才能定为雷。</p>
+  <p class="cgq-rule"><strong>通用结论：</strong>若干格组都至少有一雷，且都经过同一个目标格；它们除目标格外互不重叠的部分合起来，只能出现比格组数更少的雷。此时这些格组无法各用一颗独有雷，目标格必为雷。窄口的数量、独有格的数目、线索读数和棋盘大小都可以变化。</p>
+  <p class="cgq-scope">这里的前提是：独有格合起来还有几颗雷，能沿同一条授权线索直接核对。几条互相重叠的线索可能给出更强的联合结论，但那个结论是另一步推导，不由本条性质直接推出。</p>
+</article>
 <style>
   .c-single-connector-wiki{color:#243d32;line-height:1.7}
   .c-single-connector-wiki .csc-figures{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;justify-content:center}
@@ -871,7 +950,6 @@
         <figcaption>仍是全盘六雷。浅色已有两颗雷，深色已有一颗，所以橙色未知格多一颗雷；唯一空格落在蓝格中，两个橙格全是雷。</figcaption>
       </figure>
     </article>
-
     <article id="n-color-network" aria-labelledby="n-network-title">
       <div class="kicker">[N] 相消染色变体</div>
       <h2 id="n-network-title">多线索颜色相消网络</h2>
@@ -918,6 +996,7 @@
       <p>这就是<strong>多线索颜色相消网络</strong>（算子 <code>n-network-cancel</code>）：先按“被哪几条线索共同看到 × 颜色”把未知格分成组计数；同一条格被多条线索看到时，在各带符号和里同号出现，联立相消；再用每组的容量上界做夹逼。只有当目标格所在组在<strong>所有可行组计数</strong>中都恒为 0 或满额时才定格——满额则整组是雷，0 则整组为空。上图同时展示了两个方向：深色单格被钉成雷、浅色两格被钉成空；把浅深两色对调，带符号和整体变号而绝对值不变，结论对称成立。</p>
       <p class="rule">证书只保存线索、分组、固定偏移与钉定组；校验器从当前盘面独立重算分解并枚举全部可行组计数（带区间剪枝）逐字段比对。图卡不展示两个符号方向，也不罗列排列。线索越多、网络越大时，变量仍是组计数而不是逐格掩码，因此 11 条线索、28 格并集也能在数毫秒内完成。</p>
     </article>
+
     <article id="p-zero" aria-labelledby="p-zero-title">
       <div class="kicker">[P] 墙 2</div>
       <h2 id="p-zero-title">零组线索周围全为空</h2>

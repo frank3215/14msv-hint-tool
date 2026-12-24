@@ -150,8 +150,11 @@
     const dash = i => glyphs[i]?.width >= 3 && glyphs[i].width <= 7 && glyphs[i].height >= 1 && glyphs[i].height <= 5;
     if (!glyphs[0] || glyphs[0].bounds[0] > 9 * viewport.scale ||
         decode(0, ['[', ']'], 0.76) !== '[' || decode(2, ['[', ']'], 0.76) !== ']') return null;
-    const variant = decode(1, ['V', 'C', 'O', 'Q', 'T', 'M', 'L', 'W', 'R', '0'], 0.82, 0.13);
-    if (!['C', 'O', 'Q', 'T', 'V', 'M', 'L', 'W'].includes(variant)) return null;
+    // D/N/X/P/E/S/B are wired for matchers that provide real glyphs. Bundled
+    // templates.js deliberately has no invented glyphs, so screenshot OCR
+    // cannot decode them until real samples are available.
+    const variant = decode(1, ['V', 'C', 'O', 'Q', 'T', 'M', 'L', 'W', 'R', '0', 'D', 'N', 'X', 'P', 'E', 'S', 'B'], 0.82, 0.13);
+    if (!['C', 'O', 'Q', 'T', 'V', 'M', 'L', 'W', 'D', 'N', 'X', 'P', 'E', 'S', 'B'].includes(variant)) return null;
     let pos = 3;
     let prefix = `[${variant}]`;
     if (variant === 'M' && decode(pos, ['[', ']']) === '[') {
@@ -182,7 +185,9 @@
     }
     const levelId = id ? `${prefix}${N}x${N}-${total}-${id}` : null;
     return { conn: variant === 'C', outside: variant === 'O', quad: variant === 'Q', multi: variant === 'M', liar: variant === 'L',
-      ...(variant === 'T' ? { triple: true } : {}), ...(variant === 'W' ? { wall: true } : {}), total: Number(total), levelId };
+      triple: variant === 'T', wall: variant === 'W', domino: variant === 'D', cancellation: variant === 'N',
+      cross: variant === 'X', p: variant === 'P', e: variant === 'E',
+      snake: variant === 'S', balance: variant === 'B', total: Number(total), levelId };
   }
 
   // The footer contains the level's total even while [R] displays `*`.
@@ -256,12 +261,23 @@
   }
 
   function isOneStep({ N, gameRules }, grid, values, { i, mine }) {
-    const evidence = values.flatMap((v, cell) => /^[0-8]$/.test(v) ? [{ kind: 'clue', cell, value: Number(v) }] : []);
+    const evidence = [];
     if (gameRules.conn) evidence.push({ kind: 'conn' });
     if (gameRules.outside) evidence.push({ kind: 'outside' });
     if (gameRules.quad) evidence.push({ kind: 'quad' });
     if (gameRules.triple) evidence.push({ kind: 'triple' });
+    if (gameRules.domino) evidence.push({ kind: 'domino' });
+    if (gameRules.cancellation) evidence.push({ kind: 'cancellation', coloring: 'checker' });
+    if (gameRules.cross) evidence.push({ kind: 'cross', shape: 'plus-line', reach: 2 });
+    if (gameRules.p) evidence.push({ kind: 'p' });
+    if (gameRules.e) evidence.push({ kind: 'e' });
+    if (gameRules.snake) evidence.push({ kind: 'snake' });
+    if (gameRules.balance) evidence.push({ kind: 'balance' });
     if (gameRules.total >= 0) evidence.push({ kind: 'total', value: gameRules.total });
+    evidence.push(...values.flatMap((v, cell) => {
+      const value = HintEngine.clueValue(v, gameRules.wall);
+      return value >= 0 ? [{ kind: 'clue', cell, value }] : [];
+    }));
     return HintProver.hasOneStepProof({ N, rows: grid, evidence, target: { cell: i, value: Number(mine) } });
   }
 
