@@ -1,0 +1,93 @@
+<meta charset="utf-8">
+<!-- 目录链接、样式和 article 可直接并入 proof-wiki.html；样式只作用于本条目。 -->
+<style>
+  .b-line-wiki{color:#22332b;font:16px/1.85 system-ui,sans-serif;max-width:840px;margin:2em auto;padding:0 1em}
+  .b-line-wiki h2{font-size:1.6em;line-height:1.4}
+  .b-line-wiki h3{font-size:1.16em;margin-top:1.7em}
+  .b-line-wiki a{color:#175944}
+  .b-line-wiki .b-kicker{color:#536257;font-size:.9em}
+  .b-line-wiki figure{margin:1.15em auto;max-width:420px}
+  .b-line-wiki figcaption{font-size:.9em;margin-top:.65em;color:#3f5046}
+  .b-line-wiki .b-board{border-collapse:separate;border-spacing:6px;margin:auto}
+  .b-line-wiki .b-board td{position:relative;width:58px;height:58px;padding:0;text-align:center;vertical-align:middle;border:1px solid #9aa79f;border-radius:5px;font-size:1.2em;font-weight:650}
+  .b-line-wiki .b-unknown{background:#edf2f5;color:#283b45}
+  .b-line-wiki .b-safe{background:#f7f6ee;color:#55635a}
+  .b-line-wiki .b-mine{background:#493a2d;color:#fff;border-color:#493a2d!important}
+  .b-line-wiki .b-shared{background:repeating-linear-gradient(135deg,#edf2f5 0,#edf2f5 7px,#c7d0d5 7px,#c7d0d5 10px);outline:2px dashed #67766d;outline-offset:-4px}
+  .b-line-wiki .b-single{background:#e1f0fa;box-shadow:inset 0 0 0 4px #2f74a8}
+  .b-line-wiki .b-group{background:#faeedc;box-shadow:inset 0 0 0 4px #c36a1c}
+  .b-line-wiki .b-flag-key{background:#493a2d;color:#fff;box-shadow:inset 0 0 0 4px #d39a27}
+  .b-line-wiki .b-target{outline:3px solid #167052;outline-offset:2px}
+  .b-line-wiki .b-legend{font-size:.9em;padding:.65em .85em;background:#f3f5f0;border-radius:4px}
+  .b-line-wiki .b-rule{border-left:4px solid #175944;background:#f1f5ed;padding:.8em 1em}
+</style>
+<nav class="b-line-wiki" aria-label="[B] 推理 Wiki 目录">
+  <a href="#b-line-difference">两条行列去掉共有格后比较雷数</a>
+</nav>
+<article class="b-line-wiki" id="b-line-difference" aria-labelledby="b-line-difference-title">
+  <div class="b-kicker">[B] 行列同雷数</div>
+  <h2 id="b-line-difference-title">两条行列去掉共有格后比较雷数</h2>
+  <p>在 [B] 里，每一行和每一列的雷数都相同。这个共同数量不必求出来，它也不是总雷数。下面只比较指定的两条行或列，并使用盘面上已经确定的旗、空格和问号；其他线索数字都不参与判断。</p>
+
+  <h3>三阶小盘：橙框两格至多一颗雷</h3>
+  <p>这是一个完整的三乘三小盘。浅底“空”是已经翻开的安全格，蓝灰问号仍未定，绿外框标出正在追问的格子。现在比较第一行和第一列：<strong>橙框两格能同时是雷吗？蓝框单格为雷时，橙框又怎样？</strong></p>
+  <figure>
+    <table class="b-board" aria-label="三乘三小盘。第一行依次为灰斜纹共有交点问号、蓝框目标问号、已知空格；第二行和第三行第一格是橙框问号，其余都是普通问号。">
+      <tbody>
+        <tr>
+          <td class="b-unknown b-shared">?</td>
+          <td class="b-unknown b-single b-target">?</td>
+          <td class="b-safe">空</td>
+        </tr>
+        <tr>
+          <td class="b-unknown b-group">?</td>
+          <td class="b-unknown">?</td>
+          <td class="b-unknown">?</td>
+        </tr>
+        <tr>
+          <td class="b-unknown b-group">?</td>
+          <td class="b-unknown">?</td>
+          <td class="b-unknown">?</td>
+        </tr>
+      </tbody>
+    </table>
+    <figcaption>灰斜纹是两条线共有的左上交点；蓝框是第一行独有的单格；橙框是第一列独有的两格。浅底“空”确定没有雷，其余问号不在这次比较的独有格中。</figcaption>
+  </figure>
+  <p class="b-legend">绿外框：观察对象。蓝框：一边去掉交点后仅剩的一格。橙框：另一边去掉交点后剩下的两格。灰斜纹：两条线同时数到的同一格。</p>
+
+  <h3>交点抵消后，两边剩雷相同，橙框至多一颗雷</h3>
+  <p>第一行和第一列在 [B] 下有相同的总雷数。左上角灰斜纹格是两线的交点：这一格在两条线里要么同是雷，要么同是空，对两边的雷数影响完全一样。把它从两边一起略去后，第一行和第一列在其余位置仍包含一样多的雷。</p>
+  <p>第一行的已知“空”格没有雷，也不进入比较。这样看，第一行只剩蓝框的一格，第一列只剩橙框的两格。蓝框一格至多放一颗雷，所以与它同数的橙框两格合起来也至多有一颗雷，不能两格同时为雷。蓝框为雷时，橙框两格中恰有一颗雷；蓝框为空时，橙框两格全空。</p>
+
+  <h3>任意两条行列都有同一条关系</h3>
+  <p>把比较换成任意两条不同的行或列，理由完全一样。两行之间或两列之间没有公共格；一行和一列之间恰有一个交点，把交点一起略去即可。已经翻开的“空”格没有雷，不参与剩余雷数。</p>
+  <p>已经插旗的格要先在各自那条线里认作已放好的雷。若两条线已有的旗一样多，剩下的未定格仍要给出一样多的雷。若一条线多插了几面旗，它已经多占了几颗雷，另一条线的未定格就要补上这部分；多出的旗在一边，未定格需要的雷就在另一边补回。共同的行列雷数始终不必知道。</p>
+  <p>因此，两边剩余雷数相同而一边只剩一格时，另一边无论有多少格，都至多有一颗雷。若单格所在的一边本来就少插了旗、还要比另一边多补雷，单格的上限只会更紧，另一边也仍至多有一颗雷。反过来，单格在已经多插旗的一边时，差额方向相反，不能只凭单格断言另一边至多一颗雷。</p>
+  <p>这里的交点位置、行号或列号、横竖方向、哪一边只剩一格，以及两边独有问号的个数都可以变化。可变的是两条指定的线和它们各自的未定格组；不变的是同一条关系，而且不需要总雷数或其他数字读数。</p>
+
+  <h3>二阶小盘：有旗的一行先占一颗雷，左列的单格必须是雷</h3>
+  <p>再看一个完整的二阶小盘。右上角“雷”是已经插旗的确定雷，绿外框左下问号是观察对象，灰斜纹左上格是两线的交点。<strong>左下问号是什么？</strong></p>
+  <figure>
+    <table class="b-board" aria-label="二乘二小盘。第一行依次为灰斜纹共有交点问号、金框已知雷；第二行第一格是绿框目标问号，第二格是普通问号。">
+      <tbody>
+        <tr>
+          <td class="b-unknown b-shared">?</td>
+          <td class="b-mine b-flag-key">雷</td>
+        </tr>
+        <tr>
+          <td class="b-unknown b-single b-target">?</td>
+          <td class="b-unknown">?</td>
+        </tr>
+      </tbody>
+    </table>
+    <figcaption>比较第一行与第一列。金框“雷”是第一行独有的已知雷，绿框问号是第一列独有的唯一未定格；右下问号不在这两条线的独有比较中。</figcaption>
+  </figure>
+  <p>第一行与第一列在 [B] 下总雷数相同。左上的同一格在两条线里各出现一次，一起略去后，上行只剩右上那颗已经确定的雷，左列只剩绿框问号。上行独有部分已经有一颗雷，而且没有别的未定格要再放雷；左列独有部分只有这一格，它必须与上行独有部分雷数相同，所以绿框问号必定是雷。</p>
+  <p>这一步没有求出每行每列的公共雷数。图中另外两个问号一起为空或一起为雷时，盘面都还能保持每行每列雷数相同；结论来自交点抵消和已知旗的差额，不来自某个固定雷数。</p>
+
+  <h3>另一边含有必有雷的子组时，单格就是雷</h3>
+  <p>回到两边剩余雷数相同、一边只剩一格的情形。单格那一格至多一颗雷，因此另一边的整个未定格组也至多一颗雷。若这个格组中另有一个子组已经由当前允许的事实证明至少含一颗雷，那么整个格组至少有一颗，又至多有一颗。</p>
+  <p>单格与整个格组的雷数相同，所以单格也至少有一颗。它自己只有一格，当然至多放一颗，因此这一格就是雷。这个“必有雷的子组”只需确实包含在另一边格组里，组内有几格、是整组还是其中一部分都可以。</p>
+
+  <p class="b-rule">任取两条不同的行或列：略去共有交点，不把已知空格算入，再认掉两边各自的已知旗。旗一样多时，两边剩下的未定格含一样多的雷；旗有差额时，多插旗的一边已先占雷，另一边就要在未定格里补回。共同的行列雷数不必求出，总雷数和其他线索读数都不参与。零差时，一边只剩一格就把另一边的整组压到至多一颗雷；另一边的格组一旦含有必有雷的子组，这一格便是雷。</p>
+</article>

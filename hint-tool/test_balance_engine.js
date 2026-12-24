@@ -341,10 +341,11 @@ for (const N of [5, 6, 7, 8]) {
 }
 assert.equal(checkedTruths, 400);
 
-// The runner must not claim B is supported before proof/scanner integration.
+// B now enters the scanner/worker input path; full scan still waits for the
+// parent proof/UI/audit integration to be reviewed and frozen.
 assert.deepEqual(Decoder.validateRunnerOptions({ balance: true }), {
-  ok: false,
-  unsupported: ['balance'],
+  ok: true,
+  unsupported: [],
   errors: [],
 });
 

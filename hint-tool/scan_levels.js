@@ -91,15 +91,16 @@ const EXTRA_SINGLE_SETS = Object.freeze([
   Object.freeze({symbol: "#'", rules: "[#'][@c]", includeVanilla: true}),
 ]);
 
-const SCAN_RULES = Object.freeze(['V', 'C', 'D', 'Q', 'O', 'T', 'W', 'L', 'M', 'N', 'X', 'P', 'E', 'S']);
+const SCAN_RULES = Object.freeze(['V', 'C', 'D', 'Q', 'O', 'T', 'W', 'L', 'M', 'N', 'X', 'P', 'E', 'S', 'B']);
 // Kept for manifest readers that inspect the exported reserved-rule table.
 const RESERVED_RULES = Object.freeze({});
 
 // Ordinary clue letters (f hidden mine, q hidden blank, o hidden clue number,
 // O initially revealed number clue, Q initially revealed blank). Rules W, L,
 // M, N, X, P, E use additional clue letters/readings and are delegated to
-// game_clue_decoder.js.
-const ORDINARY_RULES = new Set(['V', 'C', 'D', 'Q', 'O', 'T', 'S']);
+// game_clue_decoder.js. B keeps ordinary clue readings and adds a global
+// balanced-row/column constraint.
+const ORDINARY_RULES = new Set(['V', 'C', 'D', 'Q', 'O', 'T', 'S', 'B']);
 const SPECIAL_RULES = new Set(['W', 'L', 'M', 'N', 'X', 'P', 'E']);
 const ORDINARY_CHARS = /^[fqoOQ]+$/;
 
@@ -121,6 +122,7 @@ const METADATA_RULE_CODES = Object.freeze({
   P: 'p',
   E: 'e',
   S: 'snake',
+  B: 'balance',
 });
 
 function parsePuzzleLine(line, lineNo) {

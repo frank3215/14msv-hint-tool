@@ -559,8 +559,8 @@
       const cross = proof.cross === true;
       const crossReach = Number.isInteger(proof.reach) ? proof.reach : 2;
       const domino = proof.domino === true;
-      const p = proof.p === true, e = proof.e === true, snake = proof.snake === true;
-      if((p||e||snake)&&version!==2)return {ok:false,errors:['[P]、[E]、[S] 使用 v2 证明证书']};
+      const p = proof.p === true, e = proof.e === true, snake = proof.snake === true, balance = proof.balance === true;
+      if((p||e||snake||balance)&&version!==2)return {ok:false,errors:['[P]、[E]、[S]、[B] 使用 v2 证明证书']};
       if ((p || e) && [p, e, multi, liar, wall, cancellation, cross].filter(Boolean).length !== 1)
         return { ok: false, errors: ['[P]、[E] 与其他数字读法不能同时解释线索'] };
       if (wall && (multi || liar)) return { ok: false, errors: ['[W] 不能与 [M] 或 [L] 同时解释线索'] };
@@ -574,7 +574,7 @@
       if (proof.mode != null && !['direct', 'refutation'].includes(proof.mode)) return { ok: false, errors: ['证明模式无效'] };
       const direct = proof.mode === 'direct' || version === 1 && proof.root.direct === true;
       if (version === 2 && proof.mode == null) return { ok: false, errors: ['v2 证明缺少显式模式'] };
-      const ctx = { N, n, rows: proof.rows, clues, conn, outside, quad, triple, multi, liar, wall, cancellation, coloring, cross, reach: crossReach, total, domino, p, e, snake, adj, facts, target: proof.target, version };
+      const ctx = { N, n, rows: proof.rows, clues, conn, outside, quad, triple, multi, liar, wall, cancellation, coloring, cross, reach: crossReach, total, domino, p, e, snake, balance, adj, facts, target: proof.target, version };
       const initial = State.createState(ctx, facts, { scope: 'root', version });
       const expected = direct ? [] : [{ kind: 'cell', cell: proof.target.cell, val: 1 - proof.target.value }];
       replay = drainReplay(replayNodeAt(ctx, proof.root, initial, direct ? { type: 'goal', target: proof.target } : { type: 'refute' }, expected, 'root', 0));

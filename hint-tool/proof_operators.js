@@ -1229,25 +1229,78 @@
       for(const base of bases){
         const cells=base.fact.cells,L=cells.length;
         if(L<2)continue;
-        const choices=[];
+        const choices=[],seenChoices=new Set();
+        let order=0;
+        const addChoice=(cap,rest,value,focused=false)=>{
+          if(!(value>0&&value<=rest.length))return;
+          cap=[...new Set(cap)].sort((a,b)=>a-b);
+          rest=[...new Set(rest)].sort((a,b)=>a-b);
+          const key=mathematicalKey({cells:rest,side:'min',value});
+          if(seenChoices.has(key))return;
+          seenChoices.add(key);
+          choices.push({cap,rest,value,focused,order:order++});
+        };
+        // Under [C], removing the target may split the remaining cells of a
+        // count into variable connected parts. Each proper bipartition gives
+        // two complementary remainders that both contain the target.
+        const gate=target?.value===1&&Number.isInteger(targetCell)&&
+          snap.st[targetCell]===-1&&cells.includes(targetCell)?targetCell:null;
+        if(gate!==null&&ctx.conn&&Array.isArray(ctx.adj)&&
+            ordinary(ctx)&&!ctx.cancellation&&!ctx.cross){
+          const inBase=new Set(cells),visited=new Set(),buckets=[];
+          for(const start of cells){
+            if(start===gate||visited.has(start))continue;
+            const queue=[start],part=[];
+            visited.add(start);
+            for(let at=0;at<queue.length;at++){
+              const cell=queue[at];if(inBase.has(cell))part.push(cell);
+              for(const next of ctx.adj[cell]||[]){
+                if(next===gate||visited.has(next)||snap.st[next]===0)continue;
+                visited.add(next);queue.push(next);
+              }
+            }
+            if(part.length)buckets.push(part.sort((a,b)=>a-b));
+          }
+          buckets.sort((a,b)=>a[0]-b[0]);
+          if(buckets.length>=2){
+            // usable restricts every base to MAX_GROUP (8) cells, so the
+            // component count is at most 8 and this bitset stays below 2^8.
+            const full=1<<buckets.length;
+            for(let bits=1;bits<full-1;bits++){
+              if(!(bits&1))continue;
+              if(work++>=CAPACITY_REMAINDER_WORK)return;
+              yield WORK;
+              const cap=[],other=[];
+              for(let i=0;i<buckets.length;i++)(bits&(1<<i)?cap:other).push(...buckets[i]);
+              if(!(base.fact.value>cap.length&&base.fact.value>other.length))continue;
+              addChoice(cap,[gate,...other],base.fact.value-cap.length,true);
+              addChoice(other,[gate,...cap],base.fact.value-other.length,true);
+            }
+          }
+        }
         for(let bits=1;bits<(1<<L)-1;bits++){
           if(work++>=CAPACITY_REMAINDER_WORK)return;
           yield WORK;
           const cap=cells.filter((_,i)=>bits&(1<<i)),rest=cells.filter((_,i)=>!(bits&(1<<i)));
           const value=base.fact.value-cap.length;
-          if(value>0&&value<=rest.length)choices.push({cap,rest,value});
+          addChoice(cap,rest,value);
         }
-        choices.sort((a,b)=>Number(b.rest.includes(targetCell))-Number(a.rest.includes(targetCell))||
+        choices.sort((a,b)=>Number(b.focused)-Number(a.focused)||
+          (a.focused&&b.focused?a.order-b.order:0)||
+          Number(b.rest.includes(targetCell))-Number(a.rest.includes(targetCell))||
           a.rest.length-b.rest.length||a.value-b.value||a.rest.join(',').localeCompare(b.rest.join(',')));
         const before=builder(snap);
-        if(choices.some(choice=>before.hasFact({cells:choice.rest,side:'min',value:choice.value})))continue;
+        const focusedReady=choices.some(choice=>choice.focused&&
+          !before.hasFact({cells:choice.rest,side:'min',value:choice.value}));
+        if(!focusedReady&&choices.some(choice=>before.hasFact({cells:choice.rest,side:'min',value:choice.value})))continue;
         for(const choice of choices){
           const fact={cells:choice.rest,side:'min',value:choice.value},build=builder(snap);
           if(build.hasFact(fact))continue;
           build.add(fact,{type:'remainder',from:[build.materialize(base),{kind:'capacity',cells:choice.cap}]});
-          yield candidate(build.steps,'remainder-capacity');
+          yield candidate(build.steps,'remainder-capacity',
+            choice.focused?{connPartition:true}:{});
           if(++produced>=CAPACITY_REMAINDER_CANDIDATES)return;
-          break;
+          if(!choice.focused)break;
         }
       }
     }

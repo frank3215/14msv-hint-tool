@@ -21,6 +21,7 @@ const RULE_CODES = Object.freeze({
   P: 'p',
   E: 'e',
   S: 'snake',
+  B: 'balance',
 });
 const SUPPORTED_RULE_CODES = Object.freeze(['V', ...Object.keys(RULE_CODES)]);
 const RULE_KEY_TO_CODE = Object.freeze(Object.fromEntries(
@@ -28,7 +29,7 @@ const RULE_KEY_TO_CODE = Object.freeze(Object.fromEntries(
 ));
 const RULE_KEYS = Object.freeze([
   'conn', 'outside', 'quad', 'triple', 'domino',
-  'multi', 'liar', 'wall', 'cancellation', 'cross', 'p', 'e', 'snake',
+  'multi', 'liar', 'wall', 'cancellation', 'cross', 'p', 'e', 'snake', 'balance',
 ]);
 const OPTION_KEYS = Object.freeze(new Set([
   ...RULE_KEYS,
@@ -48,6 +49,7 @@ const DEFAULT_OPTIONS = Object.freeze({
   p: false,
   e: false,
   snake: false,
+  balance: false,
   coloring: 'checker',
   reach: 2,
 });
@@ -56,7 +58,7 @@ const HELPTEXT = `用法：
 
 选项：
   --limit n                 本次最多处理 n 个未完成关卡
-  --rules V,C,M             仅保留启用规则与之有交集的关卡（V/C/D/Q/O/T/W/L/M/N/X/P/E/S）
+  --rules V,C,M             仅保留启用规则与之有交集的关卡（V/C/D/Q/O/T/W/L/M/N/X/P/E/S/B）
   --sizes 5,6               仅保留指定 N 的关卡
   --resume                  从 checkpoint.json 的最后完整轮继续
   --safe-apply reveal|blank 安全格翻开 clueRows 真实内容（默认）或仅标为 ?
@@ -65,7 +67,7 @@ const HELPTEXT = `用法：
 Manifest：权威 14msv-proof-scan-manifest（groups[].puzzles[]），或临时 JSON 数组，元素为
   {id, N, rows, options, truth, clueRows, total}
   options 可写为 rules/ruleOptions/rule；rule 可为 "C,M" 或代码数组。
-  支持 V/C/D/Q/O/T/W/L/M/N/X/P/E/S；未知规则会报 unsupported。
+  支持 V/C/D/Q/O/T/W/L/M/N/X/P/E/S/B；未知规则会报 unsupported。
   truth 仅用于核对 hint/apply，不会传给 worker/prover/audit；推荐 N 行 1/0。
   clueRows 为游戏真实翻开内容：安全空格写 ?，数字线索写数字，雷写 F。
   权威 manifest 通过 scan_levels.loadManifest/createPuzzleHandle 读取，状态键使用

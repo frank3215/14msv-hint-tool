@@ -42,7 +42,7 @@
   }
 
   // SAT checks board facts and selected evidence; it is not part of certificate replay.
-  function createSatModel({N, n, clues, multi, liar, wall, cancellation, coloring, total, quad, triple, conn, outside, domino, cross, reach, p, e, snake}, onSolve = () => {}) {
+  function createSatModel({N, n, clues, multi, liar, wall, cancellation, coloring, total, quad, triple, conn, outside, domino, cross, reach, p, e, snake, balance}, onSolve = () => {}) {
     const connTheory = Outside.combineTheories(conn ? makeConnTheory(N) : null, outside ? Outside.makeOutsideTheory(N) : null);
     const blocks = quad || outside ? E.quadBlocks(N) : [];
     const clueCNF = E.encodeConstraints(N, [...clues.map(c => ({
@@ -51,7 +51,7 @@
       reach: c.reach || reach || 2,
       cancellation: cancellation === true || c.cancellation === true,
       coloring: c.coloring || coloring || 'checker',
-    })), ...(snake ? [{kind:'snake'}] : [])]);
+    })), ...(snake ? [{kind:'snake'}] : []), ...(balance ? [{kind:'balance'}] : [])]);
     const satVarCount = clueCNF.varCount, clueClauses = clueCNF.enc;
 
     return function satModel(st, extra) {
@@ -165,6 +165,8 @@
     const localRules=['p','e','snake'].filter(key=>input[key]===true||
       (input.evidence||[]).some(ev=>ev.kind===key||ev[key]===true));
     if(localRules.length)return proveUnifiedHint(input,{...options,avoidRefutation:true,maxDepth:0});
+    if((input.evidence||[]).some(ev=>ev.kind==='balance'))
+      return proveUnifiedHint(input,{...options,avoidRefutation:true,maxDepth:0});
     if(options.atomicOnly)return proveUnifiedHint(input,options);
     return searchProof(input, false, options.alternatives === true, options.preferences || null);
   }
@@ -189,8 +191,9 @@
       const evidenceError=clueEvidenceError(N,rows,facts,clues,multi,liar,wall,cancellation,cross,{p,e});if(evidenceError)return {ok:false,error:evidenceError};
       const totalInfo=E.readTotal(N,input.evidence||[]);if(totalInfo.error)return {ok:false,error:totalInfo.error};
       const flags=kind=>(input.evidence||[]).some(e=>e.kind===kind);
+      const balance=flags('balance');
       const domino = input.domino === true || flags('domino');
-      const ctx={N,n,rows,facts,clues,adj:buildAdj(N),target:input.target,wall,multi,liar,cancellation,coloring,cross,reach:crossReach,total:totalInfo.total,conn:flags('conn'),outside:flags('outside'),quad:flags('quad'),triple:flags('triple'),domino,p,e,snake};
+      const ctx={N,n,rows,facts,clues,adj:buildAdj(N),target:input.target,wall,multi,liar,cancellation,coloring,cross,reach:crossReach,total:totalInfo.total,conn:flags('conn'),outside:flags('outside'),quad:flags('quad'),triple:flags('triple'),domino,p,e,snake,balance};
       ctx.excludeMisc=options.preferences?.excludeMisc===true;
       if (!createSatModel(ctx)(facts)) return {ok:false,error:inconsistentBoard};
       // [N] signed-difference certificates use dedicated color-group operators;
@@ -217,7 +220,7 @@
         {replayNode:Certificate.replayNode,createReplayHandle:Certificate.createReplayHandle});
       if(generated.status==='open')return {ok:false,error:'统一算子搜索在本次预算内未找到完整证明',stats:generated.stats};
       const proof={version:2,N,rows,facts:Array.from(facts),clues,conn:ctx.conn,outside:ctx.outside,quad:ctx.quad,triple:ctx.triple,multi,liar,wall,total:ctx.total,domino,
-        ...(p?{p:true}:{}),...(e?{e:true}:{}),...(snake?{snake:true}:{}),
+        ...(p?{p:true}:{}),...(e?{e:true}:{}),...(snake?{snake:true}:{}),...(balance?{balance:true}:{}),
         ...(cancellation?{cancellation:true,coloring}:{}),
         ...(cross?{cross:true,reach:crossReach}:{}),
         target:input.target,root:Certificate.pruneDirect(ctx,generated.node),mode:generated.status==='proved'?'direct':'refutation',stats:{unifiedSearch:generated.stats,discoveryEffort:generated.effort}};
@@ -970,6 +973,16 @@
       if(filled){
         const proof=certify(filled,1);
         if(proof.verified)return {ok:true,proof,method:'空格已全部落在这些组中',alternatives:[]};
+      }
+    }
+
+    if(conn&&target.value===MINE&&!multi&&!liar&&!wall&&!cancellation&&!cross&&
+        !oneStepOnly&&!alternatives&&requested?.forceRefutation!==true){
+      const unified=unifiedClueCounts(ctx,facts,target,requested);
+      const names=unified?.node?.steps.map(step=>step.op||step.rule?.type);
+      if(names?.join('|')==='source|remainder|remainder|count.conn-separator|count-fill'){
+        const proof=certify(Certificate.pruneDirect(ctx,unified.node),1);
+        if(proof.verified)return {ok:true,proof,method:'两组中的雷经过同一格',alternatives:[]};
       }
     }
 

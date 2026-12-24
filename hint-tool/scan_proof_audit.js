@@ -18,10 +18,12 @@ const ConnReachGroupView = require('./proof_conn_reach_group_view.js');
 const CancellationZeroFillView = require('./proof_cancellation_zero_fill_view.js');
 const OutsideNeighborCoverView = require('./proof_outside_neighbor_cover_view.js');
 const WeightedSideComparisonView = require('./proof_weighted_side_comparison_view.js');
+const BalanceCountView = require('./proof_balance_count_view.js');
+const ConnCapacityPartitionView = require('./proof_conn_capacity_partition_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 3;
+const CARD_METRIC_RENDERER_VERSION = 4;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -43,7 +45,7 @@ const PREFERENCE_ORDER = Object.freeze([
 ]);
 
 const READING_MODES = Object.freeze(['multi', 'liar', 'wall', 'cancellation', 'cross', 'p', 'e']);
-const EVIDENCE_RULES = Object.freeze(['conn', 'outside', 'quad', 'triple', 'domino', 'snake']);
+const EVIDENCE_RULES = Object.freeze(['conn', 'outside', 'quad', 'triple', 'domino', 'snake', 'balance']);
 
 // These operators can be explained by counting flags, a direct inclusion,
 // comparing two visibly marked groups, or an extreme capacity bound.  The
@@ -1011,6 +1013,20 @@ function auditProof(input, result) {
       records[0].name==='n.color-balance'&&records[1].name==='n.difference-upper-bound'&&records[2].name==='remainder'){
     try{
       const shown=CancellationZeroFillView.render(proof,records.map(record=>record.traceEntry));
+      if(shown?.cards.length===3)records.forEach(record=>readableRecords.add(record));
+    }catch(_){}
+  }
+  if(proof.mode==='direct'&&proof.balance===true&&
+      records.every(record=>!record.traceEntry.children?.length)){
+    try{
+      const shown=BalanceCountView.render(proof,records.map(record=>record.traceEntry));
+      if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
+    }catch(_){}
+  }
+  if(proof.mode==='direct'&&proof.conn===true&&
+      records.map(record=>record.name).join('|')==='source|remainder|remainder|count.conn-separator|count-fill'){
+    try{
+      const shown=ConnCapacityPartitionView.render(proof,records.map(record=>record.traceEntry));
       if(shown?.cards.length===3)records.forEach(record=>readableRecords.add(record));
     }catch(_){}
   }

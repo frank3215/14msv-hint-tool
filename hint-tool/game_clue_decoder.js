@@ -35,16 +35,15 @@ const OPTION_KEYS = Object.freeze([
 const OPTION_KEY_SET = new Set(OPTION_KEYS);
 
 /*
- * P/E/S are connected to engine, IHS and the default proof entry.
- * IHS.buildCtx and engine.encodeConstraints still reject the semantic mixtures
- * listed below.
+ * The scanner can now pass decoded P/E/S/B options into its worker input
+ * pipeline. This validation covers decoded clue-reading compatibility and the
+ * rejected semantic mixtures below; proof, UI and scan orchestration live in
+ * their own modules.
  *
  * Keep this list explicit so a runner can skip a level instead of silently
- * interpreting P/E/S (or a rejected mixture) as vanilla.
+ * interpreting an unsupported option (or a rejected mixture) as vanilla.
  */
-// The decoder recognizes [B], but proof/search/scanner integration is not yet
-// present, so the runner-facing validation must not claim B is supported.
-const RUNNER_UNSUPPORTED_FLAGS = Object.freeze(['balance']);
+const RUNNER_UNSUPPORTED_FLAGS = Object.freeze([]);
 // The installed game initializes every Coloring entry to 0 and only fills
 // checker parity for [@c]. The production runner instead hard-codes checker
 // parity for weighted multi and cancellation clues. A decoded board without
