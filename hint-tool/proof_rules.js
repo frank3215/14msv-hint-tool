@@ -868,6 +868,770 @@
       conclusions: [{ cell: t, val: MINE }] };
   }
 
+  // 重叠通道配额（conn-gate-quota）：
+  // 多个雷路切口 G_i 共享同一个公共核 C。直接相加各切口会把 C 重复计数 k 次，
+  // 因此按“雷的贡献”做正向记账：C 中每颗雷贡献 k 个切口名额，C 外两两不交的
+  // 残组 R_i 中每颗雷只贡献 1 个名额；R_i 都是某条精确计数线索的未知邻格子集，
+  // 其雷数受该线索余量 cap 限制。每个 G_i 至少含一雷，故 k <= k*|C 中未知雷| + cap。
+  // 证书用计数恒等式校验；展示层在强星形结构中也可改写为“假设 C 为空→
+  // 不交残组需 k 雷而 cap 不足→立刻矛盾”，但必须说明假设的来源与即时矛盾。
+  // C 为单格且 k > cap 时直接定位该格为雷。
+  function connGateWitness(st, adj, n, gateSet, witness, clues) {
+    if (!witness || typeof witness !== 'object') return false;
+    const comp = connComps(st, gateSet, adj, n);
+    const comp0 = connComps(st, -1, adj, n);
+    if (witness.kind === 'known') {
+      const a = witness.a, b = witness.b;
+      if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) return false;
+      if (st[a] !== MINE || st[b] !== MINE || gateSet.has(a) || gateSet.has(b)) return false;
+      // [C] 前提要求两颗已知雷在完整盘面中连通；否则该盘已矛盾，不能产出直证。
+      return comp0[a] === comp0[b] && comp[a] !== comp[b];
+    }
+    if (witness.kind === 'clue') {
+      const a = witness.b;
+      const clue = clues.find(c => c.cell === witness.clue?.cell && c.value === witness.clue?.value);
+      if (!clue || !Number.isInteger(a) || st[a] !== MINE || gateSet.has(a)) return false;
+      const info = clueInfo(st, clue, adj);
+      const S = Array.isArray(witness.cells) ? witness.cells : [];
+      if (!S.length || new Set(S).size !== S.length) return false;
+      const Sset = new Set(S), G = gateSet;
+      if (S.some(x => !Number.isInteger(x) || x < 0 || x >= n || st[x] !== UNK || !info.U.includes(x))) return false;
+      const inS = S.filter(x => !G.has(x));
+      if (!inS.length) return false;
+      // 若 G 全空，S\G 之外的线索未知邻格最多容纳这些雷；需求超过容量时，
+      // S\G 中必有雷。
+      const need = clue.value - info.m;
+      const outside = info.U.filter(x => !Sset.has(x) && !G.has(x)).length;
+      if (need <= outside) return false;
+      if (Number.isInteger(witness.need) && witness.need !== need) return false;
+      if (Number.isInteger(witness.outside) && witness.outside !== outside) return false;
+      const ids = new Set(inS.map(x => comp[x]));
+      if (ids.size !== 1 || comp[a] === comp[inS[0]]) return false;
+      // 线索在 G 全空时才强迫 S\G 出雷；完整盘面中它必须能经 G 一侧连到已知雷。
+      return comp0[a] === comp0[inS[0]];
+    }
+    if (witness.kind === 'clue-clue') {
+      // 零已知旗时的双线索锚点：两条不同线索各自用容量义务强迫一侧候选区出雷，
+      // 删除 gate 后两侧落在不同连通分量；完整图中两侧连通（gate 是唯一隔开处）。
+      // 全部计数与分量均在此重算，不采信自报 need/outside。
+      const sideFields = [
+        { clueRef: witness.clue1, cells: witness.cells1, need: witness.need1, outside: witness.outside1 },
+        { clueRef: witness.clue2, cells: witness.cells2, need: witness.need2, outside: witness.outside2 },
+      ];
+      const sides = [];
+      for (const sf of sideFields) {
+        const clue = clues.find(c => c.cell === sf.clueRef?.cell && c.value === sf.clueRef?.value);
+        if (!clue) return false;
+        const S = Array.isArray(sf.cells) ? sf.cells : [];
+        if (!S.length || new Set(S).size !== S.length) return false;
+        const info = clueInfo(st, clue, adj);
+        if (S.some(x => !Number.isInteger(x) || x < 0 || x >= n || st[x] !== UNK || !info.U.includes(x))) return false;
+        const Sset = new Set(S), G = gateSet;
+        const inS = S.filter(x => !G.has(x));
+        if (!inS.length) return false;
+        const need = clue.value - info.m;
+        if (!(need >= 1)) return false;
+        // 与单 clue 见证同一容量不等式：U\(S∪G) 的格子数 < 剩余名额，
+        // 则 G 全空时 S\G 中必有一颗被该线索强迫的雷。
+        const outside = info.U.filter(x => !Sset.has(x) && !G.has(x)).length;
+        if (need <= outside) return false;
+        if (Number.isInteger(sf.need) && sf.need !== need) return false;
+        if (Number.isInteger(sf.outside) && sf.outside !== outside) return false;
+        const ids = new Set(inS.map(x => comp[x]));
+        if (ids.size !== 1) return false;
+        sides.push({ clueCell: clue.cell, inS, id: comp[inS[0]] });
+      }
+      const [p, q] = sides;
+      if (p.clueCell === q.clueCell) return false; // 必须是两条不同线索，否则不能强迫两颗不同雷
+      if (p.id === q.id) return false;             // 删 gate 后两侧仍连通 ⇒ 不是割
+      // 完整非安全图中两侧必须连通；否则盘面本身已矛盾，不能产出直证。
+      return comp0[p.inS[0]] === comp0[q.inS[0]];
+    }
+    return false;
+  }
+
+  // 一条线索在删除 gate 后、按连通分量分组的“容量可强迫候选区”。
+  // 生成器与 connGateWitness 的 clue/clue-clue 重放共用同一计数口径。
+  function clueForcedGroups(st, adj, n, gateSet, clue, comp) {
+    const info = clueInfo(st, clue, adj);
+    const need = clue.value - info.m;
+    if (!(need >= 1)) return [];
+    const groups = new Map();
+    for (const x of info.U) {
+      if (gateSet.has(x)) continue;
+      const id = comp[x];
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(x);
+    }
+    const out = [];
+    for (const [id, cells] of groups) {
+      const Sset = new Set(cells);
+      const outside = info.U.filter(x => !gateSet.has(x) && !Sset.has(x)).length;
+      if (need <= outside) continue;
+      out.push({ id, cells: cells.slice().sort((a, b) => a - b), need, outside });
+    }
+    return out;
+  }
+
+  // 零已知雷（或单锚点失效）时搜索 clue-clue 见证：两条不同线索各强迫一侧候选区，
+  // 删 gate 后分量不同、完整图连通。带配对上限，避免大盘平方爆炸。
+  const CLUE_CLUE_PAIR_BUDGET = 4000;
+  function findConnGateClueClueWitness(st, adj, n, gateSet, clues, comp, comp0) {
+    const options = [];
+    for (const clue of clues || []) {
+      for (const g of clueForcedGroups(st, adj, n, gateSet, clue, comp)) {
+        options.push({ clue: { cell: clue.cell, value: clue.value }, ...g });
+      }
+      if (options.length >= 40) break;
+    }
+    let checks = 0;
+    for (let i = 0; i < options.length; i++) {
+      for (let j = i + 1; j < options.length; j++) {
+        if (++checks > CLUE_CLUE_PAIR_BUDGET) return null;
+        const a = options[i], b = options[j];
+        if (a.clue.cell === b.clue.cell || a.id === b.id) continue;
+        if (comp0[a.cells[0]] !== comp0[b.cells[0]]) continue;
+        return {
+          kind: 'clue-clue',
+          clue1: a.clue, cells1: a.cells, need1: a.need, outside1: a.outside,
+          clue2: b.clue, cells2: b.cells, need2: b.need, outside2: b.outside,
+        };
+      }
+    }
+    return null;
+  }
+
+  function findConnGateWitness(st, adj, n, G, clues, mines) {
+    const gateSet = new Set(G);
+    const comp = connComps(st, gateSet, adj, n);
+    const byComp = new Map();
+    for (const m of mines) {
+      if (gateSet.has(m) || st[m] !== MINE) continue;
+      const id = comp[m];
+      if (!byComp.has(id)) byComp.set(id, m);
+    }
+    const ids = [...byComp.keys()];
+    if (ids.length >= 2) return { kind: 'known', a: byComp.get(ids[0]), b: byComp.get(ids[1]) };
+
+    // 用一条线索的计数保证某个局部区域在 G 全空时仍有雷，再找另一侧已知雷。
+    for (const clue of clues) {
+      const info = clueInfo(st, clue, adj);
+      const need = clue.value - info.m;
+      if (need < 1) continue;
+      const groups = new Map();
+      for (const x of info.U) {
+        if (gateSet.has(x)) continue;
+        const id = comp[x];
+        if (!groups.has(id)) groups.set(id, []);
+        groups.get(id).push(x);
+      }
+      for (const [id, cells] of groups) {
+        const Sset = new Set(cells);
+        const outside = info.U.filter(x => !gateSet.has(x) && !Sset.has(x)).length;
+        if (need <= outside) continue;
+        const b = mines.find(m => !gateSet.has(m) && comp[m] !== id);
+        if (Number.isInteger(b)) {
+          return { kind: 'clue', clue: { cell: clue.cell, value: clue.value }, cells: cells.slice().sort((a, b2) => a - b2), b, need, outside };
+        }
+      }
+    }
+    return null;
+  }
+
+  function packConnGateFamily(candidates, cap, U) {
+    if (!candidates.length) return null;
+    const byMask = new Map();
+    for (const c of candidates) {
+      if (!byMask.has(c.mask) || c.total < byMask.get(c.mask).total) byMask.set(c.mask, c);
+    }
+    const full = (1 << U.length) - 1;
+    const best = Array.from({ length: full + 1 }, () => new Map());
+    best[0].set(0, { total: 0, chosen: [] });
+    for (let mask = 0; mask <= full; mask++) {
+      for (const [count, cur] of best[mask]) {
+        for (const c of byMask.values()) {
+          if (mask & c.mask) continue;
+          const nextMask = mask | c.mask;
+          const nextCount = count + 1;
+          const next = { total: cur.total + c.R.length, chosen: [...cur.chosen, c] };
+          const old = best[nextMask].get(nextCount);
+          if (!old || next.total < old.total) best[nextMask].set(nextCount, next);
+        }
+      }
+    }
+    let answer = null;
+    for (const table of best) {
+      for (const [count, cur] of table) {
+        if (count <= cap) continue;
+        if (!answer || count < answer.count || (count === answer.count && cur.total < answer.total)) {
+          answer = { count, ...cur };
+        }
+      }
+    }
+    return answer?.chosen || null;
+  }
+
+  function findConnGateQuotaStep(ctx, st, goal) {
+    if (!ctx.conn || ctx.multi || ctx.liar || ctx.wall || ctx.cancellation || ctx.cross || ctx.domino) return null;
+    const goalValue = goal?.val ?? goal?.value;
+    if (!goal || goalValue !== MINE || st[goal.cell] !== UNK) return null;
+    const { adj, n, clues } = ctx;
+    const mines = knownMinesArr(st);
+    let best = null;
+    for (const quotaClue of clues) {
+      const qInfo = clueInfo(st, quotaClue, adj);
+      if (!qInfo || !Array.isArray(qInfo.U) || qInfo.U.length < 2) continue;
+      const U = qInfo.U.slice().sort((a, b) => a - b);
+      const cap = quotaClue.value - qInfo.m;
+      // cap=0 表示该线索已饱和、其全部未知邻格都被计数强制为安全，此时残组不可能再
+      // 容纳“每口至少一雷”所需的雷，配额不等式不产生门缺口；饱和线索的安全格由
+      // clue-unit/pin 路径处理，本算子不在此返回。cap>=1 才进入家族搜索。
+      if (!Number.isInteger(cap) || cap < 1 || cap >= U.length || U.includes(goal.cell)) continue;
+      const candidates = [];
+      for (let mask = 1; mask < (1 << U.length); mask++) {
+        const R = U.filter((_, i) => mask & (1 << i));
+        const G = [goal.cell, ...R].sort((a, b) => a - b);
+        const witness = findConnGateWitness(st, adj, n, G, clues, mines);
+        if (!witness) continue;
+        // 与公共校验器同一强口径复核（含 [C] comp0 连通前提），只保留必能重放的见证。
+        if (!connGateWitness(st, adj, n, new Set(G), witness, clues)) continue;
+        candidates.push({ mask, R, G, total: R.length, witness });
+      }
+      const chosen = packConnGateFamily(candidates, cap, U);
+      if (!chosen || chosen.length <= cap) continue;
+      const gates = chosen.map(c => ({
+        cells: c.G.slice(),
+        residual: c.R.slice(),
+        witness: c.witness,
+      })).sort((a, b) => {
+        for (let i = 0; i < Math.min(a.cells.length, b.cells.length); i++) {
+          if (a.cells[i] !== b.cells[i]) return a.cells[i] - b.cells[i];
+        }
+        return a.cells.length - b.cells.length;
+      });
+      const rule = {
+        type: 'conn-gate-quota',
+        quota: { cell: quotaClue.cell, value: quotaClue.value },
+        core: [goal.cell],
+        cap,
+        quotaM: qInfo.m,
+        quotaU: U.slice(),
+        gates,
+      };
+      const candidate = deduction(rule, [{ cell: goal.cell, val: MINE }]);
+      const score = { k: gates.length, cells: gates.reduce((s, g) => s + g.residual.length, 0) };
+      if (!best || score.k < best.score.k || (score.k === best.score.k && score.cells < best.score.cells)) best = { step: candidate, score };
+    }
+    if (best) return best.step;
+    // 单线索家族凑不出时，泛化到“多条配额线索的联合容量 + 多格公共核（可被饱和线索钉空）”。
+    const general = findGeneralConnGateQuotaStep(ctx, st, goal);
+    if (general) return general;
+    // 配额门家族确实不成立时，回退到已有的原子 [O] clue-cut 直证（不是新算子，结论仍由
+    // clue-cut 校验器独立判定）。覆盖“目标所在鸽巢组里的其余格在删掉目标后根本连不到
+    // 已知雷”的孤立侧情形——它不是配额门切口，但同样是合法的连通直证。
+    return findClueCutGoalStep(ctx, st, goal);
+  }
+
+  // 面向单个目标的通用 clue-cut 搜索：对每条触及目标的证据线索，枚举其未知邻格子集 S，
+  // 要求 S 至少一雷（组外名额不足），且删掉目标 x 后 S 中其余格都与已知雷锚点不连通。
+  // 候选在返回前必须通过与公共校验器同一入口 verifyDerive，保证只交付可重放证书。
+  function findClueCutGoalStep(ctx, st, goal) {
+    if (!ctx.conn) return null;
+    const x = goal?.cell;
+    if (!Number.isInteger(x) || st[x] !== UNK) return null;
+    const { adj, n, clues } = ctx;
+    const mines = knownMinesArr(st);
+    if (!mines.length) return null;
+    const compX = connComps(st, x, adj, n);
+    for (const clue of clues) {
+      const info = clueInfo(st, clue, adj);
+      if (!info || !Array.isArray(info.U) || info.U.length < 2 || !info.U.includes(x)) continue;
+      const need = clue.value - info.m;
+      if (!Number.isInteger(need) || need < 1) continue;
+      const U = info.U.slice().sort((a, b) => a - b);
+      // 线索只有八邻格，U<=8，子集枚举有界。
+      for (let mask = 1; mask < (1 << U.length); mask++) {
+        const S = U.filter((_, i) => mask & (1 << i));
+        if (S.length < 2 || !S.includes(x)) continue;
+        // 组外未知邻格不足以容纳所需雷数 => S 中至少一颗雷。
+        if (!(need > U.length - S.length)) continue;
+        for (const anchor of mines) {
+          let separated = true;
+          for (const y of S) {
+            if (y !== x && compX[y] === compX[anchor]) { separated = false; break; }
+          }
+          if (!separated) continue;
+          const rule = {
+            type: 'clue-cut',
+            clue: { cell: clue.cell, value: clue.value },
+            cell: x,
+            S: S.slice(),
+            anchor,
+            m: info.m,
+            u: U.length,
+          };
+          const step = deduction(rule, [{ cell: x, val: MINE }]);
+          if (!verifyDerive(ctx, step, st, null)) return step;
+        }
+      }
+    }
+    return null;
+  }
+
+  // 多条配额线索的联合容量上界：残组并集 R 中雷数必须同时满足每条线索
+  // “R∩U_j 中雷数 ≤ 该线索剩余名额 cap_j”。这是一个很小的 0/1 容量问题，
+  // 在有界格集上做精确枚举；超出预算时退回到恒安全的逐线索名额和上界。
+  // 生成器与校验器共用同一重算入口，不采信证书自报容量。
+  const JOINT_CAP_ENUM_LIMIT = 18; // 残组并集超过此规模不做精确枚举
+  function jointQuotaCapacity(st, adj, quotaRefs, cells) {
+    const R = (cells || []).filter(x => Number.isInteger(x)).sort((a, b) => a - b);
+    const uniq = [];
+    for (const x of R) if (!uniq.includes(x)) uniq.push(x);
+    if (!uniq.length) return 0;
+    const constraints = [];
+    let sumCap = 0;
+    for (const q of quotaRefs) {
+      const info = clueInfo(st, q, adj);
+      const cap = q.value - info.m;
+      if (!Number.isInteger(cap) || cap < 0) return null; // 盘面已矛盾
+      sumCap += cap;
+      const idSet = new Set();
+      uniq.forEach((x, i) => { if (info.U.includes(x)) idSet.add(i); });
+      constraints.push({ cap, ids: [...idSet] });
+    }
+    const coveredIds = new Set();
+    for (const constraint of constraints) for (const id of constraint.ids) coveredIds.add(id);
+    const allCovered = coveredIds.size === uniq.length;
+    // 只有当所有格都受至少一条配额约束时，Σcap 才是有效的保守上界；
+    // 未覆盖格不受这些线索限制，此时退回到“R 全部可雷”的平凡上界。
+    const soundFallback = allCovered ? Math.min(uniq.length, sumCap) : uniq.length;
+    if (uniq.length > JOINT_CAP_ENUM_LIMIT) return soundFallback;
+    const k = uniq.length;
+    const used = new Array(constraints.length).fill(0);
+    let bestCap = 0;
+    let nodes = 0;
+    const NODE_BUDGET = 200000;
+    const dfs = (pos, count) => {
+      if (++nodes > NODE_BUDGET) return;
+      if (count + (k - pos) <= bestCap) return;
+      if (pos === k) { if (count > bestCap) bestCap = count; return; }
+      // 先尝试放雷：任一相关线索超名额则不可行。
+      let canMine = true;
+      for (let j = 0; j < constraints.length; j++) {
+        if (constraints[j].ids.includes(pos) && used[j] + 1 > constraints[j].cap) { canMine = false; break; }
+      }
+      if (canMine) {
+        for (let j = 0; j < constraints.length; j++) if (constraints[j].ids.includes(pos)) used[j]++;
+        dfs(pos + 1, count + 1);
+        for (let j = 0; j < constraints.length; j++) if (constraints[j].ids.includes(pos)) used[j]--;
+      }
+      if (nodes <= NODE_BUDGET) dfs(pos + 1, count);
+    };
+    dfs(0, 0);
+    if (nodes > NODE_BUDGET) return soundFallback;
+    return Math.min(bestCap, soundFallback);
+  }
+
+  // 由“已饱和线索（剩余名额 0）”强制安全的未知邻格。返回 cell -> 线索引用。
+  function saturatedPinCells(st, adj, clues) {
+    const pins = new Map();
+    for (const c of clues || []) {
+      const info = clueInfo(st, c, adj);
+      if (c.value - info.m !== 0) continue;
+      for (const x of info.U) if (!pins.has(x)) pins.set(x, { cell: c.cell, value: c.value });
+    }
+    return pins;
+  }
+
+  // 泛化搜索：选择一组配额线索 Q（可变长，按并集规模与枚举预算有界），在其未知邻格并集 V
+  // 上枚举“目标 + 残组”的有效雷路切口，打包两两不交的残组；用联合容量判定 k>B。
+  // 若存在饱和线索可钉空的额外公共核格，则把它们一并放进 core（计数只推出 C≥1，再钉空其余格定位目标）。
+  const GENERAL_QUOTA_UNION_LIMIT = 16; // 2^16 掩码上限，避免大盘爆炸
+  const GENERAL_CUT_BUDGET = 120000;
+
+  function findGeneralConnGateQuotaStep(ctx, st, goal) {
+    if (!ctx.conn || ctx.multi || ctx.liar || ctx.wall || ctx.cancellation || ctx.cross || ctx.domino) return null;
+    const t = goal.cell;
+    if (!Number.isInteger(t) || st[t] !== UNK) return null;
+    const { N, adj, n, clues } = ctx;
+    const mines = knownMinesArr(st);
+    // 三类 gate 见证对已知雷数量的要求不同，不能用全局“至少 N 颗旗”拦截：
+    // - known 割见证：必须有两颗已知雷，它们在完整 [C] 图中连通、删掉 gate 后分离；
+    // - clue 容量见证：只需一颗已知雷 b 作连通锚点，另一侧由某条线索的余量计数
+    //   强迫候选区出雷（见 connGateWitness 的 clue 分支）；
+    // - clue-clue 双线索见证：不需要已知雷，两侧各由一条线索的容量义务强迫出雷。
+    const allowKnownWitness = mines.length >= 2;
+    const comp0 = connComps(st, -1, adj, n);
+    const pinMap = saturatedPinCells(st, adj, clues);
+
+    // 候选配额线索：有余量、未知邻格不少于 2、目标不在其邻格、且未到“全部未知皆雷”。
+    const eligible = [];
+    for (const c of clues) {
+      const info = clueInfo(st, c, adj);
+      const cap = c.value - info.m;
+      if (!Number.isInteger(cap) || cap < 1) continue;
+      if (info.U.length < 2 || cap >= info.U.length) continue;
+      if (info.U.includes(t)) continue;
+      eligible.push({ ref: { cell: c.cell, value: c.value }, info, cap });
+    }
+    if (eligible.length < 2) return null; // 单线索已由旧路径处理；这里至少两条才体现联合容量
+
+    // 结构性优先序：目标到该线索任一未知邻格的八邻图距离更近者先搜（不使用坐标/关卡）。
+    const distToTarget = bfsDistances(N, adj, t);
+    eligible.sort((a, b) => {
+      const da = Math.min(...a.info.U.map(x => distToTarget[x] ?? Infinity));
+      const db = Math.min(...b.info.U.map(x => distToTarget[x] ?? Infinity));
+      return da - db || a.ref.cell - b.ref.cell;
+    });
+
+    let budget = GENERAL_CUT_BUDGET;
+    let best = null; // {score, rule}
+
+    // 枚举可变长配额线索集合：DFS 组合，按并集大小剪枝；预算耗尽即停。
+    const enumerateSets = (chosen, start, seenSet) => {
+      if (budget <= 0) return;
+      if (chosen.length >= 2) {
+        const V = [...seenSet].sort((a, b) => a - b);
+        if (V.length <= GENERAL_QUOTA_UNION_LIMIT && !V.includes(t)) {
+          const found = searchQuotaSetFamily({ ctx, st, adj, n, t, V,
+            qrefs: chosen.map(e => e.ref), clues, mines, comp0, pinMap, allowKnownWitness,
+            tick: () => { budget--; return budget; } });
+          if (found && (!best || betterGeneral(found.score, best.score))) best = found;
+        }
+      }
+      for (let i = start; i < eligible.length; i++) {
+        if (budget <= 0) return;
+        const e = eligible[i];
+        const nextSeen = new Set(seenSet);
+        let size = seenSet.size;
+        for (const x of e.info.U) if (!nextSeen.has(x)) { nextSeen.add(x); size++; }
+        if (size > GENERAL_QUOTA_UNION_LIMIT) continue;
+        enumerateSets(chosen.concat(e), i + 1, nextSeen);
+      }
+    };
+    enumerateSets([], 0, new Set());
+
+    if (!best) return null;
+    return deduction(best.rule, [{ cell: t, val: MINE }]);
+  }
+
+  function betterGeneral(a, b) {
+    // 统一按证书简洁度排序：通道数 → 残组总格数 → 公共核格数 → 配额线索数 →
+    // 不实际覆盖任何残组的“冗余配额”数。最后两项是通用的解释性偏好，不改变数学条件。
+    if (a.k !== b.k) return a.k < b.k;
+    if (a.cells !== b.cells) return a.cells < b.cells;
+    if ((a.coreLen ?? 1) !== (b.coreLen ?? 1)) return (a.coreLen ?? 1) < (b.coreLen ?? 1);
+    if ((a.qCount ?? 1) !== (b.qCount ?? 1)) return (a.qCount ?? 1) < (b.qCount ?? 1);
+    return (a.vacuous ?? 0) < (b.vacuous ?? 0);
+  }
+
+  // 在给定配额集合与并集 V 上枚举切口候选、打包不交残组并构造规则。
+  function searchQuotaSetFamily(args) {
+    const { st, adj, n, t, V, qrefs, clues, mines, comp0, pinMap, allowKnownWitness, tick } = args;
+    const Vindex = new Map(V.map((x, i) => [x, i]));
+    const candidates = [];
+    const full = (1 << V.length) - 1;
+    for (let mask = 1; mask <= full; mask++) {
+      if (tick() <= 0) return null;
+      const R = V.filter((_, i) => mask & (1 << i));
+      const baseGate = new Set([t, ...R]);
+      const witness = findConnGateWitnessWithComp(st, adj, n, baseGate, mines, comp0, clues, allowKnownWitness);
+      if (!witness) continue;
+      candidates.push({ mask, R, witness });
+    }
+    if (!candidates.length) return null;
+
+    // 每个掩码只保留残组最小的候选；容量只取决于并集掩码。
+    const byMask = new Map();
+    for (const c of candidates) {
+      const old = byMask.get(c.mask);
+      if (!old || c.R.length < old.R.length) byMask.set(c.mask, c);
+    }
+
+    // 容量按并集掩码记忆化。
+    const capCache = new Map();
+    const capOfMask = mask => {
+      if (capCache.has(mask)) return capCache.get(mask);
+      const unionCells = V.filter((_, i) => mask & (1 << i));
+      const cap = jointQuotaCapacity(st, adj, qrefs, unionCells);
+      capCache.set(mask, cap);
+      return cap;
+    };
+
+    // 子集 DP：对每个 (并集 mask, 通道数) 保留残组总格子最少的一组选择。
+    // 转移数设硬边界；超预算时退回“最小残组优先”的贪心打包（仍独立校验容量）。
+    const DP_TRANSITION_BUDGET = 400000;
+    let transitions = 0;
+    const dp = Array.from({ length: full + 1 }, () => new Map());
+    dp[0].set(0, { total: 0, chosen: [] });
+    let dpLimited = false;
+    outer:
+    for (let mask = 0; mask <= full; mask++) {
+      for (const [count, cur] of dp[mask]) {
+        for (const c of byMask.values()) {
+          if (mask & c.mask) continue;
+          if (++transitions > DP_TRANSITION_BUDGET) { dpLimited = true; break outer; }
+          const nm = mask | c.mask;
+          const nc = count + 1;
+          const nt = cur.total + c.R.length;
+          const old = dp[nm].get(nc);
+          if (!old || nt < old.total) dp[nm].set(nc, { total: nt, chosen: [...cur.chosen, c] });
+        }
+      }
+    }
+
+    const consider = (k, cur) => {
+      const mask = cur.unionMask;
+      const cap = capOfMask(mask);
+      if (!Number.isInteger(cap) || !(k > cap)) return null;
+      return { k, cap, unionMask: mask, unionCells: V.filter((_, i) => mask & (1 << i)), chosen: cur.chosen, total: cur.total };
+    };
+
+    let answer = null;
+    if (!dpLimited) {
+      for (let mask = 0; mask <= full; mask++) {
+        for (const [k, cur0] of dp[mask]) {
+          if (k < 1) continue;
+          const cur = { unionMask: mask, chosen: cur0.chosen, total: cur0.total };
+          const cand = consider(k, cur);
+          if (cand && (!answer || betterGeneral({ k: cand.k, cells: cand.total }, { k: answer.k, cells: answer.total }))) answer = cand;
+        }
+      }
+    }
+    if (!answer) {
+      // 有界贪心回退：残组小者优先，取两两不交的极大族，再用联合容量判定。
+      const greedy = candidates.slice().sort((a, b) => a.R.length - b.R.length || a.mask - b.mask);
+      const chosen = [];
+      let used = 0;
+      for (const c of greedy) {
+        if (used & c.mask) continue;
+        chosen.push(c); used |= c.mask;
+      }
+      if (chosen.length >= 1) {
+        const cand = consider(chosen.length, { unionMask: used, chosen, total: chosen.reduce((s, c) => s + c.R.length, 0) });
+        if (cand) answer = cand;
+      }
+    }
+    if (!answer) return null;
+
+    // 多格公共核：把“饱和线索已钉空、且不在残组并集内”的格子加入 core。
+    const pinCells = [...pinMap.keys()].filter(x => x !== t && !Vindex.has(x)).sort((a, b) => a - b);
+    const core = [t, ...pinCells].sort((a, b) => a - b);
+    const pins = pinCells.map(cell => ({ cell, clue: pinMap.get(cell) }));
+
+    const gates = answer.chosen.map(c => {
+      const cells = [...new Set([...core, ...c.R])].sort((a, b) => a - b);
+      const gateSet = new Set(cells);
+      // 用最终核集合独立复核见证仍成立（超集割对已知雷见证单调成立）。
+      const witnessOk = connGateWitness(st, adj, n, gateSet, c.witness, clues);
+      if (!witnessOk) return null;
+      return { cells, residual: c.R.slice().sort((a, b) => a - b), witness: c.witness };
+    });
+    if (gates.some(g => g === null)) return null;
+    gates.sort((a, b) => {
+      for (let i = 0; i < Math.min(a.cells.length, b.cells.length); i++) {
+        if (a.cells[i] !== b.cells[i]) return a.cells[i] - b.cells[i];
+      }
+      return a.cells.length - b.cells.length;
+    });
+
+    const quotaEntries = qrefs.map(q => {
+      const info = clueInfo(st, q, adj);
+      return { cell: q.cell, value: q.value, m: info.m, cap: q.value - info.m, U: info.U.slice().sort((a, b) => a - b) };
+    });
+    const residualUnion = new Set(answer.unionCells);
+    const vacuous = quotaEntries.reduce((cnt, qe) =>
+      cnt + (qe.U.some(x => residualUnion.has(x)) ? 0 : 1), 0);
+    const rule = {
+      type: 'conn-gate-quota',
+      quotas: quotaEntries,
+      target: t,
+      core,
+      cap: answer.cap,
+      capacity: answer.cap,
+      pins,
+      gates,
+    };
+    return { rule, score: { k: gates.length, cells: answer.total, coreLen: core.length, qCount: quotaEntries.length, vacuous } };
+  }
+
+  // 搜索期见证：复用 findConnGateWitness，但 comp0 只算一次，并优先返回完整盘面连通的已知雷对。
+  // allowKnownWitness=false（已知雷不足两颗）时不产出 known 见证，只走单锚点的 clue 容量见证；
+  // 连一颗已知雷都没有时，最后尝试 clue-clue 双线索锚点。
+  function findConnGateWitnessWithComp(st, adj, n, gateSet, mines, comp0, clues, allowKnownWitness) {
+    const gateSetObj = gateSet instanceof Set ? gateSet : new Set(gateSet);
+    const comp = connComps(st, gateSetObj, adj, n);
+    const byComp = new Map();
+    for (const m of mines) {
+      if (gateSetObj.has(m) || st[m] !== MINE) continue;
+      const id = comp[m];
+      if (!byComp.has(id)) byComp.set(id, m);
+    }
+    const ids = [...byComp.keys()];
+    // 优先选择在完整非安全图中连通、删 gate 后断开的已知雷对（合法 [C] 前提）。
+    // known 见证必须有两颗不同分量里的已知雷；单旗盘面跳过此分支。
+    if (allowKnownWitness !== false && ids.length >= 2) {
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+        const a = byComp.get(ids[i]), b = byComp.get(ids[j]);
+        if (comp0[a] === comp0[b] && comp[a] !== comp[b]) return { kind: 'known', a, b };
+      }
+    }
+    // clue 容量见证只需一颗已知雷 b；findConnGateWitness 内部保证其计数前提与割关系。
+    const clueWitness = findConnGateWitness(st, adj, n, [...gateSetObj], clues, mines);
+    if (clueWitness) return clueWitness;
+    // 零已知雷（或单锚点不成立）时，两条线索各自强迫一侧候选区。
+    return findConnGateClueClueWitness(st, adj, n, gateSetObj, clues, comp, comp0);
+  }
+
+  // 八邻图距离（用于配额线索的结构性优先序；纯图论，不涉及坐标/关卡）。
+  function bfsDistances(N, adj, target) {
+    const n = N * N;
+    const dist = new Int16Array(n).fill(-1);
+    dist[target] = 0;
+    const q = [target];
+    for (let head = 0; head < q.length; head++) {
+      const u = q[head];
+      for (const v of adj[u]) if (dist[v] === -1) { dist[v] = dist[u] + 1; q.push(v); }
+    }
+    return dist;
+  }
+
+  function validateConnGateQuotaRule(rule, ctx, st) {
+    if (!ctx.conn) return '未启用 [C] 限制';
+    if (ctx.multi || ctx.liar || ctx.wall || ctx.cancellation || ctx.cross || ctx.domino) return '当前变体不支持 conn-gate-quota';
+    if (!rule || typeof rule !== 'object') return '缺少 conn-gate-quota 规则';
+    if (Array.isArray(rule.quotas)) return validateGeneralConnGateQuotaRule(rule, ctx, st);
+    const { adj, n, clues } = ctx;
+    const q = clues.find(c => c.cell === rule.quota?.cell && c.value === rule.quota?.value);
+    if (!q) return '配额线索不在证据中';
+    const qInfo = clueInfo(st, q, adj);
+    const U = qInfo.U.slice().sort((a, b) => a - b);
+    const cap = q.value - qInfo.m;
+    if (!Number.isInteger(cap) || cap < 0) return '配额线索已有雷数超过线索值';
+    if (rule.cap !== cap || !sameCells(rule.quotaU || [], U)) return '配额线索的雷数或未知邻格与盘面不符';
+    const core = Array.isArray(rule.core) ? rule.core : [];
+    if (core.length !== 1 || core[0] !== rule.target && rule.target !== undefined) return 'conn-gate-quota 当前只支持单格公共核定位';
+    const target = core[0];
+    if (!Number.isInteger(target) || st[target] !== UNK) return '公共核目标不是未知格';
+    if (U.includes(target)) return '公共核不能位于配额线索的未知邻格中';
+    const gates = Array.isArray(rule.gates) ? rule.gates : [];
+    if (gates.length < 1 || gates.length > U.length + 1) return '通道数量无效';
+    const seenResidual = new Set();
+    const seenGates = new Set();
+    for (const gate of gates) {
+      const cells = Array.isArray(gate.cells) ? gate.cells : [];
+      const residual = Array.isArray(gate.residual) ? gate.residual : [];
+      if (!residual.length) return '配额通道必须包含非空残组';
+      if (!cells.length || new Set(cells).size !== cells.length || cells.some(x => !Number.isInteger(x) || x < 0 || x >= n || st[x] !== UNK)) return 'gate 格组无效';
+      const gateKey = cells.slice().sort((a, b) => a - b).join(',');
+      if (seenGates.has(gateKey)) return '重复通道不能重复计入配额';
+      seenGates.add(gateKey);
+      const cellSet = new Set(cells);
+      if (!core.every(x => cellSet.has(x))) return '每个 gate 必须包含公共核';
+      const expectedResidual = cells.filter(x => !core.includes(x)).sort((a, b) => a - b);
+      if (!sameCells(residual.slice().sort((a, b) => a - b), expectedResidual)) return 'gate 残组与格组不一致';
+      if (residual.some(x => !U.includes(x))) return 'gate 残组不是配额线索的未知邻格';
+      if (new Set(residual).size !== residual.length) return 'gate 残组重复';
+      for (const x of residual) {
+        if (seenResidual.has(x)) return '各 gate 的残组必须两两不交';
+        seenResidual.add(x);
+      }
+      if (!connGateWitness(st, adj, n, cellSet, gate.witness, clues)) return 'gate 不是有效雷路切口';
+    }
+    const k = gates.length;
+    if (!(k > cap)) return '通道数未超过配额容量，不能推出公共核有雷';
+    // 结论由 verifyDerive 的通用 concl 检查另行约束；这里只保证恒等式成立。
+    return null;
+  }
+
+  // 多配额 / 多格公共核版本的独立重放校验：
+  // 1) 每条配额线索的余量与未知邻格必须与盘面一致；
+  // 2) 每个 gate 含完整 core、残组等于 gate\core、残组两两不交且落在配额并集 V 内、见证为真割；
+  // 3) 联合容量 B 由同一重算入口得到，k>B 推出 core 至少一雷；
+  // 4) core 中除目标外的每格都必须由某条饱和线索独立钉空，从而定位目标。
+  function validateGeneralConnGateQuotaRule(rule, ctx, st) {
+    const { adj, n, clues } = ctx;
+    const qEntries = Array.isArray(rule.quotas) ? rule.quotas : [];
+    if (qEntries.length < 1) return '缺少配额线索 quotas';
+    const quotaRefs = [];
+    const V = new Set();
+    for (const qe of qEntries) {
+      const q = clues.find(c => c.cell === qe?.cell && c.value === qe?.value);
+      if (!q) return '配额线索不在证据中';
+      const info = clueInfo(st, q, adj);
+      const cap = q.value - info.m;
+      if (!Number.isInteger(cap) || cap < 0) return '配额线索已有雷数超过线索值';
+      // 若证书带了重算字段，必须与盘面一致，防止篡改容量。
+      if (Number.isInteger(qe.cap) && qe.cap !== cap) return '配额线索剩余容量与盘面不符';
+      if (Number.isInteger(qe.m) && qe.m !== info.m) return '配额线索已知雷数与盘面不符';
+      if (Array.isArray(qe.U) && !sameCells(qe.U.slice().sort((a, b) => a - b), info.U.slice().sort((a, b) => a - b)))
+        return '配额线索未知邻格与盘面不符';
+      quotaRefs.push({ cell: q.cell, value: q.value });
+      for (const x of info.U) V.add(x);
+    }
+
+    const target = Number.isInteger(rule.target) ? rule.target
+      : (Array.isArray(rule.core) ? rule.core[0] : null);
+    if (!Number.isInteger(target) || target < 0 || target >= n || st[target] !== UNK) return '公共核目标不是未知格';
+    const core = Array.isArray(rule.core) ? rule.core : [];
+    if (!core.length || new Set(core).size !== core.length ||
+      core.some(x => !Number.isInteger(x) || x < 0 || x >= n || st[x] !== UNK)) return '公共核格组无效';
+    if (!core.includes(target)) return '公共核必须包含目标格';
+    if (core.some(x => V.has(x))) return '公共核不能位于配额线索的未知邻格并集中';
+
+    // 钉空前提：每条 pin 必须来自一条已饱和线索，且该格确为其未知邻格。
+    const pinnedSafe = new Set();
+    for (const p of Array.isArray(rule.pins) ? rule.pins : []) {
+      const pc = clues.find(c => c.cell === p?.clue?.cell && c.value === p?.clue?.value);
+      if (!pc) return '钉空线索不在证据中';
+      const info = clueInfo(st, pc, adj);
+      if (pc.value - info.m !== 0) return '钉空线索尚未饱和，不能推出邻格安全';
+      if (!Number.isInteger(p.cell) || !info.U.includes(p.cell) || st[p.cell] !== UNK) return '钉空格不是饱和线索的未知邻格';
+      if (!core.includes(p.cell)) return '钉空格必须属于公共核';
+      if (p.cell === target) return '目标格不能被钉空';
+      pinnedSafe.add(p.cell);
+    }
+    for (const x of core) {
+      if (x !== target && !pinnedSafe.has(x)) return '公共核中除目标外的格子缺少饱和线索钉空前提';
+    }
+
+    const gates = Array.isArray(rule.gates) ? rule.gates : [];
+    if (gates.length < 1 || gates.length > V.size + core.length + 1) return '通道数量无效';
+    const seenResidual = new Set();
+    const seenGates = new Set();
+    for (const gate of gates) {
+      const cells = Array.isArray(gate.cells) ? gate.cells : [];
+      const residual = Array.isArray(gate.residual) ? gate.residual : [];
+      if (!residual.length) return '配额通道必须包含非空残组';
+      if (!cells.length || new Set(cells).size !== cells.length ||
+        cells.some(x => !Number.isInteger(x) || x < 0 || x >= n || st[x] !== UNK)) return 'gate 格组无效';
+      const gateKey = cells.slice().sort((a, b) => a - b).join(',');
+      if (seenGates.has(gateKey)) return '重复通道不能重复计入配额';
+      seenGates.add(gateKey);
+      const cellSet = new Set(cells);
+      if (!core.every(x => cellSet.has(x))) return '每个 gate 必须包含完整公共核';
+      const expectedResidual = cells.filter(x => !core.includes(x)).sort((a, b) => a - b);
+      if (!sameCells(residual.slice().sort((a, b) => a - b), expectedResidual)) return 'gate 残组与格组不一致';
+      if (residual.some(x => !V.has(x))) return 'gate 残组不是任一配额线索的未知邻格';
+      if (new Set(residual).size !== residual.length) return 'gate 残组重复';
+      for (const x of residual) {
+        if (seenResidual.has(x)) return '各 gate 的残组必须两两不交';
+        seenResidual.add(x);
+      }
+      if (!connGateWitness(st, adj, n, cellSet, gate.witness, clues)) return 'gate 不是有效雷路切口';
+    }
+
+    const k = gates.length;
+    const runion = [...seenResidual].sort((a, b) => a - b);
+    const cap = jointQuotaCapacity(st, adj, quotaRefs, runion);
+    if (!Number.isInteger(cap)) return '联合容量无法重算';
+    if (Number.isInteger(rule.cap) && rule.cap !== cap) return '联合容量与盘面重算结果不符';
+    if (Number.isInteger(rule.capacity) && rule.capacity !== cap) return '联合容量与盘面重算结果不符';
+    if (!(k > cap)) return '通道数未超过联合容量，不能推出公共核有雷';
+    // 恒等式 k <= k*|C中雷| + r，r<=cap<k，故 C 至少一雷；其余核格已被钉空 ⇒ 目标为雷。
+    return null;
+  }
+
   // Each rule reads the same board and returns a certificate step or conflict.
   // Ordering is an explanation preference; only the proof driver writes cells.
   function createLocalRules(ctx) {
@@ -3714,6 +4478,15 @@
       if (comp1[a] === comp1[b]) return '去掉该格后见证雷仍连通，不是分离割点';
       return null;
     }
+    if (rule.type === 'conn-gate-quota') {
+      const error = validateConnGateQuotaRule(rule, ctx, st);
+      if (error) return error;
+      const goalCell = Number.isInteger(rule.target) ? rule.target : rule.core[0];
+      if (concl.length !== 1 || concl[0].cell !== goalCell || concl[0].val !== MINE) {
+        return '结论应为公共核目标格必为雷';
+      }
+      return null;
+    }
     if (rule.type === 'clue-cut') {
       if (!conn) return '未启用 [C] 限制';
       const c = clues.find(x => x.cell === rule.clue.cell && x.value === rule.clue.value);
@@ -4017,5 +4790,6 @@
 
   return { createLocalRules, verifyDerive, verifyConflict, inspectDominoQuotaOverflow,
     proveDominoQuotaOverflowGoal, proveDominoSharedPartnerGoal, proveDominoPathShieldGoal,
-    proveDominoRunTwoSealGoal, proveDominoPartnerCapChainGoal };
+    proveDominoRunTwoSealGoal, proveDominoPartnerCapChainGoal, findConnGateQuotaStep,
+    validateConnGateQuotaRule };
 });

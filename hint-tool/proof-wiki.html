@@ -48,6 +48,7 @@
 <div class="shell">
   <nav aria-label="条目目录"><h1>推理 Wiki</h1>
     <a href="#vanilla-adjacent-difference"><small>[V]</small>　相邻作差</a>
+    <a href="#conn-gate-quota"><small>[C]</small>　窄口与重叠通道</a>
     <a href="#domino-partner-capacity"><small>[D]</small>　搭档唯一与三格容量</a>
     <a href="#domino-partner-starvation" style="margin-inline-start:1.5em;font-size:.9em">一对相邻格为什么至多一雷：强行配对会把别的雷“饿”到没有搭档</a>
     <a href="#domino-shared-partner"><small>[D]</small>　共享搭档候选</a>
@@ -76,6 +77,37 @@
         <span class="open">空</span><span class="open">1</span><span class="open">2</span><span class="open">空</span></div>
         <figcaption>用手遮住 C、D：不论这两格里有几颗雷，两个数字看到的都是同一批。现在只比较 A 和 B。</figcaption></figure>
       <p>1 单独看到 A，2 单独看到 B。2 比 1 多看到一颗雷，这颗雷只能在 B，而且 A 不能也有雷。因此 <strong>B 是雷，A 是空格</strong>。C、D 仍不用区分。</p>
+    </article>
+    <article id="conn-gate-quota">
+      <div class="kicker">[C] 八连通</div>
+      <h2>窄口与重叠通道</h2>
+      <p class="lead"><strong>窄口（分隔组）</strong>是一组格子：在“未知格和已知旗”组成的通行图中删掉它们后，原本连通的两侧不再有路。它首先是一个<strong>纯图结构</strong>，并不要求两侧已经都是雷。</p>
+      <p>例如一侧是已知旗，另一侧只是线索逼出的候选雷区。先确认删除这组格后两边断开，再用线索容量判断雷的位置：如果线索还差的雷超过另一侧候选格能容纳的数量，那么至少有一颗雷必须落在窄口或候选区；候选区的雷要按 [C] 连到已知旗，也必须经过窄口，所以 <strong>窄口至少含一颗雷</strong>。</p>
+      <figure class="figure">
+        <svg class="diagram" style="max-width:470px" viewBox="0 0 470 190" role="img" aria-labelledby="gate-title gate-desc">
+          <title id="gate-title">共享窄口 X 与两个独有残组 R1、R2</title>
+          <desc id="gate-desc">左侧候选区 A、B 到右侧两面已知旗的所有路径都经过中间的 X 或 R1、R2；虚线框表示窄口组。</desc>
+          <line x1="70" y1="70" x2="190" y2="92" stroke="#8aa6b5" stroke-width="3"/>
+          <line x1="70" y1="120" x2="190" y2="98" stroke="#8aa6b5" stroke-width="3"/>
+          <line x1="220" y1="88" x2="390" y2="70" stroke="#8aa6b5" stroke-width="3"/>
+          <line x1="220" y1="102" x2="390" y2="120" stroke="#8aa6b5" stroke-width="3"/>
+          <rect x="166" y="48" width="92" height="96" rx="12" fill="rgba(23,89,68,.08)" stroke="#175944" stroke-width="2" stroke-dasharray="7 5"/>
+          <circle cx="70" cy="70" r="24" fill="#d3e5f2" stroke="#8aa6b5" stroke-width="2"/><text x="70" y="77" text-anchor="middle" font-size="20" font-weight="700" fill="#193b52">A</text>
+          <circle cx="70" cy="120" r="24" fill="#d3e5f2" stroke="#8aa6b5" stroke-width="2"/><text x="70" y="127" text-anchor="middle" font-size="20" font-weight="700" fill="#193b52">B</text>
+          <circle cx="210" cy="95" r="22" fill="#175944"/><text x="210" y="102" text-anchor="middle" font-size="20" font-weight="700" fill="#fff">X</text>
+          <circle cx="245" cy="58" r="18" fill="#f4e4be" stroke="#c98a2e" stroke-width="2"/><text x="245" y="64" text-anchor="middle" font-size="17" font-weight="700" fill="#573c1c">R1</text>
+          <circle cx="245" cy="132" r="18" fill="#f4e4be" stroke="#c98a2e" stroke-width="2"/><text x="245" y="138" text-anchor="middle" font-size="17" font-weight="700" fill="#573c1c">R2</text>
+          <circle cx="400" cy="70" r="24" fill="#574524"/><text x="400" y="77" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">旗</text>
+          <circle cx="400" cy="120" r="24" fill="#574524"/><text x="400" y="127" text-anchor="middle" font-size="18" font-weight="700" fill="#fff">旗</text>
+          <text x="60" y="170" font-size="14" fill="#536257">候选区</text>
+          <text x="178" y="170" font-size="14" fill="#175944">窄口组</text>
+          <text x="386" y="170" font-size="14" fill="#536257">已知雷</text>
+        </svg>
+        <figcaption>X 是多个窄口共享的格子；R1、R2 是各窄口独有、互不重叠的残组。</figcaption>
+      </figure>
+      <h3>重叠通道为什么可以直接计数</h3>
+      <p>若有 <strong>k 个窄口</strong>，它们都经过同一个 X，那么 X 上的一颗雷会同时满足这 k 个窄口；每个独有残组互不相交，其中的雷只能满足自己的窄口。把所有残组放进同一条线索的未知邻格中，这条线索的剩余雷数就是残组雷数的硬上限。</p>
+      <p class="rule">在这种限制很强的星形结构里，也可以用一句假设说明：因为 X 是所有窄口唯一的公共点，先自然地假设 X 为空；于是 k 个互不重叠的残组必须各含一雷，共需 k 颗，超过线索容量 cap 时立刻矛盾。关键是假设由“所有通道汇聚到同一格”直接产生，而且这一个分支马上出矛盾，不需要展开分类。证书本身仍可用重复计数的容量恒等式校验。</p>
     </article>
     <article id="domino-partner-capacity">
       <div class="kicker">[D] 多米诺变体</div>
