@@ -43,6 +43,30 @@
     return { m, u };
   }
 
+  // conn-gate-quota 见证的 need/outside 是校验器里“可选、仅在为整数时比对”的自报字段。
+  // 手工证书可能缺字段且仍通过校验；渲染时若直接插值会出现 undefined。这里按本步之前的
+  // 盘面与 gate 格集重算同一口径（need=线索剩余名额，outside=未知邻格中既不在候选区也
+  // 不在窄口里的数量），已提供整数自报值时仍以证书为准（校验器已核对一致）。
+  function resolveWitnessCounts(N, state, clueRef, cells, gateCells, needField, outsideField) {
+    let need = needField;
+    let outside = outsideField;
+    if (!Number.isInteger(need) || !Number.isInteger(outside)) {
+      let calcNeed = null, calcOutside = null;
+      if (clueRef && Number.isInteger(clueRef.cell) && Number.isInteger(clueRef.value)) {
+        const info = Core.clueInfo(state, clueRef, buildAdj(N));
+        if (info && Array.isArray(info.U)) {
+          calcNeed = clueRef.value - info.m;
+          const S = new Set(Array.isArray(cells) ? cells : []);
+          const G = new Set(Array.isArray(gateCells) ? gateCells : []);
+          calcOutside = info.U.filter(x => !S.has(x) && !G.has(x)).length;
+        }
+      }
+      if (!Number.isInteger(need)) need = calcNeed;
+      if (!Number.isInteger(outside)) outside = calcOutside;
+    }
+    return { need, outside };
+  }
+
   function wallFact(f, name) {
     const group = cells => cells.map(name).join('、'), all = group(f.cells);
     if (f.kind === 'same') return all + ' 同为雷或同为空';
@@ -2019,6 +2043,132 @@ const {xs,ps,reason} = best;
           routeSets:rule.clues.map((g,j)=>i===j?g.outside:[]),useCells:new Set([rc.cell]),
           clueBadges:new Map([[rc.cell,caseBadge(i)]])})),
         merge:{assumedCells,targetCell:proof.target.cell,newCells:new Set(result)}});
+    } else if (rule.type === 'conn-gate-quota') {
+      if (Array.isArray(rule.quotas)) {
+        const coreG = rule.core;
+        const residuesG = rule.gates.map(g => g.residual);
+        const clueIndexG = new Map((proof.clues || []).map((c, i) => [c.cell, i]));
+        const badgeForCellG = cell => {
+          const i = clueIndexG.get(cell);
+          return Number.isInteger(i) ? caseBadge(i) : '';
+        };
+        const clueNameG = c => `线索${badgeForCellG(c.cell) || ' ' + cellName(proof.N, c.cell)}`;
+        const witnessClueRefsG = w => w?.kind === 'clue-clue'
+          ? [w.clue1, w.clue2]
+          : w?.clue ? [w.clue] : [];
+        const refCellsG = new Set([
+          ...rule.quotas.map(q => q.cell),
+          ...(rule.pins || []).map(p => p.clue && p.clue.cell),
+          ...rule.gates.flatMap(g => witnessClueRefsG(g.witness).map(c => c && c.cell)),
+        ].filter(Number.isInteger));
+        opts.useCells = refCellsG;
+        opts.clueBadges = new Map([...refCellsG].map(cell => [cell, badgeForCellG(cell)]).filter(([, badge]) => badge));
+        opts.focusCells = opts.focusCells || new Set();
+        opts.groupRegions = (opts.groupRegions || []).concat(residuesG);
+        for (const g of rule.gates) {
+          const w = g.witness || {};
+          if (w.kind === 'known') { opts.focusCells.add(w.a); opts.focusCells.add(w.b); }
+          else if (w.kind === 'clue') { opts.focusCells.add(w.b); opts.groupRegions.push(w.cells); }
+          else if (w.kind === 'clue-clue') { opts.groupRegions.push(w.cells1, w.cells2); }
+        }
+        const witnessGroupsG = rule.gates.flatMap(g => {
+          const w = g.witness || {};
+          if (w.kind === 'known') return [[w.a], [w.b]];
+          if (w.kind === 'clue') return [w.cells || [], [w.b]];
+          if (w.kind === 'clue-clue') return [w.cells1 || [], w.cells2 || []];
+          return [];
+        }).filter(cells => cells.length);
+        const targetCellG = Number.isInteger(rule.target) ? rule.target : coreG[coreG.length - 1];
+        // 多格核拆成单格组注册，正文才能单独点名被钉空的核格与目标格。
+        const coreGroupsG = coreG.map(c => [c]);
+        return numbered([...coreGroupsG, ...residuesG, ...witnessGroupsG], name => {
+          const firstGateWord = '<a class="proof-wiki-link" href="proof-wiki.html#conn-gate-quota" target="_blank" rel="noopener noreferrer">窄口</a>';
+          const gateWord = i => i === 0 ? firstGateWord : '窄口';
+          const gatesHtml = rule.gates.map((g, i) => `${gateWord(i)}${caseBadge(i)} ${name(g.cells)}`).join('；');
+          const witnessesHtml = rule.gates.map((g, i) => {
+            const w = g.witness || {};
+            const title = `窄口${caseBadge(i)}（${name(g.cells)}）`;
+            if (w.kind === 'known') return `${title}隔开两颗已知雷 ${name([w.a])}、${name([w.b])}，而 [C] 要求它们连通，所以这个窄口含雷。`;
+            if (w.kind === 'clue') {
+              const cnt = resolveWitnessCounts(proof.N, stateBefore, w.clue, w.cells, g.cells, w.need, w.outside);
+              return `${title}把候选区 ${name(w.cells)} 与已知雷 ${name([w.b])} 分开；${clueNameG(w.clue)}还需 ${cnt.need} 雷，差额雷只能在候选区或窄口，而候选区的雷要连到已知雷也必须经过窄口，所以窄口含雷。`;
+            }
+            if (w.kind === 'clue-clue') {
+              const cnt1 = resolveWitnessCounts(proof.N, stateBefore, w.clue1, w.cells1, g.cells, w.need1, w.outside1);
+              const cnt2 = resolveWitnessCounts(proof.N, stateBefore, w.clue2, w.cells2, g.cells, w.need2, w.outside2);
+              const sidePhrase = (clue, cells, cnt) =>
+                `${clueNameG(clue)}还需 ${cnt.need} 雷，候选区 ${name(cells)} 与窄口之外只剩 ${cnt.outside} 个邻格，故窄口为空时该区必出雷`;
+              return `${title}两侧候选区 ${name(w.cells1)}、${name(w.cells2)}：${sidePhrase(w.clue1, w.cells1, cnt1)}；` +
+                `${sidePhrase(w.clue2, w.cells2, cnt2)}。[C] 要求这两颗雷连通，而删掉该窄口后两侧互不连通，雷路只能经过窄口，所以窄口含雷。`;
+            }
+            return `${title}是图上的分隔组。`;
+          }).join('<br>');
+          const quotaNames = rule.quotas.map(clueNameG).join('、');
+          const k = rule.gates.length, cap = rule.cap;
+          let pinHtml = '';
+          if (Array.isArray(rule.pins) && rule.pins.length) {
+            const parts = rule.pins.map(p => {
+              const cc = (proof.clues || []).find(c => c.cell === p.clue?.cell && c.value === p.clue?.value) || p.clue;
+              const cnt = basicCounts(proof.N, stateBefore, cc);
+              return `${clueNameG(p.clue)}读数 ${cc.value}，邻格已有 ${cnt.m} 颗旗雷、线索已满，故其未知邻格 ${name([p.cell])} 安全`;
+            });
+            pinHtml = `${parts.join('；')}；这些正是公共部分中除 ${name([targetCellG])} 外的格子，因此公共部分里的雷只能是 ${name([targetCellG])}。<br>`;
+          }
+          return `先看纯图结构：${gatesHtml} 都是删除后会切断两侧的分隔组。<br>${witnessesHtml}<br>于是每个窄口至少含一颗雷。<br>` +
+            `这 ${k} 个窄口的公共部分是 ${name(coreG)}。若公共部分没有雷，每个窄口就只能依靠自己的独有残组；这些残组互不重叠，因此 ${k} 个窄口需要 ${k} 颗不同的雷。<br>` +
+            `但所有残组都落在${quotaNames}的未知邻格中，联立各线索的剩余名额与邻格重叠后，残组并集至多容纳 ${cap} 颗雷，立刻放不下 ${k} 颗。这个分支马上矛盾，所以公共部分至少有一颗雷。<br>` +
+            pinHtml +
+            `所以 ${name([targetCellG])} 必为雷。 <a class="proof-wiki-link" href="proof-wiki.html#conn-gate-quota" target="_blank" rel="noopener noreferrer">什么是窄口？</a>`;
+        });
+      }
+      const core = rule.core;
+      const residues = rule.gates.map(g => g.residual);
+      const clueIndex = new Map((proof.clues || []).map((c, i) => [c.cell, i]));
+      const badgeForCell = cell => {
+        const i = clueIndex.get(cell);
+        return Number.isInteger(i) ? caseBadge(i) : '';
+      };
+      const clueName = c => `线索${badgeForCell(c.cell) || ' ' + cellName(proof.N, c.cell)}`;
+      const clueCells = new Set([rule.quota.cell, ...rule.gates.map(g => g.witness?.clue?.cell).filter(Boolean)]);
+      opts.useCells = clueCells;
+      opts.clueBadges = new Map([...clueCells].map(cell => [cell, badgeForCell(cell)]).filter(([, badge]) => badge));
+      opts.focusCells = opts.focusCells || new Set();
+      opts.groupRegions = (opts.groupRegions || []).concat(residues);
+      for (const g of rule.gates) {
+        const w = g.witness || {};
+        if (w.kind === 'known') {
+          opts.focusCells.add(w.a);
+          opts.focusCells.add(w.b);
+        } else if (w.kind === 'clue') {
+          opts.focusCells.add(w.b);
+          opts.groupRegions.push(w.cells);
+        }
+      }
+      const witnessGroups = rule.gates.flatMap(g => {
+        const w = g.witness || {};
+        if (w.kind === 'known') return [[w.a], [w.b]];
+        if (w.kind === 'clue') return [w.cells || [], [w.b]];
+        return [];
+      }).filter(cells => cells.length);
+      return numbered([core, ...residues, ...witnessGroups], name => {
+        const firstGateWord = '<a class="proof-wiki-link" href="proof-wiki.html#conn-gate-quota" target="_blank" rel="noopener noreferrer">窄口</a>';
+        const gateWord = i => i === 0 ? firstGateWord : '窄口';
+        const gates = rule.gates.map((g, i) => `${gateWord(i)}${caseBadge(i)} ${name(g.cells)}`).join('；');
+        const witnesses = rule.gates.map((g, i) => {
+          const w = g.witness || {};
+          const title = `窄口${caseBadge(i)}（${name(g.cells)}）`;
+          if (w.kind === 'known') return `${title}隔开两颗已知雷 ${name([w.a])}、${name([w.b])}，而 [C] 要求它们连通，所以这个窄口含雷。`;
+          if (w.kind === 'clue') {
+            const cnt = resolveWitnessCounts(proof.N, stateBefore, w.clue, w.cells, g.cells, w.need, w.outside);
+            return `${title}把候选区 ${name(w.cells)} 与已知雷 ${name([w.b])} 分开；${clueName(w.clue)}还需 ${cnt.need} 雷，候选区和窄口之外只剩 ${cnt.outside} 个邻格，差额雷只能在候选区或窄口，而候选区的雷要连到已知雷也必须经过窄口，所以窄口含雷。`;
+          }
+          return `${title}是图上的分隔组。`;
+        }).join('<br>');
+        return `先看纯图结构：${gates} 都是删除后会切断两侧的分隔组。<br>${witnesses}<br>于是每个窄口至少含一颗雷。<br>` +
+          `这 ${rule.gates.length} 个窄口唯一的公共点就是 ${name(core)}，所以最自然的核对是先看它是否有雷。若 ${name(core)} 没有雷，每个窄口就只能依靠自己的独有残组；这些残组互不重叠，因此 ${rule.gates.length} 个窄口需要 ${rule.gates.length} 颗不同的雷。<br>` +
+          `但所有残组都在${clueName(rule.quota)}的未知邻格内，而这条线索只剩 ${rule.cap} 颗雷，立刻放不下 ${rule.gates.length} 颗。这个分支马上矛盾，所以 ${name(core)} 必为雷。` +
+          ` <a class="proof-wiki-link" href="proof-wiki.html#conn-gate-quota" target="_blank" rel="noopener noreferrer">什么是窄口？</a>`;
+      });
     } else if (rule.type === 'corridor-unit') {
       const S = rule.S, a = rule.pair[0], b = rule.pair[1];
       opts.useCells = new Set([rule.clue.cell]);
@@ -2642,6 +2792,63 @@ const {xs,ps,reason} = best;
           intro: `分类讨论（按 [C] 连通路径）：已知雷 ${cn(a)} 与 ${cn(b)} 之间必有一条雷路。${cover}至少有一种情况成立：`,
           cases: parts, merge: `每种情况都用完了一条线索的余量，因此 ${cn(x)} 必为空。`,
         };
+      }
+      if (rule.type === 'conn-gate-quota') {
+        if (Array.isArray(rule.quotas)) {
+          const targetCellG = Number.isInteger(rule.target) ? rule.target : rule.core[0];
+          const clueIndexG = new Map((proof.clues || []).map((c, i) => [c.cell, i]));
+          const clueNameG = c => {
+            const i = clueIndexG.get(c.cell);
+            return Number.isInteger(i) ? `线索${caseBadge(i)}（${cn(c.cell)}=${c.value}）` : `线索 ${clueRef(c)}`;
+          };
+          const gateTextG = rule.gates.map((g, i) => `窄口${caseBadge(i)}${cellsName(N, g.cells)}`).join('、');
+          const witnessTextG = rule.gates.map((g, i) => {
+            const w = g.witness || {};
+            const title = `窄口${caseBadge(i)}（${cellsName(N, g.cells)}）`;
+            if (w.kind === 'known') return `${title}隔开两颗已知雷 ${cn(w.a)}、${cn(w.b)}，[C] 要求连通，故这个窄口含雷。`;
+            if (w.kind === 'clue') {
+              const cnt = resolveWitnessCounts(N, stateBefore, w.clue, w.cells, g.cells, w.need, w.outside);
+              const outsidePhrase = Number.isInteger(cnt.outside) ? `候选区和窄口之外只剩 ${cnt.outside} 个邻格，` : '';
+              return `${title}把候选区 ${cellsName(N, w.cells)} 与已知雷 ${cn(w.b)} 分开；${clueNameG(w.clue)}还需 ${cnt.need} 雷，${outsidePhrase}差额雷只能在候选区或窄口，而候选区的雷要连到已知雷也必须经过窄口，所以窄口含雷。`;
+            }
+            if (w.kind === 'clue-clue') {
+              const cnt1 = resolveWitnessCounts(N, stateBefore, w.clue1, w.cells1, g.cells, w.need1, w.outside1);
+              const cnt2 = resolveWitnessCounts(N, stateBefore, w.clue2, w.cells2, g.cells, w.need2, w.outside2);
+              const side = (clue, cells, cnt) =>
+                `${clueNameG(clue)}还需 ${cnt.need} 雷，候选区 ${cellsName(N, cells)} 与窄口之外只剩 ${cnt.outside} 个邻格，窄口为空时该区必出雷`;
+              return `${title}两侧候选区 ${cellsName(N, w.cells1)}、${cellsName(N, w.cells2)}：${side(w.clue1, w.cells1, cnt1)}；${side(w.clue2, w.cells2, cnt2)}。[C] 要求这两颗雷连通，删掉窄口后两侧分离，雷路只能经过窄口，所以窄口含雷。`;
+            }
+            return `${title}是图上的分隔组。`;
+          }).join('\n');
+          const quotaNamesG = rule.quotas.map(clueNameG).join('、');
+          let pinTextG = '';
+          if (Array.isArray(rule.pins) && rule.pins.length) {
+            pinTextG = rule.pins.map(p => {
+              const cc = (proof.clues || []).find(c => c.cell === p.clue?.cell && c.value === p.clue?.value) || p.clue;
+              const cnt = basicCounts(N, stateBefore, cc);
+              return `${clueNameG(p.clue)}读数 ${cc.value}，邻格已有 ${cnt.m} 颗旗雷、线索已满，故其未知邻格 ${cn(p.cell)} 安全`;
+            }).join('；') + '；';
+          }
+          return `先看纯图结构：${gateTextG} 都是删除后会切断两侧的分隔组。\n${witnessTextG}\n所以每个窄口至少含一颗雷。这 ${rule.gates.length} 个窄口的公共部分是 ${cellsName(N, rule.core)}。若公共部分没有雷，每个窄口就只能依靠自己的独有残组；这些残组互不重叠，因此 ${rule.gates.length} 个窄口需要 ${rule.gates.length} 颗不同的雷。但所有残组都落在${quotaNamesG}的未知邻格中，联立各线索的剩余名额与邻格重叠后，残组并集至多容纳 ${rule.cap} 颗雷，立刻放不下 ${rule.gates.length} 颗。这个分支马上矛盾，所以公共部分至少有一颗雷。${pinTextG}因此 ${cn(targetCellG)} 必为雷。`;
+        }
+        const targetCell = rule.core[0];
+        const clueIndex = new Map((proof.clues || []).map((c, i) => [c.cell, i]));
+        const clueName = c => {
+          const i = clueIndex.get(c.cell);
+          return Number.isInteger(i) ? `线索${caseBadge(i)}（${cn(c.cell)}=${clueValue(c)}）` : `线索 ${clueRef(c)}`;
+        };
+        const gateText = rule.gates.map((g, i) => `窄口${caseBadge(i)}${cellsName(N, g.cells)}`).join('、');
+        const witnessText = rule.gates.map((g, i) => {
+          const w = g.witness || {};
+          const title = `窄口${caseBadge(i)}（${cellsName(N, g.cells)}）`;
+          if (w.kind === 'known') return `${title}隔开两颗已知雷 ${cn(w.a)}、${cn(w.b)}，[C] 要求连通，故这个窄口含雷。`;
+          if (w.kind === 'clue') {
+            const cnt = resolveWitnessCounts(N, stateBefore, w.clue, w.cells, g.cells, w.need, w.outside);
+            return `${title}把候选区 ${cellsName(N, w.cells)} 与已知雷 ${cn(w.b)} 分开；${clueName(w.clue)}还需 ${cnt.need} 雷，候选区和窄口之外只剩 ${cnt.outside} 个邻格，差额雷只能在候选区或窄口，候选区的雷连到已知雷也必经窄口，故窄口含雷。`;
+          }
+          return `${title}是图上的分隔组。`;
+        }).join('\n');
+        return `先看纯图结构：${gateText} 都是删除后会切断两侧的分隔组。\n${witnessText}\n所以每个窄口至少含一颗雷。这 ${rule.gates.length} 个窄口唯一的公共点就是 ${cn(targetCell)}，所以最自然的核对是先看它是否有雷。若 ${cn(targetCell)} 没有雷，每个窄口就只能依靠自己的独有残组；这些残组互不重叠，因此 ${rule.gates.length} 个窄口需要 ${rule.gates.length} 颗不同的雷。但残组都属于${clueName(rule.quota)}的未知邻格，该线索只剩 ${rule.cap} 颗雷，立刻放不下 ${rule.gates.length} 颗。这个分支马上矛盾，所以 ${cn(targetCell)} 必为雷。`;
       }
       if (rule.type === 'corridor-unit') {
         const S = rule.S, a = rule.pair[0], b = rule.pair[1];

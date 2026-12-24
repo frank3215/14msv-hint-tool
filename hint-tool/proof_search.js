@@ -349,6 +349,10 @@
       ['localLayout', !specialClues && triple && ((st, goal) => Operators.proveLocalLayout(ctx, st, goal))],
       ['implicationCover', !specialClues && ((st, goal) => Operators.proveImplicationCover(ctx, st, goal))],
       ['differenceCapacity', !specialClues && ((st, goal) => Count.proveDifferenceCapacity(ctx, st, goal))],
+      ['connGateQuota', conn && !specialClues && ((st, goal) => {
+        const step = Rules.findConnGateQuotaStep(ctx, st, goal);
+        return step ? oneStep(step) : null;
+      })],
       ['exclusiveCounts', !specialClues && ((st, goal) => Count.proveExclusiveCounts(ctx, st, goal))],
       ['capacityCases', triple && !specialClues && ((st, goal) => Count.proveLogicalCapacity(ctx, st, goal, true))],
       ['pivotCases', triple && !specialClues && ((st, goal) => Count.provePivotCases(ctx, st, goal))],
@@ -368,7 +372,7 @@
       if (applyOneRule(opposite, null, false, true) !== 'none') return { ok: true, oneStep: true };
       const shortTactics = [
         ...(triple ? [['tripleGeometry']] : []),
-        ['uniqueIntersection'], ['path'], ['outside'], ['weighted', 1], ['clueCombination'], ['mineFacts', true],
+        ['uniqueIntersection'], ['connGateQuota'], ['path'], ['outside'], ['weighted', 1], ['clueCombination'], ['mineFacts', true],
         ...(liar ? [['parity']] : []),
         ...(total != null && target.value === SAFE ? [['count']] : []),
       ];
@@ -502,6 +506,8 @@
           if (rule) return { assume: null, direct: true, steps: [{ kind: 'derive', conclusions: [{ cell: target.cell, val: SAFE }], rule }] };
         }
         if (r === 'none') {
+          const gateQuota = tryTactic('connGateQuota', undefined, st);
+          if (gateQuota) return direct(steps.concat(gateQuota.steps));
           const quota = tryTactic('liarQuota', caseFree, st);
           if (quota) return direct(steps.concat(quota.steps));
           if (overlap) {
