@@ -60,7 +60,7 @@
       (target.value === SAFE || target.value === MINE);
   }
 
-  function clueEvidenceError(N, rows, facts, clues, multi, liar, wall = false, cancellation = false, cross = false) {
+  function clueEvidenceError(N, rows, facts, clues, multi, liar, wall = false, cancellation = false, cross = false, reading = {}) {
     const seen = new Set();
     for (const c of clues) {
       if (!Number.isInteger(c.cell) || facts[c.cell] !== SAFE) return '证据线索格不是已知安全格';
@@ -68,9 +68,10 @@
       // [N] display values are absolute signed differences, at most 8; the
       // board digit is already the displayed value, so reuse the digit check.
       // [X] reach-2 cross has at most 9 ordinary mine cells.
-      const maxValue = cross ? 9 : cancellation ? 8 : (multi ? 12 : 8) + Number(liar);
+      const maxValue = reading.e ? 2 * N - 1 : reading.p ? 4 :
+        cross ? 9 : cancellation ? 8 : (multi ? 12 : 8) + Number(liar);
       if (wall ? !E.WALL_VALUES.includes(c.value) || E.clueValue(ch, true) !== c.value :
-          (!Number.isInteger(c.value) || c.value < 0 || c.value > maxValue ||
+          (!Number.isInteger(c.value) || c.value < (reading.e ? 1 : 0) || c.value > maxValue ||
             (ch !== '?' && E.clueValue(ch) !== c.value))) {
         return '证据线索与盘面数字不符：' + cellName(N, c.cell);
       }

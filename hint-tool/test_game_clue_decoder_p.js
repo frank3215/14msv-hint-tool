@@ -65,8 +65,8 @@ function checkRawP(input) {
   for (const flag of ['multi', 'liar', 'wall', 'cancellation', 'cross', 'snake'])
     assert.equal(decoded.options[flag], false);
   const runner = D.validateRunnerOptions(decoded.options);
-  assert.equal(runner.ok, false);
-  assert.deepEqual(runner.unsupported, ['p']);
+  assert.equal(runner.ok, true);
+  assert.deepEqual(runner.unsupported, []);
   assert.deepEqual(runner.errors, []);
   return { decoded, clueCount, visibleCount,
     knownSafe: expectedFacts.filter(value => value === 0).length,
@@ -143,12 +143,9 @@ for (const [tag, flag] of [
   assert.ok(result.unsupported.includes(`p+${flag}`));
 }
 assert.ok(D.DECODED_RULES.includes('P'));
-assert.ok(D.RUNNER_UNSUPPORTED_FLAGS.includes('p'));
-assert.ok(D.RUNNER_UNSUPPORTED_FLAGS.includes('snake'));
-assert.throws(
-  () => D.assertRunnerOptions({ p: true }),
-  error => error.code === 'UNSUPPORTED_RUNNER_OPTIONS' && error.unsupported.includes('p'),
-);
+assert.ok(!D.RUNNER_UNSUPPORTED_FLAGS.includes('p'));
+assert.ok(!D.RUNNER_UNSUPPORTED_FLAGS.includes('snake'));
+assert.doesNotThrow(() => D.assertRunnerOptions({ p: true }));
 assert.equal(D.validateRunnerOptions({ p: false }).ok, true);
 assert.ok(D.validateRunnerOptions({ p: 'true' }).errors.some(error => error.includes('布尔值')));
 
@@ -174,6 +171,6 @@ for (const [id, glyph, expected, flag] of [
   assert.equal(decoded.options.p, false);
   if (flag) assert.equal(decoded.options[flag], true);
 }
-assert.deepEqual(D.validateRunnerOptions({ snake: true }).unsupported, ['snake']);
+assert.equal(D.validateRunnerOptions({ snake: true }).ok, true);
 
 console.log('test_game_clue_decoder_p: all assertions passed (4 native levels + focused synthetic checks)');

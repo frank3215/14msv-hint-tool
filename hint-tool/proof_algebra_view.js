@@ -2,12 +2,12 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
-      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'));
+      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'));
   } else {
     root.HintProofAlgebraView = factory(root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules,
-      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView);
+      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView) {
+})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView) {
   'use strict';
   const { MINE, SAFE, cellsName, valText, adjacentClues, sameCells } = Core;
   const {
@@ -1009,7 +1009,13 @@
         }
       }
       const cross=colorEntry&&CrossCountView.handles(colorEntry.step.op)?CrossCountView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
-      const card = cross?.card||finish?.card||color?.card||writer.card({ number: descriptor.number, before: descriptor.before, conclusions: descriptor.conclusions,
+      const eye=colorEntry&&EyeExtremeView?.handles(colorEntry.step.op)?EyeExtremeView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
+      const prefix=colorEntry&&EyePrefixView?.handles(colorEntry.step.op)?EyePrefixView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
+      const wall2=colorEntry&&Wall2SimpleView?.handles(colorEntry.step.op)?Wall2SimpleView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
+      const snake=colorEntry&&SnakeLocalView?.handles(colorEntry.step.op)?SnakeLocalView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
+      const domino=colorEntry&&DominoPartnerCoverView?.handles(colorEntry.step.op)?
+        DominoPartnerCoverView.card(proof,colorEntry,{number:descriptor.number,writer,reference:ref=>reference(ref,descriptor)}):null;
+      const card = domino?.card||snake?.card||prefix?.card||eye?.card||wall2?.card||cross?.card||finish?.card||color?.card||writer.card({ number: descriptor.number, before: descriptor.before, conclusions: descriptor.conclusions,
         css: 'punified-card ' + (descriptor.role === 'conflict' || descriptor.role === 'cases-refuted' ? 'pconflict' :
           descriptor.role === 'assumption' ? 'passumption' : descriptor.role === 'lemma' ? 'plemma' : 'pcount-card'),
         describe: api => {

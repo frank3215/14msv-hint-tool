@@ -18,6 +18,9 @@ const RULE_CODES = Object.freeze({
   W: 'wall',
   N: 'cancellation',
   X: 'cross',
+  P: 'p',
+  E: 'e',
+  S: 'snake',
 });
 const SUPPORTED_RULE_CODES = Object.freeze(['V', ...Object.keys(RULE_CODES)]);
 const RULE_KEY_TO_CODE = Object.freeze(Object.fromEntries(
@@ -25,7 +28,7 @@ const RULE_KEY_TO_CODE = Object.freeze(Object.fromEntries(
 ));
 const RULE_KEYS = Object.freeze([
   'conn', 'outside', 'quad', 'triple', 'domino',
-  'multi', 'liar', 'wall', 'cancellation', 'cross',
+  'multi', 'liar', 'wall', 'cancellation', 'cross', 'p', 'e', 'snake',
 ]);
 const OPTION_KEYS = Object.freeze(new Set([
   ...RULE_KEYS,
@@ -42,6 +45,9 @@ const DEFAULT_OPTIONS = Object.freeze({
   wall: false,
   cancellation: false,
   cross: false,
+  p: false,
+  e: false,
+  snake: false,
   coloring: 'checker',
   reach: 2,
 });
@@ -50,7 +56,7 @@ const HELPTEXT = `用法：
 
 选项：
   --limit n                 本次最多处理 n 个未完成关卡
-  --rules V,C,M             仅保留启用规则与之有交集的关卡（V/C/D/Q/O/T/W/L/M/N/X）
+  --rules V,C,M             仅保留启用规则与之有交集的关卡（V/C/D/Q/O/T/W/L/M/N/X/P/E/S）
   --sizes 5,6               仅保留指定 N 的关卡
   --resume                  从 checkpoint.json 的最后完整轮继续
   --safe-apply reveal|blank 安全格翻开 clueRows 真实内容（默认）或仅标为 ?
@@ -59,7 +65,7 @@ const HELPTEXT = `用法：
 Manifest：权威 14msv-proof-scan-manifest（groups[].puzzles[]），或临时 JSON 数组，元素为
   {id, N, rows, options, truth, clueRows, total}
   options 可写为 rules/ruleOptions/rule；rule 可为 "C,M" 或代码数组。
-  支持 V/C/D/Q/O/T/W/L/M/N/X；未知规则或 S(snake) 会报 unsupported/integration-gap。
+  支持 V/C/D/Q/O/T/W/L/M/N/X/P/E/S；未知规则会报 unsupported。
   truth 仅用于核对 hint/apply，不会传给 worker/prover/audit；推荐 N 行 1/0。
   clueRows 为游戏真实翻开内容：安全空格写 ?，数字线索写数字，雷写 F。
   权威 manifest 通过 scan_levels.loadManifest/createPuzzleHandle 读取，状态键使用
@@ -158,10 +164,6 @@ function parseArgs(argv) {
 
 function unsupportedRuleError(token) {
   const text = String(token);
-  const normalized = text.trim().toLowerCase();
-  if (normalized === 's' || normalized === 'snake') {
-    return new Error(`不支持的规则 ${text}（snake）：snake_proof.js 未接入生产 IHS/engine/proof_search（integration-gap）`);
-  }
   return new Error(`不支持的规则/选项：${text}（unsupported；当前仅支持 ${SUPPORTED_RULE_CODES.join('/')}）`);
 }
 

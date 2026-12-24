@@ -91,23 +91,16 @@ const EXTRA_SINGLE_SETS = Object.freeze([
   Object.freeze({symbol: "#'", rules: "[#'][@c]", includeVanilla: true}),
 ]);
 
-// The production scanner currently scans these rule groups. S is reserved
-// separately because it only exists as an isolated snake_proof.js module and
-// is not wired into the existing production solver entry points.
-const SCAN_RULES = Object.freeze(['V', 'C', 'D', 'Q', 'O', 'T', 'W', 'L', 'M', 'N', 'X']);
-const RESERVED_RULES = Object.freeze({
-  S: Object.freeze({
-    status: 'module-only-not-integrated',
-    reason: 'S has snake_proof.js and tests only; ihs/engine/proof_search/proof_certificate/index have no snake integration.',
-  }),
-});
+const SCAN_RULES = Object.freeze(['V', 'C', 'D', 'Q', 'O', 'T', 'W', 'L', 'M', 'N', 'X', 'P', 'E', 'S']);
+// Kept for manifest readers that inspect the exported reserved-rule table.
+const RESERVED_RULES = Object.freeze({});
 
 // Ordinary clue letters (f hidden mine, q hidden blank, o hidden clue number,
 // O initially revealed number clue, Q initially revealed blank). Rules W, L,
-// M, N, X use additional clue letters/readings and are delegated to
+// M, N, X, P, E use additional clue letters/readings and are delegated to
 // game_clue_decoder.js.
 const ORDINARY_RULES = new Set(['V', 'C', 'D', 'Q', 'O', 'T', 'S']);
-const SPECIAL_RULES = new Set(['W', 'L', 'M', 'N', 'X']);
+const SPECIAL_RULES = new Set(['W', 'L', 'M', 'N', 'X', 'P', 'E']);
 const ORDINARY_CHARS = /^[fqoOQ]+$/;
 
 const ZERO_BASED_LINE = Symbol('lineNo');
@@ -125,6 +118,9 @@ const METADATA_RULE_CODES = Object.freeze({
   W: 'wall',
   N: 'cancellation',
   X: 'cross',
+  P: 'p',
+  E: 'e',
+  S: 'snake',
 });
 
 function parsePuzzleLine(line, lineNo) {
@@ -498,7 +494,7 @@ function buildManifestFromParsed(parsed, options = {}) {
       allThresholds: TIER_ARRAYS,
       maxResults: 100,
       includeVanilla: Object.freeze({rightSets: true, leftSets: false}),
-      note: 'No-exclamation entries are the normal tier; S is reserved and not included in groups.',
+      note: 'No-exclamation entries are the normal tier; each supported single-rule menu group uses its original selector and takes at most 100 puzzles.',
     }),
     scanRules: Object.freeze(SCAN_RULES),
     reservedRules: Object.freeze(reserved),
@@ -698,7 +694,6 @@ function activeRuleCodesFromMetadata(metadata) {
   for (const code of Object.keys(METADATA_RULE_CODES)) {
     if (tags.has(code)) codes.push(code);
   }
-  if (tags.has('S')) codes.push('S');
   if (codes.length === 0 && (tags.has('V') || tags.size === 0)) codes.push('V');
   return codes;
 }

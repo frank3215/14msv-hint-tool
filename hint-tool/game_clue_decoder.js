@@ -35,15 +35,14 @@ const OPTION_KEYS = Object.freeze([
 const OPTION_KEY_SET = new Set(OPTION_KEYS);
 
 /*
- * Runner capabilities currently present in this repository:
- * - snake_proof.js exists, but S is not wired into IHS/engine/proof_search.
- * - P/E are decoded with pure cores, but their engine/IHS integration is pending.
- * - IHS.buildCtx and engine.encodeConstraints reject these semantic mixtures.
+ * P/E/S are connected to engine, IHS and the default proof entry.
+ * IHS.buildCtx and engine.encodeConstraints still reject the semantic mixtures
+ * listed below.
  *
  * Keep this list explicit so a runner can skip a level instead of silently
  * interpreting P/E/S (or a rejected mixture) as vanilla.
  */
-const RUNNER_UNSUPPORTED_FLAGS = Object.freeze(['snake', 'p', 'e']);
+const RUNNER_UNSUPPORTED_FLAGS = Object.freeze([]);
 // The installed game initializes every Coloring entry to 0 and only fills
 // checker parity for [@c]. The production runner instead hard-codes checker
 // parity for weighted multi and cancellation clues. A decoded board without

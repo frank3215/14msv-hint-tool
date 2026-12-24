@@ -3,13 +3,13 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./mine_rules.js'), require('./liar_counts.js'),
       require('./proof_core.js'), require('./proof_rules.js'), require('./wall_card_plan.js'),
-      require('./proof_state.js'), require('./proof_operators.js'), require('./proof_cases.js'), require('./proof_composition.js'),require('./proof_wall_readable.js'));
+      require('./proof_state.js'), require('./proof_operators.js'), require('./proof_cases.js'), require('./proof_composition.js'),require('./proof_wall_readable.js'),require('./proof_wall_enumeration_view.js'));
   } else {
     root.HintProofCertificate = factory(root.HintCountBoundsCore, root.HintMineRules,
       root.HintLiarCounts, root.HintProofCore, root.HintProofRules, root.HintWallCardPlan,
-      root.HintProofState, root.HintProofOperators, root.HintProofCases, root.HintProofComposition,root.HintWallReadable);
+      root.HintProofState, root.HintProofOperators, root.HintProofCases, root.HintProofComposition,root.HintWallReadable,root.HintWallEnumerationView);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, MineRules, Liar, Core, Rules, WallCardPlan, State, Operators, Cases, Composition, WallReadable) {
+})(typeof self !== 'undefined' ? self : this, function (Count, MineRules, Liar, Core, Rules, WallCardPlan, State, Operators, Cases, Composition, WallReadable,WallEnumeration) {
   'use strict';
   for (const [name, api, method] of [['CountCore', Count, 'read'], ['MineRules', MineRules, 'inspect'],
     ['LiarCounts', Liar, 'inspectChain'], ['Core', Core, 'buildAdj'], ['Rules', Rules, 'verifyDerive'],
@@ -317,7 +317,8 @@
     if (rule.type === 'triple-local-relay') return Count.localRelayCards(rule.cover);
     if (rule.type === 'triple-deficit-cover') return 2;
     if (rule.type === 'wall-unit' && ctx && stateBefore)
-      return WallReadable.inspect(ctx,stateBefore,step)?4:WallCardPlan.plan(ctx,stateBefore,step)?.length || 1;
+      return WallReadable.inspect(ctx,stateBefore,step)?4:WallEnumeration.inspect(ctx,stateBefore,step)?2:
+        WallCardPlan.plan(ctx,stateBefore,step)?.length || 1;
     if (rule.type === 'wall-chain') return rule.ops.length;
     if (rule.type === 'wall-overlap-fill' || rule.type === 'wall-run-transfer' || rule.type==='wall-group-cover') return 2;
     if (rule.type === 'wall-layout-cases' || rule.type === 'wall-flag-relay-cases' || rule.type==='wall-position-cases')
@@ -558,18 +559,22 @@
       const cross = proof.cross === true;
       const crossReach = Number.isInteger(proof.reach) ? proof.reach : 2;
       const domino = proof.domino === true;
+      const p = proof.p === true, e = proof.e === true, snake = proof.snake === true;
+      if((p||e||snake)&&version!==2)return {ok:false,errors:['[P]、[E]、[S] 使用 v2 证明证书']};
+      if ((p || e) && [p, e, multi, liar, wall, cancellation, cross].filter(Boolean).length !== 1)
+        return { ok: false, errors: ['[P]、[E] 与其他数字读法不能同时解释线索'] };
       if (wall && (multi || liar)) return { ok: false, errors: ['[W] 不能与 [M] 或 [L] 同时解释线索'] };
       if (cancellation && (multi || liar || wall)) return { ok: false, errors: ['[N] 相消不能与 [M]、[L] 或 [W] 同时解释线索'] };
       if (cross && (multi || liar || wall || cancellation || domino)) return { ok: false, errors: ['[X] 十字线不能与 [M]、[L]、[W]、[N] 或 [D] 同时解释线索'] };
       const total = (proof.total == null) ? null : proof.total;
       if (total != null && (!Number.isInteger(total) || total < 0 || total > n)) return { ok: false, errors: ['证明的总雷数无效'] };
-      const clueError = clueEvidenceError(N, proof.rows, facts, clues, multi, liar, wall, cancellation, cross);
+      const clueError = clueEvidenceError(N, proof.rows, facts, clues, multi, liar, wall, cancellation, cross, {p, e});
       if (clueError) return { ok: false, errors: [clueError] };
       const adj = buildAdj(N);
       if (proof.mode != null && !['direct', 'refutation'].includes(proof.mode)) return { ok: false, errors: ['证明模式无效'] };
       const direct = proof.mode === 'direct' || version === 1 && proof.root.direct === true;
       if (version === 2 && proof.mode == null) return { ok: false, errors: ['v2 证明缺少显式模式'] };
-      const ctx = { N, n, clues, conn, outside, quad, triple, multi, liar, wall, cancellation, coloring, cross, reach: crossReach, total, domino, adj, facts, target: proof.target, version };
+      const ctx = { N, n, rows: proof.rows, clues, conn, outside, quad, triple, multi, liar, wall, cancellation, coloring, cross, reach: crossReach, total, domino, p, e, snake, adj, facts, target: proof.target, version };
       const initial = State.createState(ctx, facts, { scope: 'root', version });
       const expected = direct ? [] : [{ kind: 'cell', cell: proof.target.cell, val: 1 - proof.target.value }];
       replay = drainReplay(replayNodeAt(ctx, proof.root, initial, direct ? { type: 'goal', target: proof.target } : { type: 'refute' }, expected, 'root', 0));
@@ -1058,7 +1063,7 @@
     createConflictHandle:(ctx,state,session)=>Operators.createConflictHandle(ctx,state,session,registry),
     verifyProof, pruneDirect, directGoalSteps, replayNode, createReplayHandle, replayLegacyBranch, verifyOverlapBranch, inspectOverlapCases, createBranch, verifySteps, applyAssignments,
     cardCount, planCountCards, planProofCards, traceComplexity, nodeComplexity, proofComplexity,
-    wallCardPlan:(ctx,before,step)=>WallReadable.inspect(ctx,before,step)?null:WallCardPlan.plan(ctx,before,step) };
+    wallCardPlan:(ctx,before,step)=>WallReadable.inspect(ctx,before,step)||WallEnumeration.inspect(ctx,before,step)?null:WallCardPlan.plan(ctx,before,step) };
   }
   return {...createRuntime(),createRuntime};
 });

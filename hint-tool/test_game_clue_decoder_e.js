@@ -64,8 +64,8 @@ function checkRawE(input) {
   for (const flag of ['multi', 'liar', 'wall', 'cancellation', 'cross', 'p', 'snake'])
     assert.equal(decoded.options[flag], false);
   const runner = D.validateRunnerOptions(decoded.options);
-  assert.equal(runner.ok, false);
-  assert.deepEqual(runner.unsupported, ['e']);
+  assert.equal(runner.ok, true);
+  assert.deepEqual(runner.unsupported, []);
   assert.deepEqual(runner.errors, []);
   return { decoded, clueCount, visibleCount, values,
     knownSafe: expectedFacts.filter(value => value === 0).length,
@@ -187,13 +187,10 @@ for (const [id, glyph] of [['[V]', 'I'], ['[V]', 'i'], ['[P]', 'I'], ['[P]', 'i'
 assert.ok(D.DECODED_RULES.includes('E'));
 assert.ok(!D.DECODED_RULES.includes("E'"));
 for (const flag of ['snake', 'p', 'e']) {
-  assert.ok(D.RUNNER_UNSUPPORTED_FLAGS.includes(flag));
-  assert.deepEqual(D.validateRunnerOptions({ [flag]: true }).unsupported, [flag]);
+  assert.ok(!D.RUNNER_UNSUPPORTED_FLAGS.includes(flag));
+  assert.equal(D.validateRunnerOptions({ [flag]: true }).ok, true);
 }
-assert.throws(
-  () => D.assertRunnerOptions({ e: true }),
-  error => error.code === 'UNSUPPORTED_RUNNER_OPTIONS' && error.unsupported.includes('e'),
-);
+assert.doesNotThrow(() => D.assertRunnerOptions({ e: true }));
 assert.equal(D.validateRunnerOptions({ e: false }).ok, true);
 assert.ok(D.validateRunnerOptions({ e: 1 }).errors.some(error => error.includes('布尔值')));
 

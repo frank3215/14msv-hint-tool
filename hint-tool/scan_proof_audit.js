@@ -12,6 +12,7 @@ const P = require('./prover.js');
 const Certificate = require('./proof_certificate.js');
 const { inspectWeightedCapacity } = require('./proof_algebra_view.js');
 const WeightedDifference = require('./proof_weighted_difference_view.js');
+const WallEnumeration = require('./proof_wall_enumeration_view.js');
 const { directGoalSteps } = Certificate;
 
 const Classification = Object.freeze({
@@ -22,6 +23,7 @@ const Classification = Object.freeze({
   IMPLICATION_ATTENTION_UNMET: 'implication/attention unmet',
   UNREVIEWED: 'unreviewed',
   VERIFIED_SIMPLE_CANDIDATE: 'verified-simple-candidate',
+  SMALL_ENUMERATION_CANDIDATE: 'small-enumeration-candidate',
 });
 
 const PREFERENCE_ORDER = Object.freeze([
@@ -32,8 +34,8 @@ const PREFERENCE_ORDER = Object.freeze([
   'avoidAttention',
 ]);
 
-const READING_MODES = Object.freeze(['multi', 'liar', 'wall', 'cancellation', 'cross']);
-const EVIDENCE_RULES = Object.freeze(['conn', 'outside', 'quad', 'triple', 'domino']);
+const READING_MODES = Object.freeze(['multi', 'liar', 'wall', 'cancellation', 'cross', 'p', 'e']);
+const EVIDENCE_RULES = Object.freeze(['conn', 'outside', 'quad', 'triple', 'domino', 'snake']);
 
 // These operators can be explained by counting flags, a direct inclusion,
 // comparing two visibly marked groups, or an extreme capacity bound.  The
@@ -171,6 +173,7 @@ function inspectEvidence(input) {
         if (coloring !== null && coloring !== currentColoring) coloring = '__conflicting__';
         else coloring = currentColoring;
       }
+      for(const key of ['p','e'])if(item[key]===true)kinds.add(key);
     } else if (item.kind === 'total' && Number.isInteger(item.value)) {
       totals.add(item.value);
     } else if (item.kind === 'cross' && Number.isInteger(item.reach)) {
@@ -265,9 +268,14 @@ function checkEvidenceBoundary(input, proof) {
 
   // These flags interpret selected clues; they do not introduce extra clues.
   for (const mode of READING_MODES) {
-    if (proof[mode] === true && (!input || input[mode] !== true)) {
+    if (proof[mode] === true && (!input || input[mode] !== true) &&
+        !(['p','e'].includes(mode)&&evidence.kinds.has(mode))) {
       violations.push(`证明启用了输入未设置的读数模式 ${mode}`);
     }
+  }
+  for(const mode of ['p','e']){
+    if(evidence.kinds.has(mode)&&proof[mode]!==true)
+      violations.push(`证明没有按 evidence 的 ${mode} 读法解释数字`);
   }
 
   return { violations, evidence };
@@ -792,6 +800,12 @@ function auditProof(input, result) {
       classification: Classification.STRUCTURAL_REFUTATION_CASES,
       flags: uniq([...flags, 'definite-reject']),
     };
+  }
+  if(selection.direct&&records.length===1&&records[0].name==='wall-unit'&&
+      WallEnumeration.inspect(proof,records[0].traceEntry.before,records[0].step)){
+    return {...common,classification:Classification.SMALL_ENUMERATION_CANDIDATE,
+      needsHumanReview:true,flags:uniq([...flags,'explicit-small-enumeration','human-review-required']),
+      reason:'卡面完整列出至多四种起始雷位，以及每种对应的全部另一线索雷位；单独记为少量枚举候选，仍需人工审核。'};
   }
 
   if (operatorAudit.unknownOps.length) {

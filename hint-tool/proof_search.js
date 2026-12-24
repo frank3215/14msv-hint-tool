@@ -42,19 +42,17 @@
   }
 
   // SAT checks board facts and selected evidence; it is not part of certificate replay.
-  function createSatModel({N, n, clues, multi, liar, wall, cancellation, coloring, total, quad, triple, conn, outside, domino, cross, reach}, onSolve = () => {}) {
+  function createSatModel({N, n, clues, multi, liar, wall, cancellation, coloring, total, quad, triple, conn, outside, domino, cross, reach, p, e, snake}, onSolve = () => {}) {
     const connTheory = Outside.combineTheories(conn ? makeConnTheory(N) : null, outside ? Outside.makeOutsideTheory(N) : null);
     const blocks = quad || outside ? E.quadBlocks(N) : [];
-    const clueCNF = clues.map(c => E.encodeConstraints(N, [{
-      kind: 'clue', cell: c.cell, value: c.value, multi, liar, wall,
+    const clueCNF = E.encodeConstraints(N, [...clues.map(c => ({
+      kind: 'clue', cell: c.cell, value: c.value, multi, liar, wall, p, e,
       cross: cross === true || c.cross === true,
       reach: c.reach || reach || 2,
       cancellation: cancellation === true || c.cancellation === true,
       coloring: c.coloring || coloring || 'checker',
-    }]));
-    let satVarCount = n;
-    for (const e of clueCNF) if (e.varCount > satVarCount) satVarCount = e.varCount;
-    const clueClauses = clueCNF.map(e => e.enc[0]);
+    })), ...(snake ? [{kind:'snake'}] : [])]);
+    const satVarCount = clueCNF.varCount, clueClauses = clueCNF.enc;
 
     return function satModel(st, extra) {
       onSolve();
@@ -164,9 +162,9 @@
 
   // ---------- main proof search ----------
   function proveHint(input, options = {}) {
-    const pending=['p','e','snake'].filter(key=>input[key]===true||
+    const localRules=['p','e','snake'].filter(key=>input[key]===true||
       (input.evidence||[]).some(ev=>ev.kind===key||ev[key]===true));
-    if(pending.length)return {ok:false,error:'[P]、[E]、[S] 的证明入口尚未接入',unsupportedRules:pending};
+    if(localRules.length)return proveUnifiedHint(input,{...options,avoidRefutation:true,maxDepth:0});
     if(options.atomicOnly)return proveUnifiedHint(input,options);
     return searchProof(input, false, options.alternatives === true, options.preferences || null);
   }
@@ -175,6 +173,10 @@
     try {
       const N=input.N,n=N*N,rows=Array.isArray(input.rows)?input.rows.slice():String(input.rows).trim().split(/\r?\n/);
       const wall=input.wall===true,multi=input.multi===true,liar=input.liar===true;
+      const rule=key=>input[key]===true||(input.evidence||[]).some(ev=>ev.kind===key||ev[key]===true);
+      const p=rule('p'),e=rule('e'),snake=rule('snake');
+      if((p||e)&&[p,e,multi,liar,wall,rule('cancellation'),rule('cross')].filter(Boolean).length!==1)
+        return {ok:false,error:'[P]、[E] 与其他数字读法不能同时解释线索'};
       const cancellation = input.cancellation === true || (input.evidence||[]).some(e=>e.kind==='cancellation');
       const coloring = (input.evidence||[]).find(e=>e.kind==='cancellation')?.coloring || input.coloring || 'checker';
       const cross = input.cross === true || (input.evidence||[]).some(e=>e.kind==='cross');
@@ -184,11 +186,11 @@
       if(!validRows(N,rows,wall)||!validTarget(input.target,n))return {ok:false,error:'盘面或目标格式无效'};
       const facts=parseRows(N,rows,wall),clues=(input.evidence||[]).filter(e=>e.kind==='clue').map(({cell,value})=>({cell,value,...(cross?{cross:true,reach:crossReach}:{})}));
       if(facts[input.target.cell]!==UNK)return {ok:false,error:'目标格不是未知格'};
-      const evidenceError=clueEvidenceError(N,rows,facts,clues,multi,liar,wall,cancellation,cross);if(evidenceError)return {ok:false,error:evidenceError};
+      const evidenceError=clueEvidenceError(N,rows,facts,clues,multi,liar,wall,cancellation,cross,{p,e});if(evidenceError)return {ok:false,error:evidenceError};
       const totalInfo=E.readTotal(N,input.evidence||[]);if(totalInfo.error)return {ok:false,error:totalInfo.error};
       const flags=kind=>(input.evidence||[]).some(e=>e.kind===kind);
       const domino = input.domino === true || flags('domino');
-      const ctx={N,n,rows,facts,clues,adj:buildAdj(N),target:input.target,wall,multi,liar,cancellation,coloring,cross,reach:crossReach,total:totalInfo.total,conn:flags('conn'),outside:flags('outside'),quad:flags('quad'),triple:flags('triple'),domino};
+      const ctx={N,n,rows,facts,clues,adj:buildAdj(N),target:input.target,wall,multi,liar,cancellation,coloring,cross,reach:crossReach,total:totalInfo.total,conn:flags('conn'),outside:flags('outside'),quad:flags('quad'),triple:flags('triple'),domino,p,e,snake};
       ctx.excludeMisc=options.preferences?.excludeMisc===true;
       if (!createSatModel(ctx)(facts)) return {ok:false,error:inconsistentBoard};
       // [N] signed-difference certificates use dedicated color-group operators;
@@ -215,6 +217,7 @@
         {replayNode:Certificate.replayNode,createReplayHandle:Certificate.createReplayHandle});
       if(generated.status==='open')return {ok:false,error:'统一算子搜索在本次预算内未找到完整证明',stats:generated.stats};
       const proof={version:2,N,rows,facts:Array.from(facts),clues,conn:ctx.conn,outside:ctx.outside,quad:ctx.quad,triple:ctx.triple,multi,liar,wall,total:ctx.total,domino,
+        ...(p?{p:true}:{}),...(e?{e:true}:{}),...(snake?{snake:true}:{}),
         ...(cancellation?{cancellation:true,coloring}:{}),
         ...(cross?{cross:true,reach:crossReach}:{}),
         target:input.target,root:Certificate.pruneDirect(ctx,generated.node),mode:generated.status==='proved'?'direct':'refutation',stats:{unifiedSearch:generated.stats,discoveryEffort:generated.effort}};
@@ -226,6 +229,11 @@
   // Autoplay has already checked satisfiability and found exactly one forced cell.
   // Thus any direct deduction from these facts must conclude that cell.
   function hasOneStepProof(input) {
+    if(['p','e','snake'].some(key=>input[key]===true||
+        (input.evidence||[]).some(ev=>ev.kind===key||ev[key]===true))){
+      const result=proveHint(input,{atomicOnly:true});
+      return result.ok&&result.proof.mode==='direct'&&result.proof.root.steps.length===1;
+    }
     const result = searchProof(input, true);
     if (!result.ok) throw new Error(result.error);
     return result.oneStep;

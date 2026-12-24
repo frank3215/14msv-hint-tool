@@ -55,6 +55,6 @@ assert(!IHS.checkCandidate(snake,pathAndRing,5));
 const Prover=require('./prover');
 for(const key of ['p','e','snake']){
   const result=Prover.proveHint({N:3,rows:['...','...','...'],target:{cell:0,value:0},[key]:true});
-  assert(!result.ok&&result.unsupportedRules.includes(key),'pending proof rules must not be read as ordinary clues');
+  assert(!result.ok,'a rule flag alone must not invent a target proof');
 }
 console.log('PASS P/E/S engine, IHS, and four/eight-neighbor connectivity boundaries');

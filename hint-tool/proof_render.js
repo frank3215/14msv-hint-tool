@@ -4,13 +4,13 @@
     module.exports = factory(require('./engine.js'), require('./count_bounds_core.js'), require('./weighted_counts.js'),
       require('./linear_bounds.js'), require('./mine_rules.js'), require('./liar_counts.js'),
       require('./proof_core.js'), require('./proof_view.js'), require('./proof_algebra_view.js'),
-      require('./proof_liar_view.js'), require('./proof_certificate.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_wall_readable.js'),require('./proof_weighted_difference_view.js'));
+      require('./proof_liar_view.js'), require('./proof_certificate.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_wall_readable.js'),require('./proof_weighted_difference_view.js'),require('./proof_wall_enumeration_view.js'));
   } else {
     root.HintProofRender = factory(root.HintEngine, root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds,
       root.HintMineRules, root.HintLiarCounts, root.HintProofCore, root.HintProofView,
-      root.HintProofAlgebraView, root.HintProofLiarView, root.HintProofCertificate,root.HintWallPositions,root.HintWallGroupCover,root.HintCancellationProof,root.HintCrossProof,root.HintWallReadable,root.HintProofWeightedDifferenceView);
+      root.HintProofAlgebraView, root.HintProofLiarView, root.HintProofCertificate,root.HintWallPositions,root.HintWallGroupCover,root.HintCancellationProof,root.HintCrossProof,root.HintWallReadable,root.HintProofWeightedDifferenceView,root.HintWallEnumerationView);
   }
-})(typeof self !== 'undefined' ? self : this, function (E, Count, Weighted, Linear, MineRules, Liar, Core, View, AlgebraView, LiarView, Certificate, Positions, GroupCover, Cancellation, Cross, WallReadable, WeightedDifference) {
+})(typeof self !== 'undefined' ? self : this, function (E, Count, Weighted, Linear, MineRules, Liar, Core, View, AlgebraView, LiarView, Certificate, Positions, GroupCover, Cancellation, Cross, WallReadable, WeightedDifference,WallEnumeration) {
   'use strict';
   const {
     MINE, SAFE, UNK, cellName, cellsName, valText, buildAdj, weightedInfo, totalPartitionInfo, quadPackingInfo,
@@ -1689,7 +1689,8 @@ const {xs,ps,reason} = best;
   }
   function wallUnitCards(proof,state,step,cards,first,opts,label=labeler([])) {
     const writer=View.createProofWriter(proof),
-      shown=WallReadable.render(proof,state,{...step,kind:'derive'},{first,writer});
+      shown=WallReadable.render(proof,state,{...step,kind:'derive'},{first,writer})||
+        WallEnumeration.render(proof,state,{...step,kind:'derive'},{first,writer});
     if(shown)return shown.cards.map(card=>opts
       ? writer.html(proof,[card],opts.assumedCells)
       : {outcome:card.title.replace(/<[^>]*>/g,''),text:card.text.replace(/<br\s*\/?>/g,' ').replace(/<[^>]*>/g,'')});
@@ -2721,9 +2722,13 @@ const {xs,ps,reason} = best;
     const hasBounds = hasWeightedCounts || proof.root.steps.some(s => s.kind === 'bound');
     const hasQuadCover = proof.root.steps.some(s => s.rule?.type === 'quad-diff-cover');
     const hasLocalCover = proof.root.steps.some(s => s.kind === 'mine-fact' && s.rule.type === 'cover');
-    const modeText = direct ? (hasCaseAnalysis ? '下面用分类讨论直接证明。' : hasLocalCover ? '下面分步推导。' : '下面直接证明。')
+    const smallEnumeration=direct&&proof.wall&&proof.root.steps.length===1&&
+      WallEnumeration.inspect(proof,facts,proof.root.steps[0]);
+    const modeText = direct ? (smallEnumeration?'下面逐一核对少量完整雷位。':hasCaseAnalysis ? '下面用分类讨论直接证明。' : hasLocalCover ? '下面分步推导。' : '下面直接证明。')
       : '下面用反证法证明。';
-    const legendTail = direct
+    const legendTail = smallEnumeration
+      ? '字母按本步图中的标记读取，颜色区分需要比较的格组。'
+      : direct
       ? '白色描边=这一步引用的线索，紫色框 ≥1=至少有一雷的格组。' +
         (hasBounds
           ? '蓝色细框标出本步算出的其他格组雷数界限，框内的「雷」或「空」表示该格已确定。其余新推出的格子用黄色描边。'
@@ -3038,7 +3043,10 @@ const {xs,ps,reason} = best;
     const direct = proof.mode === 'direct' || (proof.root && proof.root.direct);
     lines.push(`定理：在提示证据 [ ${evParts.join(' + ') || '无'} ] 与盘面已知事实下，${cn(target.cell)} 必为${valText(target.value)}。`);
     if (direct) {
-      lines.push(hasExplicitCases(proof) ? '证明（分类讨论，直接证明）：' : '证明（直接证明）：');
+      const smallEnumeration=proof.wall&&proof.root.steps.length===1&&
+        WallEnumeration.inspect(proof,proof.facts,proof.root.steps[0]);
+      lines.push(smallEnumeration?'证明（少量枚举，逐一核对）：':
+        hasExplicitCases(proof) ? '证明（分类讨论，直接证明）：' : '证明（直接证明）：');
     } else {
       lines.push(`证明（反证）：假设 ${cn(proof.root.assume.cell)} 为${valText(proof.root.assume.val)}。`);
     }

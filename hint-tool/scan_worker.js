@@ -23,10 +23,12 @@ function candidateToEvidence(candidate) {
       evidence.cross = true;
       evidence.reach = Number.isInteger(candidate.reach) ? candidate.reach : 2;
     }
+    if (candidate.p === true) evidence.p = true;
+    if (candidate.e === true) evidence.e = true;
     return evidence;
   }
   if (candidate.kind === 'total') return { kind: 'total', value: candidate.value };
-  if (['conn', 'outside', 'quad', 'triple', 'domino'].includes(candidate.kind)) return { kind: candidate.kind };
+  if (['conn', 'outside', 'quad', 'triple', 'domino', 'snake'].includes(candidate.kind)) return { kind: candidate.kind };
   const copy = { ...candidate };
   delete copy._ci;
   return copy;
@@ -51,6 +53,8 @@ function proveTarget({ N, rows, target, evidence, options }) {
   if (options.multi === true) input.multi = true;
   if (options.liar === true) input.liar = true;
   if (options.wall === true) input.wall = true;
+  if (options.p === true) input.p = true;
+  if (options.e === true) input.e = true;
   if (options.cancellation === true) {
     input.cancellation = true;
     input.coloring = options.coloring || 'checker';
@@ -64,6 +68,7 @@ function proveTarget({ N, rows, target, evidence, options }) {
   if (kinds.has('quad')) input.quad = true;
   if (kinds.has('triple')) input.triple = true;
   if (kinds.has('domino')) input.domino = true;
+  if (kinds.has('snake')) input.snake = true;
   if (kinds.has('total')) {
     const totalEvidence = evidence.find(e => e.kind === 'total');
     if (totalEvidence) input.total = totalEvidence.value;
@@ -324,5 +329,6 @@ module.exports = {
   runRound,
   candidateToEvidence,
   countUnknown,
+  proveTarget,
   PROOF_PREFERENCES,
 };

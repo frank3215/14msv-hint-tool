@@ -58,8 +58,15 @@
     <a href="#domino-run-two-seal"><small>[D]</small>　三连恰二封印</a>
     <a href="#domino-corner-support"><small>[D]</small>　角格封锁</a>
     <a href="#domino-quota-overflow"><small>[D]</small>　名额溢出与配对出口</a>
+    <a href="#e-shortest-view"><small>[E]</small>　最短视野末端是雷</a>
+    <a href="#e-longest-view"><small>[E]</small>　最长视野内全为空</a>
+    <a href="#e-visible-prefix"><small>[E]</small>　一条方向上前面的格必须全为空</a>
     <a href="#n-zero-color"><small>[N]</small>　零线索两色雷数相同</a>
     <a href="#n-color-network"><small>[N]</small>　多线索颜色相消网络</a>
+    <a href="#p-zero"><small>[P]</small>　零组线索周围全为空</a>
+    <a href="#p-odd-open-arc"><small>[P]</small>　开弧上的雷空交替</a>
+    <a href="#s-degree-safe"><small>[S]</small>　两个雷邻旁的其余格为空</a>
+    <a href="#s-only-partner"><small>[S]</small>　唯一的正交搭档是雷</a>
     <a href="#x-cross-line"><small>[X]</small>　十字线零、满额与共有臂段</a>
     <a href="#x-quota-fill"><small>[X]</small>　私有臂段定额占满</a>
     <a href="#x-exactly-one-star"><small>[X]</small>　等一星簇与名额夹逼</a>
@@ -538,6 +545,94 @@
       </figure>
       <p>本条目对应的正向算子是 <code>domino-quota-overflow</code>：证书保存容量线索、缺口线索、共有组 S、独有组 B、锚格 a 与出口 e 以及 cap/gap，由公共校验器独立重放，不接受反证或分类讨论。</p>
     </article>
+    <article id="e-shortest-view" aria-labelledby="e-shortest-view-title">
+      <div class="kicker">[E] 山洞</div>
+      <h2 id="e-shortest-view-title">最短视野末端是雷</h2>
+      <p class="lead">[E] 数字把线索格自己算作一格，再向上、下、左、右数连续的空格；每个方向遇到第一颗雷或盘边就停止，不越过雷继续数。</p>
+      <p>下图是完整的五乘五小盘。数字 3 上方、左方紧挨着的格已经为空，右方和下方紧挨着的格是旗。<strong>顶排中间和数字左侧的两个蓝格，能点开吗？</strong></p>
+      <figure class="figure">
+        <div class="example" style="flex-wrap:wrap;justify-content:center;align-items:flex-start">
+          <div><p><strong>推理前</strong></p>
+            <div id="e-short-before" class="mini-board" style="--n:5" role="img" aria-label="五乘五完整盘。中心为 E 线索 3。中心上方、左方一格是金框已知空格，各自再往前一格是未知格。中心右方、下方一格都是旗，其余格已知为空。">
+              <span class="open">空</span><span class="open">空</span><span class="unknown">?</span><span class="open">空</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">空</span><span class="open">空</span><span class="open">空</span>
+              <span class="unknown">?</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">空</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">3</span><span class="flag">旗</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="flag">旗</span><span class="open">空</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="open">空</span><span class="open">空</span><span class="open">空</span>
+            </div>
+          </div>
+          <div><p><strong>推出后</strong></p>
+            <div id="e-short-after" class="mini-board" style="--n:5" role="img" aria-label="相同五乘五盘。顶排中间、第三排最左格被推出为雷，用蓝底棕框雷字标出。原有两面旗和已知空格保持不变。">
+              <span class="open">空</span><span class="open">空</span><span class="unknown" style="box-shadow:inset 0 0 0 3px #574524">雷</span><span class="open">空</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">空</span><span class="open">空</span><span class="open">空</span>
+              <span class="unknown" style="box-shadow:inset 0 0 0 3px #574524">雷</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">空</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">3</span><span class="flag">旗</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="flag">旗</span><span class="open">空</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="open">空</span><span class="open">空</span><span class="open">空</span>
+            </div>
+          </div>
+        </div>
+        <div class="legend-row"><span><i class="lg-safe" aria-hidden="true"></i>浅底空格已知安全</span><span><i class="lg-unk" aria-hidden="true"></i>蓝底问号未定</span><span><i class="lg-mine" aria-hidden="true"></i>旗是已知雷</span><span><i class="lg-go-mine" aria-hidden="true"></i>棕框雷是本步推出</span></div>
+        <figcaption>金框标出数字和它已经能连续看到的两个空格。右边、下边的旗紧贴数字，这两个方向看不到其他空格。</figcaption>
+      </figure>
+      <p>先顺着数字的四个方向看。上方的金框空格紧贴数字，左方的金框空格也紧贴数字，所以这两格一定看得到。加上数字格自己，眼前已经能数出三格。</p>
+      <p>数字恰好是 3，因此不能再看到第四个空格。上方金框空格之后的蓝格、左方金框空格之后的蓝格，必须分别把这两条视线截住，<strong>两个蓝格都是雷</strong>。</p>
+      <p>这里需要的是从数字出发<strong>连续</strong>的已知空格。隔着一个未定格的远处空格还不一定看得到，不能提前算进去。</p>
+      <p class="rule">一般地，先看每个方向紧接数字的连续已知空格，连同数字格自己，这是至少已经能看到的格子。读数正好等于这些格子的数量时，各方向必须在这里停止；已知空格之后的第一个未定格都是雷。已经遇到旗或盘边的方向本来就已停止。</p>
+    </article>
+    <article id="e-longest-view" aria-labelledby="e-longest-view-title">
+      <div class="kicker">[E] 山洞</div>
+      <h2 id="e-longest-view-title">最长视野内全为空</h2>
+      <p class="lead">[E] 数字数自己和上下左右连续的空格，遇到第一颗雷就停止；雷格本身和雷后面的格都不计入读数。</p>
+      <p>下面是完整的五乘五小盘。<strong>数字 5 左边的两格、右边的一格、下边的一格能点开吗？底排中间的蓝格也能一起确定吗？</strong></p>
+      <figure class="figure">
+        <div class="example" style="flex-wrap:wrap;justify-content:center;align-items:flex-start">
+          <div><p><strong>推理前</strong></p>
+            <div id="e-long-before" class="mini-board" style="--n:5" role="img" aria-label="五乘五完整盘。第二排中间为 E 线索 5，左边两格、右边一格、下边一格未定并有金框。正上方、右边两格、下边两格是旗。底排中间另有一个旗后未知格，其余为空。">
+              <span class="open">空</span><span class="open">空</span><span class="flag">旗</span><span class="open">空</span><span class="open">空</span>
+              <span class="unknown" style="box-shadow:inset 0 0 0 2px #956018">?</span><span class="unknown" style="box-shadow:inset 0 0 0 2px #956018">?</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">5</span><span class="unknown" style="box-shadow:inset 0 0 0 2px #956018">?</span><span class="flag">旗</span>
+              <span class="open">空</span><span class="open">空</span><span class="unknown" style="box-shadow:inset 0 0 0 2px #956018">?</span><span class="open">空</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="flag">旗</span><span class="open">空</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="unknown">?</span><span class="open">空</span><span class="open">空</span>
+            </div>
+          </div>
+          <div><p><strong>推出后</strong></p>
+            <div id="e-long-after" class="mini-board" style="--n:5" role="img" aria-label="相同五乘五盘。数字左两格、右一格、下一格都被推出为空，用绿框表示；底排中间旗后的未知格仍为问号。">
+              <span class="open">空</span><span class="open">空</span><span class="flag">旗</span><span class="open">空</span><span class="open">空</span>
+              <span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">5</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span><span class="flag">旗</span>
+              <span class="open">空</span><span class="open">空</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span><span class="open">空</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="flag">旗</span><span class="open">空</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="unknown">?</span><span class="open">空</span><span class="open">空</span>
+            </div>
+          </div>
+        </div>
+        <div class="legend-row"><span><i class="lg-safe" aria-hidden="true"></i>浅底空格已知安全</span><span><i class="lg-unk" aria-hidden="true"></i>蓝底问号未定</span><span><i class="lg-mine" aria-hidden="true"></i>旗是已知雷</span><span><i class="lg-go-safe" aria-hidden="true"></i>绿框空是本步推出</span></div>
+        <figcaption>金框是旗或盘边之前仍可能看到的格子。底排的问号在下方旗的后面，没有金框，推出后也仍未定。</figcaption>
+      </figure>
+      <p>上方紧贴数字就是旗，没有其他空格可数。左方到盘边只有两个格，右方到旗之前只有一个格，下方到旗之前也只有一个格。<strong>四个蓝格连同数字自己，正好是五格</strong>。</p>
+      <p>即使这四个蓝格全为空，读数最多也只能到 5。现在读数就是 5，所以这四格必须都看得到，<strong>它们全为空</strong>。下方的旗已经截断视线，底排问号不参与这条线索的计数，仍未定。</p>
+      <p class="rule">一般地，沿四个方向数到第一面已知旗或盘边为止，数字自己也算一格。这是所有未定格都为空时最多能看到的格数。读数正好等于这个数时，视野内的未定格全为空；旗后面的格不属于这片视野。</p>
+    </article>
+    <article id="e-visible-prefix" aria-labelledby="e-visible-prefix-title">
+      <div class="kicker">[E] 山洞</div>
+      <h2 id="e-visible-prefix-title">一条方向上前面的格必须全为空</h2>
+      <p class="lead">[E] 数字格自己算 1 格，再沿上、左、下、右四个方向分别数到第一颗雷或盘边。第一颗雷本身不计入，它后面的格也不计入。</p>
+      <p>下面是一张完整的五乘五小盘。线索 6 的左侧第二格标着 A。<strong>A 是不是空？</strong>浅底的数字 2、4 只是已翻开的安全格，本推导不读它们的读数。</p>
+      <figure class="figure">
+        <div class="mini-board" style="--n:5" role="img" aria-label="五乘五完整小盘。第二行第四格是金框线索 6；它左边紧邻的一格和金底目标格 A 也用金底与金框突出。第四行第四格是已知旗。第三行第一格的数字 2 和第五行第五格的数字 4 是已翻开的安全格。其余蓝格未定。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown" style="background:#f4e4be;box-shadow:inset 0 0 0 2px #956018;color:#573c1c">A</span><span class="unknown" style="background:#f4e4be;box-shadow:inset 0 0 0 2px #956018;color:#573c1c">?</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">6</span><span class="unknown">?</span>
+          <span class="open">2</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="flag">旗</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="open">4</span>
+        </div>
+        <div class="legend-row" aria-hidden="true"><span><i class="lg-safe" aria-hidden="true"></i>浅底已知安全</span><span><i class="lg-unk" aria-hidden="true"></i>蓝底未定</span><span><i style="background:#f4e4be;border-color:#956018" aria-hidden="true"></i>金底是重点两格</span><span><i class="lg-mine" aria-hidden="true"></i>旗是已知雷</span></div>
+        <figcaption>金框是参与推导的线索 6；金底与金框突出左边必须看见的两格，即紧挨数字的格和标着 A 的目标格。旗是已知雷；线索下方紧挨数字的是一个蓝格，再下一格才是旗。</figcaption>
+      </figure>
+      <p>先看数字自己，以及上方、下方、右方。上方紧贴盘边，只有 1 格；下方到旗之前只有紧挨数字的 1 格，旗本身不数；右方到盘边也只有 1 格。三个方向连同数字自己，合起来最多只能看见 4 格。</p>
+      <p>线索 6 的读数是 6，但刚才数出的那些位置合起来最多只能看见 4 格，<strong>所以左边至少还要看见 2 格。</strong></p>
+      <p>左边从紧挨数字的格开始，接着就是标着 A 的格。沿这条方向看过去，遇到第一颗雷就停止；要看见至少 2 格，这两格就都必须位于第一颗雷之前，因而都是空格。<strong>标着 A 的目标格是空。</strong></p>
+      <p class="rule">一般地，选定一个方向后，数字自己与其他三个方向各最多能看见多少格，可以直接对着盘面数出。读数若比这个总数更大，超出的部分就必须由这条方向看见。沿这条方向看过去，不能跳过雷，也不能越过盘边，所以这条方向从紧邻数字开始的前若干格必须全为空；其中原本未定的格都能推出为空。</p>
+    </article>
     <article id="n-zero-color" aria-labelledby="n-zero-color-title">
       <div class="kicker">[N] 相消</div>
       <h2 id="n-zero-color-title">零线索两色雷数相同</h2>
@@ -611,6 +706,138 @@
       <div class="nnet-step">下 0：旗 −1，d 已占满贡献 +2、e 为 0，剩下 <strong>目标格必须贡献 −1</strong>；它是深色单格，所以 <strong>(5,4) 必为雷</strong>，同属下 0 独有的浅色两格被夹到 0，<strong>(5,3)、(5,5) 全空</strong>。</div>
       <p>这就是<strong>多线索颜色相消网络</strong>（算子 <code>n-network-cancel</code>）：先按“被哪几条线索共同看到 × 颜色”把未知格分成组计数；同一条格被多条线索看到时，在各带符号和里同号出现，联立相消；再用每组的容量上界做夹逼。只有当目标格所在组在<strong>所有可行组计数</strong>中都恒为 0 或满额时才定格——满额则整组是雷，0 则整组为空。上图同时展示了两个方向：深色单格被钉成雷、浅色两格被钉成空；把浅深两色对调，带符号和整体变号而绝对值不变，结论对称成立。</p>
       <p class="rule">证书只保存线索、分组、固定偏移与钉定组；校验器从当前盘面独立重算分解并枚举全部可行组计数（带区间剪枝）逐字段比对。图卡不展示两个符号方向，也不罗列排列。线索越多、网络越大时，变量仍是组计数而不是逐格掩码，因此 11 条线索、28 格并集也能在数毫秒内完成。</p>
+    </article>
+    <article id="p-zero" aria-labelledby="p-zero-title">
+      <div class="kicker">[P] 墙 2</div>
+      <h2 id="p-zero-title">零组线索周围全为空</h2>
+      <p class="lead">[P] 数字数周围八格围成的圈上有几组连续的雷；沿圈相邻的雷合为一组，盘外位置算空，整圈全雷也算一组。</p>
+      <p>下图是完整的三乘三小盘。<strong>中心数字为 0，周围八个蓝格能点开吗？</strong> 这里的 0 表示零组雷。</p>
+      <figure class="figure">
+        <div class="example" style="flex-wrap:wrap;justify-content:center;align-items:flex-start">
+          <div><p><strong>推理前</strong></p>
+            <div id="p-zero-before" class="mini-board" style="--n:3" role="img" aria-label="三乘三完整盘。中心为 P 线索 0，周围八格都未定。">
+              <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+              <span class="unknown">?</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">0</span><span class="unknown">?</span>
+              <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+            </div>
+          </div>
+          <div><p><strong>推出后</strong></p>
+            <div id="p-zero-after" class="mini-board" style="--n:3" role="img" aria-label="相同三乘三盘。中心仍是 0，周围八格全被推出为空，用绿框表示。">
+              <span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span>
+              <span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">0</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span>
+              <span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span>
+            </div>
+          </div>
+        </div>
+        <div class="legend-row"><span><i class="lg-unk" aria-hidden="true"></i>蓝底问号未定</span><span><i class="lg-go-safe" aria-hidden="true"></i>绿框空是本步推出</span></div>
+        <figcaption>金框中的 0 是已知安全的线索格。绿框只标本步从未定推出为空的邻格。</figcaption>
+      </figure>
+      <p>圈上只要有雷，就会有一组雷；几颗雷连在一起仍是一组，整圈全雷也有一组。数字要求零组，因此圈上没有雷，<strong>周围八格全为空</strong>。</p>
+      <p class="rule">P 线索为 0 时，它所有盘内邻格都为空。角落、边缘也一样，盘外位置本来就按空处理。</p>
+    </article>
+    <article id="p-odd-open-arc" aria-labelledby="p-odd-open-arc-title">
+      <div class="kicker">[P] 墙 2</div>
+      <h2 id="p-odd-open-arc-title">开弧上的雷空交替</h2>
+      <p class="lead">[P] 数字表示八邻圈上的连续雷有几组；相邻两组必须被空格隔开，盘外按空处理。</p>
+      <p>圈的一部分被已知空格或盘边截开后，剩下首尾不相接的一串邻格叫作<strong>开弧</strong>。下面先看完整的三乘三小盘。<strong>左上角数字 2 周围的三个蓝格，哪些是雷？</strong></p>
+      <figure class="figure">
+        <div class="example" style="flex-wrap:wrap;justify-content:center;align-items:flex-start">
+          <div><p><strong>三格、两组，推理前</strong></p>
+            <div id="p-three-before" class="mini-board" style="--n:3" role="img" aria-label="三乘三完整盘。左上角为 P 线索 2。它的右邻、右下邻、下邻共三个格未定，其余格为空。沿邻圈从右邻到右下邻再到下邻，两端由盘外截开。">
+              <span class="open" style="box-shadow:inset 0 0 0 2px #956018">2</span><span class="unknown">?</span><span class="open">空</span>
+              <span class="unknown">?</span><span class="unknown">?</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="open">空</span>
+            </div>
+          </div>
+          <div><p><strong>推出后</strong></p>
+            <div id="p-three-after" class="mini-board" style="--n:3" role="img" aria-label="相同三乘三盘。数字 2 的右邻、下邻为棕框雷，右下邻为绿框空，沿开弧依次是雷、空、雷。">
+              <span class="open" style="box-shadow:inset 0 0 0 2px #956018">2</span><span class="unknown" style="box-shadow:inset 0 0 0 3px #574524">雷</span><span class="open">空</span>
+              <span class="unknown" style="box-shadow:inset 0 0 0 3px #574524">雷</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span><span class="open">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="open">空</span>
+            </div>
+          </div>
+        </div>
+        <div class="legend-row"><span><i class="lg-safe" aria-hidden="true"></i>浅底空格已知安全</span><span><i class="lg-unk" aria-hidden="true"></i>蓝底问号未定</span><span><i class="lg-go-mine" aria-hidden="true"></i>棕框雷是本步推出</span><span><i class="lg-go-safe" aria-hidden="true"></i>绿框空是本步推出</span></div>
+        <figcaption>沿数字周围的圈，从右邻经过右下邻到下邻，一共只有三格。两端之间经过盘外的空位置，所以不会接成同一组。</figcaption>
+      </figure>
+      <p>要有两组雷，每组至少要有一颗雷，两组之间至少要有一个空格。眼前三格正好够放<strong>一颗雷、一个空格、一颗雷</strong>，所以弧的两个端点是雷，中间为空。</p>
+      <p>这不是只适用于三个格的形状。再看下面另一张完整三乘三小盘。<strong>数字 3 周围五个蓝格，能否用同样理由逐格确定？</strong></p>
+      <figure class="figure">
+        <div class="example" style="flex-wrap:wrap;justify-content:center;align-items:flex-start">
+          <div><p><strong>五格、三组，推理前</strong></p>
+            <div id="p-five-before" class="mini-board" style="--n:3" role="img" aria-label="三乘三完整盘。中心为 P 线索 3。左上、上、右上、右、右下五格未定；左、左下、下三个邻格已知为空，切开了邻圈。">
+              <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+              <span class="open">空</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">3</span><span class="unknown">?</span>
+              <span class="open">空</span><span class="open">空</span><span class="unknown">?</span>
+            </div>
+          </div>
+          <div><p><strong>推出后</strong></p>
+            <div id="p-five-after" class="mini-board" style="--n:3" role="img" aria-label="相同三乘三盘。沿左上、上、右上、右、右下五格，依次推出雷、空、雷、空、雷。原先左、左下、下三个空格保持不变。">
+              <span class="unknown" style="box-shadow:inset 0 0 0 3px #574524">雷</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span><span class="unknown" style="box-shadow:inset 0 0 0 3px #574524">雷</span>
+              <span class="open">空</span><span class="open" style="box-shadow:inset 0 0 0 2px #956018">3</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span>
+              <span class="open">空</span><span class="open">空</span><span class="unknown" style="box-shadow:inset 0 0 0 3px #574524">雷</span>
+            </div>
+          </div>
+        </div>
+        <figcaption>颜色含义与上图相同。弧从左上格开始，沿上方和右方走到右下格；另三个邻格已知为空，两个端点不会绕过它们接成一组。</figcaption>
+      </figure>
+      <p>三组雷至少要三颗雷。第一、第二组之间要有空格，第二、第三组之间也要有空格。眼前只有五格，正好是三颗雷和两个间隔空格。沿左上、上、右上、右、右下走，<strong>依次是雷、空、雷、空、雷</strong>。</p>
+      <p class="rule">一般地，圈上全部可能放雷的位置恰好组成一条开弧，其余邻位都已知为空；若数字为 k，弧恰好有 2k−1 格，那么 k 组各有一颗雷，相邻两组之间恰有一个空格，弧两端都是雷。沿弧从一端走到另一端，雷、空交替。这里 k 表示数字要求的雷组数。</p>
+      <p>弧的两端被空位置隔开，是这条结论的关键。未被切开的整圈会首尾相接，不能直接照此判断。</p>
+    </article>
+    <article id="s-degree-safe" aria-labelledby="s-degree-safe-title">
+      <div class="kicker">[S] 蛇</div>
+      <h2 id="s-degree-safe-title">两个雷邻旁的其余格为空</h2>
+      <p class="lead">[S] 的所有雷组成一条沿上下左右相连、没有分叉或闭环的路径，每颗雷至少有一个、最多有两个正交雷邻；正交只指上下左右，斜角不计。</p>
+      <p>下面是完整的三乘三小盘。<strong>中心旗右边、下边的两个蓝格，能点开吗？</strong></p>
+      <figure class="figure">
+        <div class="example" style="flex-wrap:wrap;justify-content:center;align-items:flex-start">
+          <div><p><strong>推理前</strong></p>
+            <div id="s-degree-before" class="mini-board" style="--n:3" role="img" aria-label="三乘三完整盘。中心、上邻、左邻是三面已知旗，中心右邻和下邻未定，四个角都为空。">
+              <span class="open">空</span><span class="flag">旗</span><span class="open">空</span>
+              <span class="flag">旗</span><span class="flag" style="box-shadow:inset 0 0 0 2px #c98a2e">旗</span><span class="unknown">?</span>
+              <span class="open">空</span><span class="unknown">?</span><span class="open">空</span>
+            </div>
+          </div>
+          <div><p><strong>推出后</strong></p>
+            <div id="s-degree-after" class="mini-board" style="--n:3" role="img" aria-label="相同三乘三盘。中心右邻和下邻都被推出为空，用绿框表示；三面原旗不变。">
+              <span class="open">空</span><span class="flag">旗</span><span class="open">空</span>
+              <span class="flag">旗</span><span class="flag" style="box-shadow:inset 0 0 0 2px #c98a2e">旗</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span>
+              <span class="open">空</span><span class="open" style="box-shadow:inset 0 0 0 3px #175944">空</span><span class="open">空</span>
+            </div>
+          </div>
+        </div>
+        <div class="legend-row"><span><i class="lg-mine" aria-hidden="true"></i>旗是已知雷</span><span><i class="lg-unk" aria-hidden="true"></i>蓝底问号未定</span><span><i class="lg-safe" aria-hidden="true"></i>浅底空格已知安全</span><span><i class="lg-go-safe" aria-hidden="true"></i>绿框空是本步推出</span></div>
+        <figcaption>金框标出本步查看的中心旗。它已经挨着上方、左方两颗雷。</figcaption>
+      </figure>
+      <p>沿中心旗的四条边看，上方和左方已经各有一颗雷。蛇上的一颗雷最多只能有两个正交雷邻，因此右边、下边不能再放雷，<strong>两个蓝格全为空</strong>。</p>
+      <p class="rule">一般地，一颗已知雷恰有两个已知正交雷邻时，其余还未定的正交邻格全为空。这一步只查看该雷与它的正交邻格；两个已知雷邻在此前步骤中推出，也可以使用。</p>
+    </article>
+    <article id="s-only-partner" aria-labelledby="s-only-partner-title">
+      <div class="kicker">[S] 蛇</div>
+      <h2 id="s-only-partner-title">唯一的正交搭档是雷</h2>
+      <p class="lead">[S] 的雷沿上下左右连成一条路径，每颗雷至少有一个正交雷邻；斜角相邻的雷不能作为这里的搭档。</p>
+      <p>下面是完整的两乘两小盘。左上角已插旗，底排两格已知为空。<strong>右上角的蓝格是雷吗？</strong></p>
+      <figure class="figure">
+        <div class="example" style="flex-wrap:wrap;justify-content:center;align-items:flex-start">
+          <div><p><strong>推理前</strong></p>
+            <div id="s-partner-before" class="mini-board" style="--n:2" role="img" aria-label="两乘两完整盘。左上角是已知旗，右上角未定，底排两格已知为空。旗的两个盘内正交邻格是右上未知格和左下空格。">
+              <span class="flag">旗</span><span class="unknown">?</span>
+              <span class="open">空</span><span class="open">空</span>
+            </div>
+          </div>
+          <div><p><strong>推出后</strong></p>
+            <div id="s-partner-after" class="mini-board" style="--n:2" role="img" aria-label="相同两乘两盘。右上角被推出为雷，用蓝底棕框雷字标出，其余已知状态不变。">
+              <span class="flag">旗</span><span class="unknown" style="box-shadow:inset 0 0 0 3px #574524">雷</span>
+              <span class="open">空</span><span class="open">空</span>
+            </div>
+          </div>
+        </div>
+        <div class="legend-row"><span><i class="lg-mine" aria-hidden="true"></i>旗是已知雷</span><span><i class="lg-safe" aria-hidden="true"></i>浅底空格已知安全</span><span><i class="lg-unk" aria-hidden="true"></i>蓝底问号未定</span><span><i class="lg-go-mine" aria-hidden="true"></i>棕框雷是本步推出</span></div>
+        <figcaption>上边、左边已经是盘边。旗的下邻为空，只剩右邻能接上雷蛇。</figcaption>
+      </figure>
+      <p>这面旗至少要挨着一颗正交雷邻。上边、左边都没有格子，下邻已知为空，因此只能由右邻接上，<strong>右上角的蓝格是雷</strong>。</p>
+      <p class="rule">一般地，一颗已知雷还没有已知正交雷邻，盘内正交邻格中只剩一个未定格，其余都为空时，这个唯一候选是雷。前一步已经推出的空格也能作为这里的已知空格。</p>
     </article>
     <article id="x-cross-line" aria-labelledby="x-cross-title">
       <div class="kicker">[X] 十字线变体</div>
