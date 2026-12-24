@@ -1,5 +1,61 @@
 # Roadmap / TODO
 
+## 旧引擎历史包袱：修改收益与必要性
+
+**状态：待实施。** 本节是 2026-12-24 两轮子代理审核的结论：第一轮评估各历史包袱修改的收益与必要性，第二轮独立核对第一轮的事实、优先级和风险。详细差距、样例与验收命令见 [TODO_MINIMAL_PARITY.md](TODO_MINIMAL_PARITY.md)。
+
+### 结论摘要
+
+从“未来添加与维护规则、推理范式”的角度看，最值得优先投入的不是清理全部旧代码，而是先解决两个扩展成本来源：
+
+1. **目标模型只表达单格**：区域/格组目标无法作为公开证明目标，后续范式没有统一载体。
+2. **新增范式需要跨多个硬编码入口接线**：算子注册、候选生成、校验、渲染分派、writer 和偏好分类各自维护清单。
+
+其余大多属于旧兼容层或工程整理，可以延后；但“新范式必须同步渲染/注册”不是可选的 legacy 清理。已停用的复习页简化盘面和 `watcher/` 与证明规则扩展无关，应单独决定去留。
+
+### 逐项审核结论
+
+| 历史包袱 | 审核结论 | 对未来规则/范式的收益 | 必要性 / 优先级 |
+| --- | --- | --- | --- |
+| 目标模型写死单格 `{cell,value}` | 真实，且范围比“入口适配”更大。v2 内部 `generateBoundProof` / `proof_composition` 已能处理格组命题，但公开入口、`proof_certificate.verifyProof` 的目标与反证根、`directGoalSteps`/`pruneDirect`、渲染定理行以及旧战术都读取 `target.cell/value` | 区域/格组目标成为一等目标后，跨事实作差、容量/分区结论才有统一证明载体；否则每个新范式都要另造临时目标格式 | **必须现在做（P0）**。同时给旧单格战术加显式拒绝守卫，避免静默误用区域目标 |
+| 双轨搜索与 v1/v2 证书兼容 | 真实但被初评部分夸大。`atomicOnly` 失败是统一候选缺口，不是兼容层本身；但 v1 仍在生产默认路径（`[N]`/`[X]`、默认 `clue-layout-cases` 等），`legacyCases`/`legacyBounds` 是隔离得比较干净的兼容边界 | 冻结 v1、新范式只落 v2 和统一队列，可避免每加一条规则同时改两代证书；彻底删除兼容层收益有限且风险高 | **下一阶段/可延后清理**。前提是明确“v1 只维护、不扩展”，新范式不写进 `verifyDerive`；等 N/X 迁移到 v2 后再删 |
+| 规则门控和 `verifyDerive` 集中 | 真实是新增规则成本来源，但 `verifyDerive` 只在 v1 路径调用，不能当作新增 v2 范式的主成本。`count_bounds_core` 有大量 `ctx` 变体守卫和 `target.value` 提前返回；一个新规则往往要同时改生成、校验和渲染多处 | 新范式采用“平行新增 v2 路径”，不批量改造专用 tactic，可降低回归面；`target.value` 守卫与雷/区域目标直接相关，应随 P1 处理 | **拆分处理**：`target.value` 守卫随 P1；变体门控属可选整理；**不重写/不表驱动化 `verifyDerive`，不批量迁移旧 tactic** |
+| 中间事实与组合层 | 部分被初评夸大。`count.sum` 生成器、`source-cover-comparison`、`bool.count-combination` 已存在；真实缺口是通用“作差 → 可复用作差蕴含/上界”以及接入统一队列 | 打通后新规则可复用已有事实，不必为每个结构手写专用战术；这是 TODO 最小证据差距的核心 | **必须做（P1a）**，但先盘点已有算子，避免重复实现；补拒绝测试和旋转/平移推广例 |
+| 搜索选择与枚举回退 | 真实。`methodTraits`/`proofMethod` 靠规则类型硬编码；`offer` 也会实际调用战术生成候选。候选池为空时改偏好无效 | 候选生成先到位，再减少对 `局部雷位枚举` 的首选；否则加规则只改排序仍找不到直接链 | **P1b，依赖 P1a**。验收含 `saturation_nested_cases` 与证明文本长度；无直接链仍回退并保留 `selection.unmet` |
+| 验证/渲染/卡片多路径 | 初评称“被夸大”不准确。v2 渲染在 `proof_algebra_view.checkedCountText` 按 op/rule 分派，未知类型直接报错；新增算子/范式必须补适配，并可能增加 `proof_view` writer。legacy 清理本身可随 v1 延后 | 把渲染/解释纳入新范式注册和验收，避免“能校验但讲不清/直接抛错”；这是人类可读证明质量的直接成本 | **随新范式一起做（P1/P2 注册清单）**；单独清理 legacy 渲染可延后 |
+| facade/legacy adapter 耦合 | 轻微。`count_bounds.js` 只是兼容门面，`proof_liar_view` 仍依赖它；`createLegacyCountHandle` 受 v1 门控；`legacySplit` 服务于 v2 内嵌 cases | 基本不阻塞新范式；保持现状比提前拆除更稳 | **可延后/不处理**，随 v1 清理自然消失 |
+| 证据边界与测试口径漂移 | 真实但影响面小。生产入口只读 `input.evidence`，含 `cell5=2` 的测试只是 ctx 级测试；缺口是没有断言证明实际读取/前提线索 ⊆ `evidence`。注意不能只断言 `proof.clues`（`certify` 会复制全部 evidence 线索） | 防止后续规则偷偷使用盘面其他数字，保证最小证据验收可信；合并两份 `evidence→ctx` 解析可避免漂移 | **现在做（并入 P0 回归）**，断言 trace/premises/`rule.clues`；低风险高收益 |
+| 停用功能残留 | 真实但与证明扩展零耦合。复习页简化盘面入口已隐藏但模型/测试保留，旧 `watcher/` 仍在 | 不产生新规则收益 | **可延后**，不要混入证明引擎批次 |
+
+### 审核中已纠正的误判
+
+- 「v2 内部能用格组命题」不等于公开目标、证书反证根、剪枝和渲染已经支持格组目标；P0 工作量包含这些公开路径和旧战术守卫。
+- 「没有生成器产出 `count.sum`」错误：已有 `sum` 生成器，也有 `source-cover-comparison` 和 `bool.count-combination`；缺口应表述为“通用作差 → 可复用中间蕴含/上界未打通”。
+- `verifyDerive` 是 v1 校验路径，不能把它当成新增 v2 范式的主成本；因此不做表驱动化重写。
+- 渲染分派不是纯 legacy 包袱；v2 新算子同样要在 `proof_algebra_view` 和 writer 中提供解释。
+- 没有剖析证据支持把 5–7 秒耗时归因于 `pruneCandidate`；暂不据此安排优化。
+- `legacySplit` 属于 v2 内嵌 cases 的兼容处理，不是 v1 专属。
+
+### 执行顺序与验收边界
+
+1. **第一批（P0，最小且必需）**
+   - 统一目标表示：公开入口、证书目标/反证根、`directGoalSteps`/`pruneDirect`、渲染、`proof_view` 同步支持区域/格组目标；旧单格战术遇非单格目标显式拒绝。
+   - 合并 `searchProof` 与 `proveUnifiedHint` 的 `evidence→ctx` 解析；补最小证据回归：非法目标拒绝、证据只来自 `firstHint.evidence`，断言证明 trace/premises/`rule.clues` 不含未列线索。
+   - 验收：区域目标可生成、可校验、可渲染；7 个单格 fixture 与现有回归通过；`cell5` 不得进入最小证据验收。
+
+2. **第二批（P1a，核心能力）**
+   - 先盘点已有 `count.sum`、`source-cover-comparison`、`bool.count-combination`，再补“通用作差 → 可复用蕴含/上界”并发布为统一事实；补拒绝测试与旋转/平移推广例。
+   - 让容量/分区消费者支持雷目标和中间上界。
+
+3. **第三批（P1b，搜索选择）**
+   - 把新候选接入 `searchProof` 与 `proveUnifiedHint` 共用的发现/队列机制，再调整偏好和方法分类，替换对规则类型的硬编码。
+   - 验收：`atomicOnly` 在最小证据下给出可重放直接链；`{cell:3,value:0}`、雷目标、区域目标不再首选 `局部雷位枚举`；`saturation_nested_cases` 不退化且文本显著缩短；无直接链时保留 `unmet` 回退。
+
+4. **第四批（P2/暂缓）**
+   - 收敛“新增规则的单一注册清单”：理论/算子、生成器、校验器、渲染分支、writer、偏好分类。
+   - 随 v1 迁移清理 legacy 渲染/facade；`test_review_model` 与 `watcher/` 单独决定去留。
+   - 明确不做：重写或表驱动化 `verifyDerive`；批量迁移/删除旧专用 tactic；在 v1 未退役前先改校验器。
+
 ## 简化盘面（复习页）
 
 **状态：已从复习页界面停用，模型和测试暂时保留。**
