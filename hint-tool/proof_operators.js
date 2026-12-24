@@ -8,9 +8,11 @@
 })(typeof self !== 'undefined' ? self : this, function (State, Count, E, Rules, Weighted, Linear, MineRules, Composition,Outside) {
   'use strict';
   const {isCount,body:countContent}=Composition;
-  const MAX_GROUP = 8, WORK = Symbol('work');
+  const MAX_GROUP = 8, LOWER_INTERSECTION_WORK = 2048, CONN_SEPARATOR_WORK = 512,
+    CAPACITY_REMAINDER_WORK = 1024, CONN_SEPARATOR_CANDIDATES = 8,
+    CAPACITY_REMAINDER_CANDIDATES = 4, WORK = Symbol('work');
   const bounds = ['source', 'source-cover', 'project', 'sum', 'remainder', 'reduce-known', 'tight',
-    'partition-tight', 'intersection', 'clique'];
+    'partition-tight', 'intersection', 'conn-separator', 'clique'];
   const derivations = ['count-fill', 'case-count-unit', 'clue-unit', 'triple-unit', 'triple-batch'];
   const legacyBounds = ['implication-cap', 'joint-cap', 'group-switch'];
   const cellsOK = (cells, n) => Array.isArray(cells) && cells.length > 0 && cells.length <= n &&
@@ -71,7 +73,7 @@
     return blocks(ctx).find(b => same(b.slice().sort((a, c) => a - c), sorted)) || null;
   }
   function clueInfo(ctx, st, ref) {
-    if (!ordinary(ctx) || !ref || !Number.isInteger(ref.cell)) return null;
+    if (!ordinary(ctx) || ctx.cancellation || ctx.cross || !ref || !Number.isInteger(ref.cell)) return null;
     const c = ctx.clues?.find(q => q.cell === ref.cell && (ref.value === undefined || q.value === ref.value));
     const all = ctx.adj?.[ref.cell];
     if (!c || !Number.isInteger(c.value) || c.value < 0 || c.value > 8 ||
@@ -93,6 +95,11 @@
     if (ref.scope !== undefined || ref.id !== undefined) return null;
     if (snap.version === 1) return Count.read(ref, ctx, snap.st, new Map());
     if (!ordinary(ctx)) return null;
+    if (ref.kind === 'flag') {
+      if (ref.side !== undefined || !Number.isInteger(ref.cell) || ref.cell < 0 || ref.cell >= snap.st.length ||
+          snap.st[ref.cell] !== 1) return null;
+      return { cells: [ref.cell], side: 'min', value: 1 };
+    }
     if (ref.kind === 'total') {
       if (ref.side !== undefined && ref.side !== 'exact' || !Number.isInteger(ctx.total) ||
           ref.value !== undefined && ref.value !== ctx.total) return null;
@@ -104,6 +111,13 @@
       if (ref.side !== undefined && ref.side !== 'exact') return null;
       const f = clueInfo(ctx, snap.st, ref);
       return f && factOK(f, snap.st.length) ? { cells: f.cells, side: 'exact', value: f.value } : null;
+    }
+    if (ref.kind === 'quad') {
+      if (!ctx.quad || ref.side !== undefined && ref.side !== 'min') return null;
+      const block = E.quadBlock(ctx.N, ref.top);
+      if (!block || block.some(c => snap.st[c] === 1)) return null;
+      const cells = block.filter(c => snap.st[c] === -1);
+      return cells.length ? { cells, side: 'min', value: 1 } : null;
     }
     if (ref.kind === 'triple') {
       if (ref.side !== undefined && ref.side !== 'max') return null;
@@ -138,7 +152,7 @@
     if (p.some(f => !f)) return false;
     const S = mask(b.cells);
     if (r.type === 'source') return p.length === 1 &&
-      ['clue', 'triple', 'capacity', 'total'].includes(r.from[0].kind) &&
+      ['clue', 'quad', 'triple', 'capacity', 'total'].includes(r.from[0].kind) &&
       same(p[0].cells, b.cells) && p[0].side === b.side && p[0].value === b.value;
     if (r.type === 'reduce-known') {
       if (p.length !== 1 || !['bound','prop'].includes(r.from[0].kind)) return false;
@@ -343,6 +357,7 @@
       .map(cell => ({ cell, val: snap.st[cell] }));
     for (const ref of refs) {
       const support = ref.kind === 'clue' ? ctx.adj?.[ref.cell] || [] : ref.kind === 'triple' ? ref.cells :
+        ref.kind === 'quad' ? E.quadBlock(ctx.N, ref.top) || [] :
         ref.kind === 'total' ? snap.st.map((_, c) => c) : [];
       for (const cell of support) if (!reads.some(x => x.cell === cell)) reads.push({ cell, val: snap.st[cell] });
     }
@@ -676,6 +691,11 @@
     const relevant=local?(Number.isInteger(ctx.total) ? snap.st.flatMap((v,c)=>v===-1?[c]:[]) :
       [...new Set([...(ctx.clues||[]).flatMap(q=>ctx.adj[q.cell]),
         ...snap.facts.filter(isCount).flatMap(f=>countContent(f).cells)])]):null;
+    if (ctx.quad) for (const block of E.quadBlocks(ctx.N)) {
+      yield WORK;
+      const origin = { kind: 'quad', top: block[0] }, fact = read(origin, ctx, snap);
+      if (fact) put({ fact, origin });
+    }
     if (ctx.triple) for (const cells of local?localBlocks(ctx,relevant):blocks(ctx)) {
       yield WORK;
       const origin = { kind: 'triple', cells: cells.slice() }, fact = read(origin, ctx, snap);
@@ -953,15 +973,54 @@
       yield* pack(0,0n,0,[]);
     }
   }
-  function* arithmetic(ctx, snap, entries) {
+  function* arithmetic(ctx, snap, entries, target) {
     const usable = entries.filter(e => e.fact.cells.length <= MAX_GROUP && e.fact.cells.every(c => snap.st[c] === -1));
     const primary = usable.filter(e => e.ref || e.parent || e.origin?.kind === 'clue');
     const emitted = new Set(), tasks = [];
+    let lowerIntersectionWork = 0;
     function output(b, r, parents) {
+      if(ctx.conn&&Number.isInteger(target?.cell)&&snap.st[target.cell]===-1&&
+          !b.cells.includes(target.cell)&&
+          !(b.side==='min'&&b.cells.some(c=>(ctx.adj?.[target.cell]||[]).includes(c))))return null;
       const key = JSON.stringify([mathematicalKey(b), r.type, r.via, parents.map(p => mathematicalKey(p.fact))]);
       if (emitted.has(key)) return null;
       emitted.add(key); return emitBound(snap, b, r, parents);
     }
+    // A capacity bound on any proper subset of a lower count gives the
+    // complementary remainder directly, without fixing the subset size.
+    function* capacityRemainders(){
+      let work=0,produced=0,targetCell=target?.cell;
+      const bases=primary.filter(e=>lower(e.fact)).slice().sort((a,b)=>
+        Number(b.fact.cells.includes(targetCell))-Number(a.fact.cells.includes(targetCell))||
+        a.fact.cells.length-b.fact.cells.length||mathematicalKey(a.fact).localeCompare(mathematicalKey(b.fact)))
+        .filter(base=>!usable.some(e=>e!==base&&upper(e.fact)&&
+          (mask(e.fact.cells)&mask(base.fact.cells))!==0n&&base.fact.value-e.fact.value>0));
+      for(const base of bases){
+        const cells=base.fact.cells,L=cells.length;
+        if(L<2)continue;
+        const choices=[];
+        for(let bits=1;bits<(1<<L)-1;bits++){
+          if(work++>=CAPACITY_REMAINDER_WORK)return;
+          yield WORK;
+          const cap=cells.filter((_,i)=>bits&(1<<i)),rest=cells.filter((_,i)=>!(bits&(1<<i)));
+          const value=base.fact.value-cap.length;
+          if(value>0&&value<=rest.length)choices.push({cap,rest,value});
+        }
+        choices.sort((a,b)=>Number(b.rest.includes(targetCell))-Number(a.rest.includes(targetCell))||
+          a.rest.length-b.rest.length||a.value-b.value||a.rest.join(',').localeCompare(b.rest.join(',')));
+        const before=builder(snap);
+        if(choices.some(choice=>before.hasFact({cells:choice.rest,side:'min',value:choice.value})))continue;
+        for(const choice of choices){
+          const fact={cells:choice.rest,side:'min',value:choice.value},build=builder(snap);
+          if(build.hasFact(fact))continue;
+          build.add(fact,{type:'remainder',from:[build.materialize(base),{kind:'capacity',cells:choice.cap}]});
+          yield candidate(build.steps,'remainder-capacity');
+          if(++produced>=CAPACITY_REMAINDER_CANDIDATES)return;
+          break;
+        }
+      }
+    }
+    tasks.push(capacityRemainders());
     // Enumerate disjoint supports, including multi-part subtraction and sums.
     for (const side of ['min', 'max', 'exact']) {
       const role = snap.version === 1 ? f => f.side === side : side === 'min' ? lower : side === 'max' ? upper : equal;
@@ -986,7 +1045,8 @@
         yield WORK;
         const partRole = snap.version === 1 ? f => f.side === 'exact' || f.side === (side === 'min' ? 'max' : side === 'max' ? 'min' : 'exact')
           : side === 'min' ? upper : side === 'max' ? lower : equal;
-        const B = mask(base.fact.cells), parts = usable.filter(e => e !== base && partRole(e.fact) && subset(mask(e.fact.cells), B))
+        const B = mask(base.fact.cells), parts = usable.filter(e => e !== base && partRole(e.fact) &&
+          (side === 'min' ? (mask(e.fact.cells) & B) !== 0n : subset(mask(e.fact.cells), B)))
           .sort((a, b) => (b.fact.cells.length - b.fact.value) - (a.fact.cells.length - a.fact.value) ||
             b.fact.cells.length - a.fact.cells.length || mathematicalKey(a.fact).localeCompare(mathematicalKey(b.fact)));
         function* subtract(start, chosen, used) {
@@ -1073,13 +1133,14 @@
     }
     tasks.push(intersections(0, [], 0n, 0n));
     function* lowerIntersections(start,selected,union,shared){
+      function takeWork(){return ++lowerIntersectionWork<=LOWER_INTERSECTION_WORK;}
       for(let i=start;i<floors.length;i++){
-        yield WORK;
+        if(!takeWork())return;yield WORK;
         const e=floors[i],m=mask(e.fact.cells),U=union|m,S=selected.length?shared&m:m;
         if(Epop(U)>MAX_GROUP||!S||selected.some(p=>mask(p.fact.cells)===m))continue;
         const next=[...selected,e];
         if(next.length>=2)for(const cap of caps){
-          yield WORK;
+          if(!takeWork())return;yield WORK;
           const D=mask(cap.fact.cells),via=next.length===2&&D===U?'union':D===(U^S)?'exclusive':null;
           if(!via)continue;
           if(via==='exclusive'){
@@ -1092,7 +1153,7 @@
           const result=output({cells:e.fact.cells.filter(c=>S&1n<<BigInt(c)),side:'min',value},
             {type:'intersection',via},[...next,cap]);if(result)yield result;
         }
-        if(next.length<3)yield* lowerIntersections(i+1,next,U,S);
+        if(i+1<floors.length)yield* lowerIntersections(i+1,next,U,S);
       }
     }
     tasks.push(lowerIntersections(0,[],0n,0n));
@@ -1188,6 +1249,157 @@
       }
     }
   }
+  function* connSeparatorCandidates(ctx,snap,target){
+    if(!ctx.conn||snap.version!==2||!ordinary(ctx)||!Array.isArray(ctx.adj))return;
+    const sources=[],sourceSeen=new Set();
+    function add(ref,cells,primitive=false){
+      cells=[...new Set(cells)].sort((a,b)=>a-b);
+      if(!cells.length)return;
+      const key=JSON.stringify([ref,cells]);
+      if(sourceSeen.has(key))return;sourceSeen.add(key);sources.push({ref,cells,primitive});
+    }
+    for(const f of snap.facts.filter(isCount)){
+      const origin=f.step?.rule?.type||f.step?.op;
+      const b=countContent(f);
+      if(!lower(b)||b.value<1)continue;
+      const p=State.projectKnown(b,snap);
+      if(!p||p.conflict)continue;
+      add(refOf(f,2),b.cells.filter(c=>snap.st[c]!==0),origin==='source'||origin==='count.source');
+    }
+    for(const clue of ctx.clues||[]){
+      const ref={kind:'clue',cell:clue.cell},b=read(ref,ctx,snap);
+      if(b&&lower(b)&&b.value>0)add(ref,b.cells,true);
+    }
+    for(let cell=0;cell<snap.st.length;cell++)if(snap.st[cell]===1)
+      add({kind:'flag',cell},[cell]);
+    // Keep derived sources ahead of flags and primitive clue counts.
+    const rank=s=>s.primitive?2:s.ref.kind==='flag'?1:0;
+    sources.sort((a,b)=>rank(a)-rank(b)||a.cells.length-b.cells.length||
+      JSON.stringify(a.ref).localeCompare(JSON.stringify(b.ref)));
+    if(sources.length<2)return;
+    const goal=Number.isInteger(target?.cell)&&target.cell>=0&&target.cell<snap.st.length&&
+      snap.st[target.cell]===-1?target.cell:null;
+    // Mine goals need a cut containing the target; safe goals need a cut
+    // outside it, which an existing count remainder can leave empty.
+    const safe=target?.value===0,seed=safe?null:goal;
+    // A cut is most useful to the existing exclusive-intersection rule when
+    // its target-free part can be paid for by one current upper count. This
+    // only focuses discovery; the checker accepts every valid separator.
+    const upperSupports=[],capSeen=new Set();
+    function addSupport(cells,value){
+      cells=[...new Set(cells)].sort((a,b)=>a-b);
+      if(!cells.length||value>=cells.length||seed!==null&&cells.includes(seed))return;
+      const key=cells.join(',');if(!capSeen.has(key)){capSeen.add(key);upperSupports.push(new Set(cells));}
+    }
+    for(const f of snap.facts.filter(isCount)){
+      const b=countContent(f);if(!upper(b))continue;
+      const p=State.projectKnown(b,snap);
+      if(p&&!p.conflict)addSupport(p.cells,p.value);
+    }
+    for(const clue of ctx.clues||[]){
+      const b=read({kind:'clue',cell:clue.cell},ctx,snap);
+      if(b)addSupport(b.cells,b.value);
+    }
+    const focused=cut=>safe&&goal!==null?!cut.includes(goal)&&
+      upperSupports.some(s=>s.has(goal)&&cut.every(c=>s.has(c))):seed===null||!cut.includes(seed)||cut.length===1||
+      upperSupports.some(s=>cut.every(c=>c===seed||s.has(c)));
+    const nextId=Math.max(0,...snap.facts.filter(f=>f.kind==='prop'&&f.scope===snap.scope).map(f=>f.id))+1;
+    const known=builder(snap),emitted=new Set();
+    let work=0;
+    for(let i=0;i<sources.length;i++)for(let j=i+1;j<sources.length;j++){
+      if(work>=CONN_SEPARATOR_WORK)return;
+      let left=sources[i],right=sources[j];
+      // Start next to the goal's source group, rather than cutting off a
+      // distant flag first and spending the cut budget far from its clue.
+      if(safe&&goal!==null&&!left.cells.includes(goal)&&right.cells.includes(goal))
+        [left,right]=[right,left];
+      const blocked=new Set(seed===null?[]:[seed]),pairEmitted=new Set();
+      if(left.ref.kind==='flag'&&right.ref.kind==='flag')continue;
+      if(!left.cells.some(c=>!blocked.has(c))||!right.cells.some(c=>!blocked.has(c)))continue;
+      function shortest(){
+        const goals=new Set(right.cells.filter(c=>!blocked.has(c)));
+        if(!goals.size)return null;
+        const queue=[],prev=new Map();
+        for(const c of left.cells)if(!blocked.has(c)){prev.set(c,null);queue.push(c);}
+        for(let at=0;at<queue.length;at++){
+          const c=queue[at];
+          if(goals.has(c)){
+            const path=[];for(let x=c;x!==null;x=prev.get(x))path.push(x);
+            return path.reverse();
+          }
+          for(const n of ctx.adj[c]||[]){
+            if(blocked.has(n)||snap.st[n]===0||prev.has(n))continue;
+            prev.set(n,c);queue.push(n);
+          }
+        }
+        return null;
+      }
+      function isCut(cells){
+        const old=[...blocked];blocked.clear();cells.forEach(c=>blocked.add(c));
+        const cut=shortest()===null;
+        blocked.clear();old.forEach(c=>blocked.add(c));return cut;
+      }
+      function* walk(){
+        if(work>=CONN_SEPARATOR_WORK||emitted.size>=CONN_SEPARATOR_CANDIDATES)return;
+        work++;yield WORK;
+        const path=shortest();
+        if(!path){
+          let cut=[...blocked].sort((a,b)=>a-b);
+          for(let at=cut.length-1;at>=0;at--){
+            if(cut[at]===seed)continue;
+            const trial=cut.filter((_,index)=>index!==at);
+            if(isCut(trial))cut=trial;
+          }
+          if(!cut.length||seed!==null&&(!cut.includes(seed)||isCut(cut.filter(c=>c!==seed))))return;
+          if(!left.cells.some(c=>!cut.includes(c))||!right.cells.some(c=>!cut.includes(c)))return;
+          const key=cut.join(',');
+          if(pairEmitted.has(key)||emitted.has(key)||!focused(cut))return;
+          const fact={cells:cut,side:'min',value:1};
+          if(known.hasFact(fact))return;
+          pairEmitted.add(key);emitted.add(key);
+          function proposal(){
+            const build=builder(snap),source=s=>s.ref.kind==='clue'?
+              build.materialize({fact:read(s.ref,ctx,snap),origin:s.ref}):s.ref;
+            const premises=[source(left),source(right)];
+            return {build,step:{kind:'operator',op:'count.conn-separator',premises,args:{},
+              claims:[{id:nextId,prop:Composition.count(fact)}],children:[]}};
+          }
+          // Compose the existing remainder while this cut is in hand. The
+          // cut contains a mine, so a containing group with at most one mine
+          // leaves every other cell empty. Each step is still replayed alone.
+          if(safe&&goal!==null)for(const e of projectedEntries(ctx,snap)){
+            if(work++>=CONN_SEPARATOR_WORK)return;
+            yield WORK;
+            const b=e.f;
+            if(!upper(b)||b.value!==1||!b.cells.includes(goal)||!cut.every(c=>b.cells.includes(c)))continue;
+            const rest=b.cells.filter(c=>!cut.includes(c)),out={cells:rest,side:'max',value:0},p=proposal();
+            if(p.build.hasFact(out))continue;
+            const from=p.build.known.get(mathematicalKey(b))||p.build.materialize(
+              mathematicalKey(e.raw)===mathematicalKey(b)?{fact:b,ref:e.ref}:
+                {fact:b,parent:{fact:e.raw,ref:e.ref}});
+            const prefix=p.build.steps.length;
+            p.build.add(out,{type:'remainder',from:[from,{kind:'prop',scope:snap.scope,id:nextId}]});
+            p.build.steps.at(-1).conclusions=rest.map(cell=>({cell,val:0}));
+            yield candidate([...p.build.steps.slice(0,prefix),p.step,...p.build.steps.slice(prefix)],'conn-separator-remainder');
+            // This continuation already settles the goal. Publishing the
+            // same cut alone would reopen it through other fill operators.
+            return;
+          }
+          const p=proposal();
+          yield candidate([...p.build.steps,p.step],'conn-separator');
+          return;
+        }
+        for(const v of path){
+          if(blocked.has(v)||snap.st[v]!==-1)continue;
+          const trial=[...blocked,v];
+          if(!left.cells.some(c=>!trial.includes(c))||!right.cells.some(c=>!trial.includes(c)))continue;
+          blocked.add(v);yield* walk();blocked.delete(v);
+          if(work>=CONN_SEPARATOR_WORK)return;
+        }
+      }
+      yield* walk();
+    }
+  }
   function* discover(ctx, snap, objective, onlyPartitions) {
     if (!ordinary(ctx)) return;
     if (!onlyPartitions) {
@@ -1231,7 +1443,8 @@
       if (out?.length) yield candidate([...build.steps, { kind: 'derive', rule: r, conclusions: out }], 'count-fill');
     } }
     const providers = [capacityPacks(ctx,snap,entries),partitions(ctx, snap, entries),
-      combinationCandidates(ctx,snap,objective?.target,entries),sources(), arithmetic(ctx, snap, entries)];
+      combinationCandidates(ctx,snap,objective?.target,entries),sources(), arithmetic(ctx, snap, entries,objective?.target),
+      connSeparatorCandidates(ctx,snap,objective?.target)];
     while (providers.length) {
       const provider = providers.shift();
       let done = false;
@@ -1267,7 +1480,9 @@
   let nextRecord = 0;
   function generation(ctx, state, objective, session = {}, onlyPartitions = false,registry=Composition.registry) {
     const snap = State.snapshot(state), c = State.context(state);
-    const domain = { type: 'atomic', maxGroup: MAX_GROUP, intersectionCaps: [2, 3],
+    const domain = { type: 'atomic', maxGroup: MAX_GROUP, intersectionGroups: 'variable',
+      budgets: { lowerIntersections: LOWER_INTERSECTION_WORK, connSeparators: CONN_SEPARATOR_WORK,
+        capacityRemainders: CAPACITY_REMAINDER_WORK },
       version: snap?.version, variants: onlyPartitions ? ['partition-tight'] : [...bounds, ...derivations,'bool.count-combination','bool.unique-intersection',
         'bool.implication-cap','bool.anchored-cover',...(c?.outside?['bool.outside-neighbor-cover','bool.outside-mine-edge-cut','bool.outside-mine-gate','implication.outside-mine-gate','implication.outside-safe-gate','bool.outside-corner-cover','bool.outside-path-quota','bool.outside-detour','bool.outside-exit-quota','bool.outside-corner-quota','bool.outside-corner','implication.outside-corner','implication.outside-split-face','count.outside-split-face','count.outside-safe-cut','count.outside-mine-cut']:[])],
       ...(!onlyPartitions&&c?.outside?{outsideCuts:{adjacency:4,maxGroup:c.N*c.N}}:{}),
@@ -1283,7 +1498,7 @@
       const iterators=[discover(c,snap,objective,onlyPartitions),...(!onlyPartitions&&c.outside?[
         ...outsideGoalRecipes.early.map(open),mineEdgeCandidates(c,snap,objective?.target,true),...outsideGoalRecipes.afterEdges.map(open),...outsideGoalRecipes.late.map(open)
       ]:[]),...(!onlyPartitions&&!c.outside&&ordinary(c)?[sameStateCandidates(c,snap,objective?.target)]:[]),
-        ...(!onlyPartitions&&c.domino?[dominoQuotaOverflowCandidates(c,snap,objective?.target)]:[]),
+        ...(!onlyPartitions&&c.domino?[dominoCapacityCandidates(c,snap,objective?.target)]:[]),
         ...(!onlyPartitions?[uniqueCandidates(c,snap)]:[]),...(!onlyPartitions&&ordinary(c)&&c.clues.length>=3?
         [clueCombinations(c,snap,objective?.target)]:[]),...(!onlyPartitions&&(c.outside||snap.facts.some(f=>f.content?.theory==='implication'))?[outsideCandidates(c,snap,true)]:[]),...Object.entries(registry.operators).filter(([,op])=>op.generate&&!onlyPartitions)
         .map(([name,op])=>op.generate(c,snap,objective))];let cursor=0;
@@ -2183,22 +2398,26 @@
       }
     }
   }
-  // [D-E] 统一队列目标配方：复用主搜索同一个 domino-quota-overflow 生成器，
-  // 包装成 v2 原子 operator 步骤；公共检查器在 Composition 注册表中独立重算。
-  function* dominoQuotaOverflowCandidates(ctx,snap,target){
+  // [D] 复用旧规则容量生成器，把 quota-overflow 与 shared-partner-safe
+  // 包装成 v2 原子步骤；公共检查器在 Composition 注册表中独立重算。
+  function* dominoCapacityCandidates(ctx,snap,target){
     if(!ctx.domino || snap.version!==2) return;
     let steps;
     try { steps = Rules.createLocalRules(ctx).capacityCandidates(snap.st); }
     catch(_) { return; }
     let id = 1 + Math.max(0, ...snap.facts.filter(f=>f.kind==='prop'&&f.scope===snap.scope).map(f=>f.id));
     for(const step of steps){
-      if(step?.rule?.type!=='domino-quota-overflow') continue;
       const c = step.conclusions?.[0];
       if(!c) continue;
       if(target && (c.cell!==target.cell || c.val!==target.value)) continue;
-      yield candidate([{kind:'operator',op:'bool.domino-quota-overflow',premises:[],
-        args:step.rule, claims:[{id:id++,prop:Composition.bool(c.cell,c.val)}],children:[]}],
-        'domino-quota-overflow');
+      if(step.rule?.type==='domino-quota-overflow')
+        yield candidate([{kind:'operator',op:'bool.domino-quota-overflow',premises:[],
+          args:step.rule,claims:[{id:id++,prop:Composition.bool(c.cell,c.val)}],children:[]}],
+          'domino-quota-overflow');
+      else if(step.rule?.type==='domino-shared-partner-safe'&&c.val===0&&snap.st[c.cell]===-1)
+        yield candidate([{kind:'operator',op:'bool.domino-shared-partner-safe',premises:[],args:{},
+          claims:[{id:id++,prop:Composition.bool(c.cell,c.val)}],children:[]}],
+          'domino-shared-partner-safe');
     }
   }
   function* groupExitCounts(ctx,snap,cells){

@@ -10,6 +10,8 @@
 
 const P = require('./prover.js');
 const Certificate = require('./proof_certificate.js');
+const { inspectWeightedCapacity } = require('./proof_algebra_view.js');
+const WeightedDifference = require('./proof_weighted_difference_view.js');
 const { directGoalSteps } = Certificate;
 
 const Classification = Object.freeze({
@@ -564,6 +566,10 @@ function auditProof(input, result) {
   const trace = checked.trace;
   const selection = selectEntries(input, proof, trace);
   const records = selection.selectedEntries.map(operatorRecord);
+  const capacityRecords=new Set(records.filter(record=>
+    inspectWeightedCapacity(proof,record.traceEntry.before,record.step)));
+  const differenceRecords=new Set(records.filter(record=>
+    WeightedDifference.inspect(proof,record.traceEntry.before,record.step)));
   const usedOperators = uniq(records.map(record => record.name));
   const assumptions = [];
   const flags = ['formal-verified', 'evidence-boundary-verified'];
@@ -673,6 +679,14 @@ function auditProof(input, result) {
 
   for (const record of records) {
     const { name, step, rule, traceEntry } = record;
+    if(capacityRecords.has(record)){
+      flags.push('weighted-capacity-direct');
+      continue;
+    }
+    if(differenceRecords.has(record)){
+      flags.push('weighted-difference-direct');
+      continue;
+    }
     if (name === 'domino-local-network-fill' && !(rule && Number.isInteger(rule.focus))) {
       operatorAudit.removedLongPropagation = true;
       flags.push('domino-local-network-fill-without-focus');
@@ -841,7 +855,7 @@ function auditProof(input, result) {
     };
   }
 
-  const nonSimple = records.filter(record => !SIMPLE_OPERATORS.has(record.name));
+  const nonSimple = records.filter(record => !SIMPLE_OPERATORS.has(record.name)&&!capacityRecords.has(record)&&!differenceRecords.has(record));
   const nestedChildren = records.some(record =>
     Array.isArray(record.traceEntry.children) && record.traceEntry.children.length > 0);
   if (nestedChildren || nonSimple.length || textAudit.enumeration) {

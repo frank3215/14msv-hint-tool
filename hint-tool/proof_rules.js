@@ -3149,6 +3149,10 @@
       if (!ctx.cross) return '[X] 十字线算子只能用于十字线变体';
       return Cross.verifyStep(ctx, step, st);
     }
+    // N/X 线索读数是带符号差或十字线和，不是普通邻格雷数。总雷数规则与
+    // 已证 count 界不读取物理线索；其余旧 derive 规则在 N/X 下必须停用。
+    if ((ctx.cancellation || ctx.cross) && !['total-unit', 'count-fill'].includes(rule.type))
+      return (ctx.cancellation ? '[N]' : '[X]') + ' 模式不能使用普通线索规则';
     if(rule.type==='triple-pivot-cases') {
       const info=Count.inspectPivotCases(rule,ctx,st,bounds);
       return info&&sameCountConclusions(info.conclusions,concl) ? null : '单格雷空分类、前置约束或局部推导不成立';

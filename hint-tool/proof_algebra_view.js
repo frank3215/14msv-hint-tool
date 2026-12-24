@@ -2,18 +2,139 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
-      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'));
+      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'));
   } else {
     root.HintProofAlgebraView = factory(root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules,
-      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside);
+      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside) {
+})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules) {
   'use strict';
   const { MINE, SAFE, cellsName, valText, adjacentClues, sameCells } = Core;
   const {
     caseBadge, caseCard, caseRegion, escHtml, labeler, renderFigure, conclusionCard, assignmentTitle, lettersList, countWords, sumOf, scaledSum, linearNotation,
     WEIGHTED_GROUP_COLORS, regionToken, FORMULA_COLORS, unitTerms, formulaRegions, formulaDetails,
   } = View;
+
+  function quadCells(ref,N){
+    return ref.cells||[ref.top,ref.top+1,ref.top+N,ref.top+N+1];
+  }
+
+  function countSourceRef(entry){
+    return entry.step.rule?.type==='source'?entry.step.rule.from[0]:
+      entry.step.op==='count.source'?entry.step.premises[0]:null;
+  }
+
+  function entryCount(entry){
+    return entry.step.bound||entry.step.claims?.find(c=>c.prop.theory==='count')?.prop.body;
+  }
+
+  // Presentation only: a single upper/lower group must cover exactly the
+  // complement of the result. An upper bound may first be projected.
+  function simpleRemainderInfo(step,parents){
+    const result=step.bound;
+    if(step.rule?.type!=='remainder'||parents.length!==2||!result?.cells.length||
+      step.presentation||step.rule.replacements?.length||step.args?.formula===true||step.rule.formula===true)return null;
+    const [whole,original]=parents,rest=whole.cells.filter(c=>!result.cells.includes(c));
+    if([whole,original,result].some(p=>!Number.isInteger(p.value)||p.value<0||p.value>p.cells.length||
+      new Set(p.cells).size!==p.cells.length)||result.cells.some(c=>!whole.cells.includes(c)))return null;
+    const full=['min','exact'].includes(whole.side)&&['max','exact'].includes(original.side)&&
+      ['min','exact'].includes(result.side)&&result.value===result.cells.length&&
+      whole.value===original.value+result.cells.length&&
+      rest.every(c=>original.cells.includes(c))&&original.cells.every(c=>!result.cells.includes(c));
+    const empty=['max','exact'].includes(whole.side)&&['min','exact'].includes(original.side)&&
+      ['max','exact'].includes(result.side)&&result.value===0&&whole.value===original.value&&
+      sameCells(rest,original.cells);
+    if(!full&&!empty)return null;
+    const projected=!sameCells(rest,original.cells);
+    return {whole,original,result,projected,part:projected?{cells:rest,side:'max',value:original.value}:original};
+  }
+
+  function simpleRemainderText(api,info,wholeSource,partSource){
+    const {whole,original,part,result,projected}=info;
+    const text=projected?[api.projectCount({source:partSource,whole:original,result:part,plain:true})]:[];
+    text.push(api.deductCount({source:wholeSource,capSource:partSource,whole,parts:[part],result}));
+    return text;
+  }
+
+  function disjointTotalInfo(step,parents){
+    const result=step.bound,[whole,...groups]=parents;
+    if(step.rule?.type!=='remainder'||step.presentation||step.args?.formula===true||step.rule.formula===true||
+      result?.side!=='max'||result.value!==0||
+      !result.cells.length||groups.length<2||whole?.side!=='exact'||whole.value!==groups.length||
+      groups.some(g=>!['min','exact'].includes(g.side)||g.value!==1))return null;
+    const cells=[...result.cells,...groups.flatMap(g=>g.cells)];
+    return new Set(cells).size===cells.length&&new Set(whole.cells).size===whole.cells.length&&
+      cells.length===whole.cells.length&&cells.every(c=>whole.cells.includes(c))?{whole,groups,result}:null;
+  }
+
+  function simpleRemainderCard(proof,step,st,ctx,bounds,number,reference){
+    if(step.kind!=='bound'||ctx.wall||step.rule?.type!=='remainder')return null;
+    const refs=step.rule.from,parents=refs.map(ref=>Count.read(ref,ctx,st,bounds));
+    const info=simpleRemainderInfo(step,parents);
+    if(!info)return null;
+    if(refs[0].kind==='clue')info.whole=Count.read({...refs[0],side:'exact'},ctx,st,bounds);
+    const writer=View.createProofWriter(ctx),card=writer.card({number,before:st,conclusions:step.conclusions||[],
+      describe:api=>{
+        const source=ref=>ref.kind==='clue'?api.clue(ref.cell):ref.kind==='total'?'全盘雷数':
+          ref.kind==='quad'?'[Q] '+api.group(quadCells(ref,ctx.N)):
+          ref.kind==='triple'?api.line(ref.cells):ref.kind==='bound'?`结论 ${reference(ref.id)}`:'格数上界';
+        return {title:step.conclusions?.length?api.conclusionTitle({items:step.conclusions}):api.count(step.bound),
+          text:simpleRemainderText(api,info,source(refs[0]),source(refs[1]))};
+      }});
+    return {writer,card};
+  }
+
+  function connSeparatorSource(premise,before){
+    const ref=premise?.ref,fact=premise?.fact;
+    if(!ref||!fact||!Array.isArray(before))return null;
+    if(ref.kind==='flag'){
+      const cell=ref.cell;
+      if(!Number.isInteger(cell)||cell<0||cell>=before.length||before[cell]!==MINE)return null;
+      return {kind:'flag',cells:[cell],known:[cell]};
+    }
+    if(premise.prop&&premise.prop.theory!=='count')return null;
+    const {cells,side,value}=fact;
+    if(!Array.isArray(cells)||!cells.length||new Set(cells).size!==cells.length||
+      cells.some(c=>!Number.isInteger(c)||c<0||c>=before.length)||
+      !['min','max','exact'].includes(side)||!Number.isInteger(value)||value<0||value>cells.length)return null;
+    const known=cells.filter(c=>before[c]===MINE),unknown=cells.filter(c=>before[c]===-1);
+    if(side==='exact'&&(value<known.length||value>known.length+unknown.length)||
+      side==='min'&&value>known.length+unknown.length||side==='max'&&value<known.length)return null;
+    const lower=side==='max'?known.length:Math.max(known.length,value);
+    if(lower<1)return null;
+    return {kind:'count',cells:cells.filter(c=>before[c]!==SAFE),known,unknown,
+      remaining:{cells:unknown,side,value:value-known.length},fact};
+  }
+
+  function connSeparatorCut(claims,before){
+    const prop=Array.isArray(claims)&&claims.length===1?claims[0]?.prop:null,
+      cut=prop?.theory==='count'?prop.body:null;
+    if(!cut||cut.side!=='min'||cut.value!==1||!Array.isArray(cut.cells)||!cut.cells.length||
+      new Set(cut.cells).size!==cut.cells.length||
+      cut.cells.some(c=>!Number.isInteger(c)||c<0||c>=before.length||before[c]!==-1))return null;
+    return cut;
+  }
+
+  function exclusiveSingleTarget(facts,result){
+    if(!result||result.side!=='min'||result.value!==1||!Array.isArray(result.cells)||
+      result.cells.length!==1||!Array.isArray(facts)||facts.length<3)return null;
+    const groups=facts.slice(0,-1),cap=facts.at(-1),k=groups.length;
+    if(k<2||groups.some(g=>!g||!Array.isArray(g.cells))||!cap||!Array.isArray(cap.cells))return null;
+    const lower=f=>(f.side==='min'||f.side==='exact')&&f.value>=1,
+      upper=f=>(f.side==='max'||f.side==='exact')&&f.value>=0;
+    if(!groups.every(lower)||!upper(cap)||cap.value>=k)return null;
+    const common=groups[0].cells.filter(c=>groups.slice(1).every(g=>g.cells.includes(c)));
+    if(common.length!==1||common[0]!==result.cells[0])return null;
+    const target=common[0],seen=new Set();
+    for(const g of groups)for(const c of g.cells){
+      if(c===target)continue;
+      if(seen.has(c))return null;
+      seen.add(c);
+    }
+    const exclusive=[...seen].sort((a,b)=>a-b);
+    if(!sameCells(cap.cells,exclusive))return null;
+    return {k,target,cap,exclusive};
+  }
 
   function legacyCapText(step,before,ctx,api){
     const rule=step.rule,values=before.slice(),joint=rule.type==='joint-cap';
@@ -39,17 +160,63 @@
     return {title:api.count(step.bound),text};
   }
 
-  function checkedCountText(entry, proof, ctx, api, reference, assumedCells) {
+  function checkedCountText(entry, proof, ctx, api, reference, assumedCells,localSources=new Map()) {
     if(entry.step.kind==='operator'){
       const op=entry.step.op,parents=entry.premises||[],claims=entry.step.claims,
         noAlternation=()=>api.wiki('outside-checkerboard','2×2 不能雷空交错'),
         mineExit=()=>api.wiki('outside-mine-exit','唯一出口'),
         source=ref=>ref.kind==='clue'?api.clue(ref.cell):ref.kind==='triple'?api.line(ref.cells):
+          ref.kind==='quad'?'[Q] '+api.group(quadCells(ref,ctx.N)):
           ref.kind==='capacity'?'格数上界':ref.kind==='total'?'总雷数':reference(ref),
         remaining=f=>({cells:f.cells.filter(c=>entry.before[c]===-1),side:f.side,value:f.value-f.cells.filter(c=>entry.before[c]===MINE).length}),
         citeRemaining=(p,val=MINE)=>api.citeCount({source:source(p.ref),fact:remaining(p.fact),val});
+      if(op==='count.conn-separator'){
+        const cut=connSeparatorCut(claims,entry.before),sides=parents.map(p=>connSeparatorSource(p,entry.before));
+        if(!cut||parents.length!==2||sides.some(side=>!side))
+          throw new Error('连接分隔图卡缺少两侧至少一雷的来源或 min 1 结论');
+        const named=cells=>cells.length===1?api.cell(cells[0]):api.group(cells),text=[],names=[];
+        for(const [i,p] of parents.entries()){
+          const side=sides[i];
+          if(side.kind==='flag'){
+            const name=named(side.cells);names.push(name);text.push(`${name}是已知雷。`);continue;
+          }
+          const rem=side.remaining;
+          if(rem.cells.length&&(rem.side==='min'||rem.side==='exact')&&rem.value>=1){
+            names.push(named(rem.cells));
+            text.push(api.citeCount({source:source(p.ref),fact:rem}));
+          }else{
+            names.push(named(side.cells));
+            text.push(api.citeCount({source:source(p.ref),fact:p.fact}));
+            if(side.known.length)text.push(`${named(side.known)}是已知雷。`);
+          }
+        }
+        const cutName=api.group(cut.cells);
+        text.push(`这两组各有雷。按「${api.wiki('conn-separator','雷路经过分隔组')}」，所有雷必须连通，安全格挡住绕路；`+
+          `从${names[0]}中任一颗雷到${names[1]}的连接雷路，都必须经过${cutName}（起点在${cutName}内也算经过），因此${api.count(cut)}。`);
+        return {title:api.count(cut),text};
+      }
       if(op==='bool.count-implication')return {title:claims.map(c=>api.implicationText(c.prop.body)).join('；'),
         text:claims.map(c=>api.countImplication({source:source(parents[0].ref),fact:parents[0].fact,implication:c.prop.body}))};
+      if(op==='bool.domino-partner-implication'){
+        const info=DominoImplication.inspect(ctx,entry.before,claims[0].prop);
+        if(!info)throw new Error('搭档关系图卡缺少可重算的唯一搭档');
+        const a=api.cell(info.when.cell),b=api.cell(info.then.cell),text=[
+          `[D] 每颗雷恰好有一颗上下左右相邻的雷搭档。${a}的已知空邻格不能作搭档。`];
+        for(const blocked of info.blocked)text.push(
+          `${api.cell(blocked.cell)}紧挨着已知雷${blocked.blockers.map(api.cell).join('、')}，里面的雷会与已有的雷配对，不能再与${a}配对。`);
+        text.push(`${a}因此只剩${b}可作搭档；${a}里的雷必然带出${b}里的雷。`,
+          `这条关系见${api.wiki('domino-only-partner','雷格只剩一个搭档')}。`);
+        return {title:`${a}里的雷必然带出${b}里的雷`,text};
+      }
+      if(op==='bool.domino-shared-partner-safe'){
+        const local={...ctx,n:ctx.N*ctx.N,facts:entry.before},
+          item=claims[0].prop.body,legacy=Rules.createLocalRules(local).capacityCandidates(entry.before).find(s=>
+          s.rule?.type==='domino-shared-partner-safe'&&s.conclusions.length===1&&
+          s.conclusions[0].cell===item.cell&&s.conclusions[0].val===item.val&&
+          Rules.verifyDerive(local,s,entry.before,new Map())===null);
+        if(!legacy)throw new Error('共享搭档图卡缺少已校验的局部关系');
+        return api.dominoSharedPartnerSafe(legacy.rule);
+      }
       if(op==='bool.transitive')return {title:api.implicationText(claims[0].prop.body),text:[api.chainImplications({
         sources:parents.map(p=>source(p.ref)),first:parents[0].prop.body,second:parents[1].prop.body})]};
       if(op==='bool.apply')return {title:api.conclusionTitle({items:Composition.claimAssignments(claims)}),text:[api.applyImplication({
@@ -66,7 +233,8 @@
         return {title:api.conclusionTitle({items:[item]}),text:[
           w.rest.length?quota+
             `除${group}外，只剩${api.group(w.rest)}这 ${w.rest.length} 格，所以${group}中至少有 ${w.need-w.rest.length} ${item.val?'颗雷':'个空格'}。`:quota,
-          ...links.map((l,i)=>`由${source(routes[i].ref)}，${api.implicationText(l)}。`),api.concludeCells({items:[item]})]};
+          ...links.map((l,i)=>`由${source(routes[i].ref)}，${api.implicationText(l)}。`),
+          `${group}中必有的${item.val?'雷':'空格'}，在${api.cell(item.cell)}本身或带出${api.cell(item.cell)}中的${item.val?'雷':'空格'}，所以${api.conclusionTitle({items:[item]})}。`]};
       }
       if(op==='bool.one-mine-layouts'){
         const p=parents[0],r=Composition.oneMineLayouts(ctx,entry.before,p.fact);
@@ -396,24 +564,53 @@
       }
       const step=entry.step,b=step.claims.find(c=>c.prop.theory==='count')?.prop.body;
       return checkedCountText({...entry,step:{kind:b?'bound':'derive',bound:b,rule:{...step.args,type:entry.variant,from:step.premises}},
-        assignments:entry.assignments||Composition.claimAssignments(step.claims)},proof,ctx,api,reference,assumedCells);
+        assignments:entry.assignments||Composition.claimAssignments(step.claims)},proof,ctx,api,reference,assumedCells,localSources);
     }
     const { step, before, premises: resolved = [], assignments = [] } = entry;
     const rule = step.rule, result = step.bound;
     const parents = resolved.slice(0, [].concat(rule.from || []).length);
     const text = [], assumed = new Set(assumedCells);
     let titleOverride;
-    const count = fact => fact.cells.length ? api.count(fact) : `空区域的雷数为 ${fact.value}`;
+    const count = fact => {
+      const goal=ctx.target?.cell;
+      if(fact.cells.length>1&&fact.cells.includes(goal))
+        return `${api.cell(goal)}、${api.group(fact.cells.filter(c=>c!==goal))}${countWords(fact)}`;
+      return fact.cells.length?api.count(fact):`空区域的雷数为 ${fact.value}`;
+    };
     const source = ref => {
+      const local=localSources.get(scopedFactKey({...ref,scope:ref.scope??entry.scope}));
+      if(local&&countSourceRef(local))return source(countSourceRef(local));
       if (ref.kind === 'clue') return api.clue(ref.cell);
+      if (ref.kind === 'quad') return '[Q] '+api.group(quadCells(ref,ctx.N));
       if (ref.kind === 'triple') return api.line(ref.cells);
       if (ref.kind === 'capacity') return '格数上界';
       if (ref.kind === 'total') return '总雷数';
       return reference(ref);
     };
     const cite = ({ ref, fact }) => {
+      const local=localSources.get(scopedFactKey({...ref,scope:ref.scope??entry.scope}));
+      const prior=local&&entryCount(local);
+      if(prior&&sameCells(prior.cells,fact.cells)&&prior.side===fact.side&&prior.value===fact.value)return;
+      if(ref.kind==='quad'){
+        const square=quadCells(ref,ctx.N),safe=square.filter(c=>before[c]===SAFE),
+          mines=square.filter(c=>before[c]===MINE);
+        text.push(`按 [Q]，每个 2×2 方块至少有一颗雷。${api.group(square)}是这样的方块。`+
+          (safe.length?`其中${api.group(safe)}已知是空。`:'')+
+          (mines.length?`其中${api.group(mines)}是已知雷。`:'')+
+          (fact.cells.length?`其余未知格${api.group(fact.cells)}${countWords(fact)}。`:''));
+        return;
+      }
+      if(ref.kind==='total'){
+        text.push(`全盘未知格只剩 ${fact.value} 颗雷。`);return;
+      }
       if (ref.kind === 'clue' && fact.side === 'exact' && fact.cells.length) {
         const mines = ctx.adj[ref.cell].filter(c => before[c] === 1);
+        if(fact.cells.length>1&&fact.cells.includes(ctx.target?.cell)){
+          text.push(`${api.clue(ref.cell)}读数为 ${ctx.clues.find(c=>c.cell===ref.cell).value}，`+
+            (mines.length?`旁边已有${mines.map(api.cell).join('、')}这些雷，`:'')+
+            `剩余的${count(fact)}。`);
+          return;
+        }
         text.push(api.clueDebit({ clue: ref.cell, value: ctx.clues.find(c => c.cell === ref.cell).value,
           known: mines.filter(c => proof.facts[c] === 1),
           assumed: mines.filter(c => proof.facts[c] !== 1 && assumed.has(c)),
@@ -421,6 +618,14 @@
       } else text.push(fact.cells.length ? api.citeCount({ source: source(ref), fact }) : `由${source(ref)}，${count(fact)}。`);
     };
     const facts = parents.map(p => p.fact);
+    const simple=step.kind==='bound'?simpleRemainderInfo(step,facts):null;
+    if(simple)return {title:assignments.length?api.conclusionTitle({items:assignments}):count(result),
+      text:simpleRemainderText(api,simple,source(parents[0].ref),source(parents[1].ref))};
+    const total=step.kind==='bound'?disjointTotalInfo(step,facts):null;
+    if(total&&source(parents[0].ref)==='总雷数')
+      return {title:assignments.length?api.conclusionTitle({items:assignments}):count(result),text:[
+        `全盘未知格只剩 ${total.whole.value} 颗雷。${total.groups.map(g=>api.group(g.cells)).join('、')}各至少有一颗雷，且互不重叠。`+
+        `这些雷全在这 ${total.groups.length} 组中，所以${result.cells.map(c=>api.cell(c)+'是空').join('、')}。`]};
     if(step.kind==='bound'&&rule.type==='remainder'&&result.side==='exact'&&result.value===1&&parents.length===2&&
       facts[1].value>0&&parents.every(p=>p.ref.kind==='clue'&&ctx.adj[p.ref.cell].every(c=>before[c]!==1)))
       return {title:count(result),text:[api.deductCount({source:source(parents[0].ref),partSource:source(parents[1].ref),
@@ -449,9 +654,16 @@
         text.push(`各分区互不重叠且完整覆盖${api.group(facts[0].cells)}；各分区上界之和等于整体雷数 ${facts[0].value}，` +
           `所以每部分都达到其上界，${count(result)}。`);
       } else if (rule.type === 'intersection') {
-        if (rule.via === 'exclusive') text.push(...(result.side === 'min'
-          ? api.sharedDeficit({ groups: facts.slice(0, -1), cap: facts.at(-1), result })
-          : [api.sharedUpper({ caps: facts.slice(0, -1), floor: facts.at(-1), result })]));
+        if (rule.via === 'exclusive') {
+          const single=result.side==='min'?exclusiveSingleTarget(facts,result):null;
+          if(single){
+            const target=api.cell(single.target);
+            text.push(`这几组各要一颗雷；独有格${api.group(single.exclusive)}最多只有 ${single.cap.value} 颗雷，`+
+              `给不齐这 ${single.k} 组，剩下必须落在唯一共有格${target}，所以${target}是雷。`);
+          }else text.push(...(result.side === 'min'
+            ? api.sharedDeficit({ groups: facts.slice(0, -1), cap: facts.at(-1), result })
+            : [api.sharedUpper({ caps: facts.slice(0, -1), floor: facts.at(-1), result })]));
+        }
         else text.push(`两区域相加会重复计入交集；扣除并集上界，得到${count(result)}。`);
       } else if (rule.type === 'clique') text.push(`区域内任意两格都不能同时有雷，因此${count(result)}。`);
       else if (rule.type === 'source-cover') {
@@ -721,10 +933,31 @@
             }
             return {title,text:segment.slice(0,-1).flatMap(item=>checkedCountText({...item,assignments:traceAssignments(item)},proof,ctx,api,r=>reference(r,descriptor),assumed).text)};
           }
-          const content = segment.map(item => checkedCountText({ ...item, assignments: traceAssignments(item) }, proof, ctx, api,
-            ref => reference(ref, descriptor), assumed));
+          const localSources=new Map(),remember=item=>{
+            if(countSourceRef(item))for(const fact of item.facts||[])
+              localSources.set(scopedFactKey({...fact,scope:fact.scope??item.scope}),item);
+          };
+          const last=segment.at(-1),lastFacts=last.premises.map(p=>p.fact),
+            lastStep=last.step.kind==='operator'?{...last.step,bound:entryCount(last),rule:{type:last.variant}}:last.step,
+            simple=simpleRemainderInfo(lastStep,lastFacts),
+            wholeRef=last.premises[0]?.ref,
+            wholeSource=wholeRef&&segment.slice(0,-1).find(item=>(item.facts||[]).some(fact=>
+              scopedFactKey({...fact,scope:fact.scope??item.scope})===
+              scopedFactKey({...wholeRef,scope:wholeRef.scope??last.scope}))),
+            total=(wholeRef?.kind==='total'||wholeSource&&countSourceRef(wholeSource)?.kind==='total')&&
+              disjointTotalInfo(lastStep,lastFacts),
+            sourcesOnly=segment.slice(0,-1).every(item=>countSourceRef(item));
+          if(sourcesOnly&&(simple||total))segment.slice(0,-1).forEach(remember);
+          const content = segment.flatMap(item=>{
+            if(sourcesOnly&&item!==last&&countSourceRef(item)&&
+              (simple||total&&countSourceRef(item).kind==='total'))return [];
+            const result=checkedCountText({ ...item, assignments: traceAssignments(item) }, proof, ctx, api,
+              ref => reference(ref, descriptor), assumed,localSources);
+            remember(item);return [result];
+          });
           return { title: content.at(-1).title, text: content.flatMap(c => c.text) };
         });
+        descriptor.entries=segment;
         segment.forEach(item => bind(item, descriptor));
       }
       if (node.finish.type === 'conflict') {
@@ -751,6 +984,9 @@
       card.opts.assumedCells = descriptor.assumed;
       card.scope = descriptor.node.scope; card.role = descriptor.role;
       card.before = descriptor.before.slice();
+      card.opts.quadTops=[...new Set((descriptor.entries||[])
+        .flatMap(e=>e.step.rule?.from||e.step.premises||[]).filter(ref=>ref.kind==='quad')
+        .map(ref=>ref.top??Math.min(...ref.cells)))];
       return card;
     });
     return { writer, cards };
@@ -922,6 +1158,12 @@
     const reference=ref=>ref.kind==='clue'?null:number+ref.id-1;
     const cards=rule.premises.map((s,i)=>writer.card({number:number+i,before:st,describe:r=>{
       const parents=s.rule.from.map(ref=>Count.read(ref,ctx,st,info.prior)),text=[];
+      if(s.rule.type==='source'||s.rule.type==='remainder'&&parents.length===1&&
+        sameCells(parents[0].cells,s.bound.cells)&&parents[0].side===s.bound.side&&parents[0].value===s.bound.value){
+        const ref=s.rule.from[0],source=ref.kind==='clue'?r.clue(ref.cell):ref.kind==='total'?'全盘雷数':
+          ref.kind==='triple'?r.line(ref.cells):`结论 ${reference(ref)}`;
+        return {title:r.count(s.bound),text:r.citeCount({source,fact:s.bound})};
+      }
       for(const ref of s.rule.from)if(ref.kind==='clue') {
         const q=ctx.clues.find(q=>q.cell===ref.cell),adj=ctx.adj[ref.cell];
         text.push(r.clueDebit({clue:q.cell,value:q.value,known:adj.filter(c=>st[c]===1),unknown:adj.filter(c=>st[c]===-1)}));
@@ -931,10 +1173,10 @@
       return {title:r.count(s.bound),text};
     }}));
     cards.push(writer.card({number:number+cards.length,before:st,conclusions:step.conclusions,
-      reserved:rule.groups.map((g,i)=>({cells:g.cells,color:i?'violet':'gold'})),describe:r=>{
+      reserved:rule.groups.map((g,i)=>({cells:g.cells,color:['gold','violet','mint','rose','indigo','lime','blue','orange'][i%8]})),describe:r=>{
         const text=[r.citeCount({source:`结论 ${reference(rule.from)}`,fact:info.fact}),r.fullGroupDemand({fact:info.fact,groups:rule.groups.map(g=>g.cells)})];
         for(const g of rule.groups) {
-          text.push(`若${r.group(g.cells)}全为雷：`);
+          text.push(`${r.group(g.cells)}全是雷会推出以下关系：`);
           const values=st.slice();g.cells.forEach(c=>values[c]=1);
           for(const t of g.trace) {
             if(t.ref.kind==='triple')text.push(r.tripleEmpty({line:t.ref.cells,mines:t.ref.cells.filter(c=>values[c]===1),empty:t.cells[0],known:t.ref.cells.filter(c=>st[c]===1),nameKnown:true}));
@@ -948,8 +1190,8 @@
             t.cells.forEach(c=>values[c]=t.val);
           }
         }
-        text.push('至少一组全为雷，两组全雷均推出同一结论。',r.concludeCells({items:step.conclusions}));
-        return {title:'绿框必为空',text};
+        text.push('至少一组全是雷，每组全雷都带出同一结论。',r.concludeCells({items:step.conclusions}));
+        return {title:r.conclusionTitle({items:step.conclusions}),text};
       }}));
     return cards;
   }
@@ -1735,6 +1977,81 @@
     return [ordinary.length && sum(ordinary), grey.length && scaledSum(grey, 2, sum)].filter(Boolean).join(' + ') || '0';
   }
 
+  // Display/audit recognition only. Every declared assignment must follow
+  // directly from this clue and the state before this step, without using
+  // another assignment from the same step or an intermediate weighted count.
+  function inspectWeightedCapacity(ctx, before, step) {
+    const r=step?.rule,items=step?.conclusions,N=ctx.N;
+    if(!ctx.multi||ctx.liar||ctx.wall||ctx.cross||ctx.cancellation||
+      !Number.isInteger(N)||N<1||before?.length!==N*N||
+      !Array.isArray(items)||!items.length||
+      new Set(items.map(x=>x?.cell)).size!==items.length)return null;
+    let source;
+    if(step.kind==='weighted-count'&&r?.type==='weighted-balance'){
+      if(r.minus!=null||!Array.isArray(r.subtract)||r.subtract.length)return null;
+      const count=step.count;
+      if(!Array.isArray(count?.cells)||count.cells.length!==items.length||
+        new Set(count.cells).size!==count.cells.length||
+        !items.every(x=>count.cells.includes(x?.cell)))return null;
+      source=r.clue;
+    }else if(step.kind==='derive'&&r?.type==='weighted-clue-unit'){
+      if(items.length!==1)return null;
+      source=r.clue?.cell;
+    }else return null;
+    const clue=ctx.clues?.find(c=>c.cell===source);
+    if(!clue||!Number.isInteger(clue.value)||before[source]!==SAFE||
+      r.type==='weighted-clue-unit'&&r.clue.value!==clue.value)return null;
+    const neighbors=Core.buildAdj(N)[source];
+    if(!neighbors||neighbors.some(c=>![-1,SAFE,MINE].includes(before[c])))return null;
+    const weight=c=>Weighted.weight(N,c),known=neighbors.filter(c=>before[c]===MINE),
+      unknown=neighbors.filter(c=>before[c]===-1),
+      knownPoints=known.reduce((sum,c)=>sum+weight(c),0),
+      need=clue.value-knownPoints,capacity=unknown.reduce((sum,c)=>sum+weight(c),0);
+    // Feasibility is a precondition of the elementary capacity comparison.
+    // Weight-1 cells fill every gap between the even weight-2 contributions.
+    if(need<0||need>capacity||!unknown.some(c=>weight(c)===1)&&need%2)return null;
+    const conclusions=[];
+    for(const x of items){
+      if(!x||!Number.isInteger(x.cell)||!unknown.includes(x.cell)||![SAFE,MINE].includes(x.val))return null;
+      const w=weight(x.cell),other=unknown.filter(c=>c!==x.cell),otherCapacity=capacity-w;
+      if(x.val===SAFE?need>=w:need<=otherCapacity)return null;
+      conclusions.push({cell:x.cell,val:x.val,weight:w,other,otherCapacity});
+    }
+    if(step.kind==='weighted-count'&&step.count.value!==
+      conclusions.reduce((sum,x)=>sum+x.weight*x.val,0))return null;
+    return {clue,known,knownPoints,unknown,need,conclusions};
+  }
+
+  function weightedCapacityCard(ctx, before, step, number) {
+    const info=inspectWeightedCapacity(ctx,before,step);
+    if(!info)return null;
+    const writer=View.createProofWriter(ctx),items=step.conclusions;
+    const card=writer.card({number,before,conclusions:items,css:'pweighted pweighted-capacity',
+      describe:api=>{
+        const {clue,known,knownPoints,need,conclusions}=info,text=[];
+        text.push(known.length
+          ? `${api.clue(clue.cell)}（读数 ${clue.value}）看到的已知雷${api.group(known)}已占 ${knownPoints} 点，未知邻格还需 ${need} 点。`
+          : `${api.clue(clue.cell)}（读数 ${clue.value}）的未知邻格合计只能计 ${need} 点。`);
+        for(const w of [1,2]){
+          const safe=conclusions.filter(x=>x.val===SAFE&&x.weight===w);
+          if(!safe.length)continue;
+          const named=safe.map(x=>api.cell(x.cell)).join('、');
+          text.push(need===0
+            ? `线索周围已经有足够的雷，${named}都是空格。`
+            : `染色格${named}有雷就计 2，线索只剩 1，所以这些格都是空格。`);
+        }
+        for(const x of conclusions.filter(x=>x.val===MINE)){
+          text.push(x.other.length
+            ? `除${api.cell(x.cell)}外，其余未知邻格${api.group(x.other)}即使全是雷，也至多计 ${x.otherCapacity} 点，仍不够线索所需的 ${need} 点。${api.concludeCells({items:[x]})}`
+            : `${api.cell(x.cell)}是唯一的未知邻格，线索还需要雷，所以${api.cell(x.cell)}是雷。`);
+        }
+        if(conclusions.some(x=>x.val===SAFE))text.push(`所以${items.filter(x=>x.val===SAFE)
+          .map(x=>api.cell(x.cell)+'是空').join('、')}。`);
+        return {title:items.map(x=>api.conclusionTitle({items:[x]})).join('，'),text};
+      }});
+    return {card,writer};
+  }
+
   function describeWeightedStep(N, step, info, nameCell, nameClue, br, reference = id => id) {
     const { left, right, original, eq, used, projection: p } = info;
     const { cells, value } = step.count;
@@ -1887,6 +2204,8 @@
   }
 
   function renderWeightedCard(proof, step, st, assumedCells, ctx, established, lab, clueLabels, number, reference) {
+    const readable=weightedCapacityCard(ctx,st,step,number);
+    if(readable)return readable.writer.html(proof,[readable.card],assumedCells);
     const info = Weighted.inspect(step, ctx, st, established);
     const clues = [info.left, info.right].filter(Boolean);
     const badges = new Map(clues.map(c => [c.cell, clueLabels.get(c.cell)]));
@@ -2161,6 +2480,8 @@
   }
 
   function describeCountStep(step, ctx, st, bounds, nameCells, nameClue, nameResult, nameSum, br, region, reference = id => id) {
+    const simple=simpleRemainderCard(ctx,step,st,ctx,bounds,1,reference);
+    if(simple)return simple.card.text.replace(/<br>/g,' ').replace(/<[^>]*>/g,'');
     if(step.presentation?.type==='shared-demand-conclusion') {
       const parents=step.rule.from.map(r=>Count.read(r,ctx,st,bounds)),groups=parents.slice(0,-1),cap=parents.at(-1),need=groups.reduce((n,p)=>n+p.value,0);
       return `各区域分别计数，合计至少需要 ${need} 份雷计数；共有区域之外至多提供 ${cap.value} 份，因此至少 ${need-cap.value} 份必须来自共有区域。`+
@@ -2614,6 +2935,8 @@
   }
 
   function renderCountCard(proof, step, st, assumedCells, ctx, bounds, number, reference) {
+    const simple=simpleRemainderCard(proof,step,st,ctx,bounds,number,reference);
+    if(simple)return simple.writer.html(proof,[simple.card],assumedCells);
     if(proof.root.steps.some(s=>['shared-demand-conclusion','balanced-capacity'].includes(s.presentation?.type))) {
       const {card,writer}=sharedCountCard(proof,step,st,ctx,bounds,number,reference);
       return writer.html(proof,[card],assumedCells);
@@ -3236,7 +3559,7 @@
 
   return { unifiedProofCards, renderUnifiedProofHtml, renderUnifiedProofText, overlapCaseCards, renderOverlapCases, renderTripleBatchCard, renderCountConflictCard, localRelayPanels, renderLocalRelayCard, renderDeficitCoverCard, describeExactPartition, describeTripleForward, renderTripleForwardCard, describeTripleClique, renderTripleCliqueCard, describeTriplePack, renderTriplePackCard, describeTripleCover, renderTripleCoverCard, describeLinearStep, renderLinearCard, describeWholeMineQuota,
     describeWeightedCombination, describeMineCover, coverCells, linearCoverQuota, renderMineFactCard,
-    describeWeightedStep, renderWeightedCard, isWeightedStep, isParityStep, describeParityStep,
+    inspectWeightedCapacity, weightedCapacityCard, describeWeightedStep, renderWeightedCard, isWeightedStep, isParityStep, describeParityStep,
     renderParityCard, parityOutcome, describeWeightedOverlap, plainOverlapRegion, renderWeightedOverlapCard,
     describeClueDiff, describeQuadDiffCover, describeQuadQuotaConflict, describeCountStep,
     differenceCapacityCards, dominoClosureCards, pairCoverCards, countDerivationCard, deficitCoverCards, exclusiveCountCards, renderExclusiveCounts, simpleRefutationCard, exactGroupCoverCards, renderExactGroupCover, partitionPackCards, renderPartitionPack, totalCapacityCards, renderTotalCapacity, layoutCaseCards, renderLayoutCases, tripleForwardCard, jointCountCard, sharedCountCard, renderCountCard };

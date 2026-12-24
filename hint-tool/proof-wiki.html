@@ -48,9 +48,11 @@
 <div class="shell">
   <nav aria-label="条目目录"><h1>推理 Wiki</h1>
     <a href="#vanilla-adjacent-difference"><small>[V]</small>　相邻作差</a>
+    <a href="#conn-separator"><small>[C]</small>　雷路经过分隔组</a>
     <a href="#conn-gate-quota"><small>[C]</small>　窄口与重叠通道</a>
     <a href="#domino-partner-capacity"><small>[D]</small>　搭档唯一与三格容量</a>
     <a href="#domino-partner-starvation" style="margin-inline-start:1.5em;font-size:.9em">一对相邻格为什么至多一雷：强行配对会把别的雷“饿”到没有搭档</a>
+    <a href="#domino-only-partner"><small>[D]</small>　雷格只剩一个搭档</a>
     <a href="#domino-shared-partner"><small>[D]</small>　共享搭档候选</a>
     <a href="#domino-path-shield"><small>[D]</small>　路径护盾：链端二路径封格</a>
     <a href="#domino-run-two-seal"><small>[D]</small>　三连恰二封印</a>
@@ -77,6 +79,25 @@
         <span class="open">空</span><span class="open">1</span><span class="open">2</span><span class="open">空</span></div>
         <figcaption>用手遮住 C、D：不论这两格里有几颗雷，两个数字看到的都是同一批。现在只比较 A 和 B。</figcaption></figure>
       <p>1 单独看到 A，2 单独看到 B。2 比 1 多看到一颗雷，这颗雷只能在 B，而且 A 不能也有雷。因此 <strong>B 是雷，A 是空格</strong>。C、D 仍不用区分。</p>
+    </article>
+    <article id="conn-separator">
+      <div class="kicker">[C] 八连通</div>
+      <h2>雷路经过分隔组</h2>
+      <p>[C] 要求所有雷连成一片，横、竖、斜着相邻都算连接。数字数周围八格的雷。下面是完整的 5×5 小棋盘：蓝格的问号表示未翻开，浅灰格已知安全，旗是已知雷。橙色高亮格为什么一定有雷？</p>
+      <figure class="figure">
+        <div class="mini-board" style="--n:5" role="img" aria-label="第一行依次为两个蓝色问号、橙色高亮问号、一个问号、已知旗。第二行第一个格是数字1，其余四格为空。后三行全部为空。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown" style="background:#f4e4be;color:#573c1c;outline:2px solid #956018">?</span><span class="unknown" style="background:#eceff2;color:#4b5563">?</span><span class="flag">⚑</span>
+          <span class="open">1</span><span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span>
+          <span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span>
+          <span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span>
+          <span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span><span class="open" aria-label="已知空格"></span>
+        </div>
+        <figcaption>数字 1 只看到左端两个蓝格，所以这两格中恰有一颗雷。右端旗是另一颗已知雷。所有已知空格挡住了顶行之外的绕路。</figcaption>
+      </figure>
+      <p>蓝格中的那颗雷必须接到右端旗。沿途只有顶行可以走，雷路必经橙色高亮格，所以<strong>高亮格是雷</strong>。高亮格与旗之间的问号格同样有雷。整条推导不用区分两个蓝格中哪一格有雷。</p>
+      <p>有些格子挡在两组之间，所有连接路线都必须经过它们，这些格子组成<strong>分隔组</strong>。在这个例子中，橙色高亮格独自形成分隔组。它的位置和整个棋盘上的空格让人可以直接检查：从蓝格到旗没有任何绕路。</p>
+      <p class="rule">通用结论：两组都已知至少有一颗雷；连接两组中雷的路必经某个分隔组。所有雷必须连通，因此分隔组至少有一颗雷。两组不必先确定具体的雷格，“至少一雷”也可以是此前已证的事实。</p>
+      <p>起点和终点也算雷路经过的格子，因此已知有雷的两组可以与分隔组重叠。分隔组有多格时，结论只是这组至少有一颗雷；分隔组只有一格时，这格就是雷。这个现象与顶边、盘面大小或固定形状无关。</p>
     </article>
     <article id="conn-gate-quota">
       <div class="kicker">[C] 八连通</div>
@@ -373,6 +394,24 @@
       </figure>
       <p class="rule">适用条件（生产算子 <code>domino-partner-cap-mine</code>，校验器逐格重算）：存在一条主线索，其未知邻被拆成若干互不相交的相邻对，每对都带一个可重放的见证——要么端点除伙伴外正交贴着一面已知旗（接触型），要么存在上面这种“封死—候选恰一—桥接—出口无搭档”的饥饿链；去掉目标格后，这些对按每对一颗、其余自由格每格一颗所能容纳的雷数，仍严格少于主线索扣除已知雷后的剩余名额，则目标格必为雷。整个过程只数搭档与名额，不枚举摆法，也不读全盘总雷数。</p>
     </article>
+    <article id="domino-only-partner" aria-labelledby="domino-only-partner-title">
+      <div class="kicker">[D] 多米诺</div>
+      <h2 id="domino-only-partner-title">雷格只剩一个搭档</h2>
+      <p class="lead">每颗雷恰好有一颗上下左右相邻的雷，两个格组成一块多米诺；斜着相邻不算搭档。</p>
+      <figure class="figure">
+        <div class="mini-board" style="--n:4" role="img" aria-label="四乘四小棋盘。金色未知格右边是蓝色未知格，下边是另一未知格。下边未知格再往下有一颗旗子，旗子右边还有未知格。其余格均已翻开为空。">
+          <span class="open"></span><span class="open"></span><span class="open"></span><span class="open"></span>
+          <span class="open"></span><span class="unknown" style="background:#f4e4be;box-shadow:inset 0 0 0 2px #956018">?</span><span class="unknown" style="background:#c7dff2;box-shadow:inset 0 0 0 2px #33678f">?</span><span class="open"></span>
+          <span class="open"></span><span class="unknown">?</span><span class="open"></span><span class="open"></span>
+          <span class="open"></span><span class="flag">⚑</span><span class="unknown">?</span><span class="open"></span>
+        </div>
+        <figcaption>空白格已知为空，问号格尚未确定，旗子是已知雷。这里的问题是：金格中的雷能与谁配对？金格本身还没有被证明是雷。</figcaption>
+      </figure>
+      <p>金格上边和左边都是空。下边的问号格紧挨着旗子；它里面的雷会与旗子配对，不能再与金格中的雷配对。金格因此只剩右边的蓝格可作搭档。</p>
+      <p class="rule">所以，金格里的雷必然带出蓝格里的雷。这只说明两格之间的关系，还不能把蓝格直接标成雷。</p>
+      <p>一般地，一个未知格没有已知雷邻时，可以划去已知空邻格，以及紧挨着另一颗已知雷的邻格。余下恰好一格，这一格就是它里面的雷唯一可能的搭档。邻格的数量和朝向都可以改变。</p>
+    </article>
+
     <article id="domino-shared-partner" aria-labelledby="domino-shared-partner-title">
       <div class="kicker">[D] 多米诺变体</div>
       <h2 id="domino-shared-partner-title">[D] 共享搭档候选</h2>

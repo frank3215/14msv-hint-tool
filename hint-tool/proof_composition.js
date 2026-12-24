@@ -1,8 +1,8 @@
 /* Propositions and proof composition. No search, board mutation or UI here. */
 (function(root,factory){
-  if(typeof module==='object'&&module.exports)module.exports=factory(require('./outside_rules.js'));
-  else root.HintProofComposition=factory(root.HintOutside);
-})(typeof self!=='undefined'?self:this,function(Outside){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_color_difference.js'));
+  else root.HintProofComposition=factory(root.HintOutside,root.HintProofDominoImplication,root.HintProofColorDifference);
+})(typeof self!=='undefined'?self:this,function(Outside,DominoImplication,ColorDifference){
   'use strict';
   const copy=x=>JSON.parse(JSON.stringify(x));
   const ordered=x=>x&&typeof x==='object'?(Array.isArray(x)?x.map(ordered):
@@ -53,6 +53,12 @@
   }
   const noArgs=step=>fields(step.args||{},[]);
   const implicationOf=p=>p.prop?.theory==='implication'?p.prop.body:null;
+  function rulesModule(){
+    let Rules=null;
+    try{ if(typeof require==='function') Rules=require('./proof_rules.js'); }catch(_){ Rules=null; }
+    if(!Rules && typeof globalThis!=='undefined' && globalThis.HintProofRules) Rules=globalThis.HintProofRules;
+    return Rules;
+  }
   // Each edge cites one exact opposite pair or two equal counts differing
   // at one position each. Only relative colour is propagated.
   function stateEdges(facts){
@@ -189,6 +195,46 @@
     return {common,items:whole.cells.flatMap(cell=>common.includes(cell)?
       common.length===1?[{cell,val:v}]:[]:[{cell,val:1-v}])};
   }
+  function separatorSource(s,premise){
+    const {ref,fact,prop}=premise||{};
+    if(!fact)return null;
+    if(ref?.kind==='flag'){
+      return cellOK(ref.cell,s)&&s.st[ref.cell]===1?{cells:[ref.cell]}:null;
+    }
+    if(prop&&prop.theory!=='count')return null;
+    const b=countBody(fact,s);
+    if(!b)return null;
+    const known=b.cells.filter(c=>s.st[c]===1).length;
+    const unknown=b.cells.filter(c=>s.st[c]===-1).length;
+    if(b.side==='exact'&&(b.value<known||b.value>known+unknown)||
+      b.side==='min'&&b.value>known+unknown||b.side==='max'&&b.value<known)return null;
+    const lower=b.side==='max'?known:Math.max(known,b.value);
+    if(lower<1)return null;
+    const cells=b.cells.filter(c=>s.st[c]!==0);
+    return cells.length?{cells}:null;
+  }
+  function checkConnSeparator(ctx,s,{step,claims,premises}){
+    if(!ctx.conn||!noArgs(step)||premises.length!==2||claims.length!==1)return false;
+    const q=claims[0].prop,b=q?.body;
+    if(q?.theory!=='count'||b.side!=='min'||b.value!==1)return false;
+    const gate=b.cells.filter(c=>cellOK(c,s)&&s.st[c]===-1);
+    if(gate.length!==b.cells.length||!gate.length||!Array.isArray(ctx.adj))return false;
+    const left=separatorSource(s,premises[0]),right=separatorSource(s,premises[1]);
+    if(!left||!right)return false;
+    const blocked=new Set(gate),goals=new Set(right.cells.filter(c=>!blocked.has(c))),
+      frontier=left.cells.filter(c=>!blocked.has(c));
+    if(!frontier.length||!goals.size)return false;
+    const seen=new Set(frontier),queue=frontier.slice();
+    for(let i=0;i<queue.length;i++){
+      const c=queue[i];
+      if(goals.has(c))return false;
+      for(const n of ctx.adj[c]||[]){
+        if(!cellOK(n,s)||blocked.has(n)||s.st[n]===0||seen.has(n))continue;
+        seen.add(n);queue.push(n);
+      }
+    }
+    return {reads:s.st.flatMap((val,cell)=>val===-1?[]:[{cell,val}])};
+  }
   function createRegistry(extension={}){
     const theories={implication:{normalize:implicationBody,negate:b=>[[bool(b.when.cell,b.when.val),bool(b.then.cell,1-b.then.val)]],
       holds:(b,s)=>s.st[b.when.cell]===1-b.when.val||s.st[b.then.cell]===b.then.val},
@@ -207,6 +253,7 @@
       }
       return b.side==='min'?low>=b.value:b.side==='max'?high<=b.value:low>=b.value&&high<=b.value;
     }}};
+    for(const [name,api] of Object.entries(ColorDifference?.extension.theories||{}))theories[name]={...api};
     for(const [name,api] of Object.entries(extension.theories||{})){
       if(theories[name]||!name||typeof api.normalize!=='function'||typeof api.negate!=='function')throw new Error('Invalid theory: '+name);
       theories[name]={...api};
@@ -216,6 +263,7 @@
       operators['count.'+name]={bridge:name==='fill'?'count-fill':name};
     for(const name of ['clue-unit','triple-unit','triple-batch'])operators['bool.'+name]={bridge:name};
     operators['count.local-layout']={check:checkLocalLayout};
+    operators['count.conn-separator']={check:checkConnSeparator};
     operators['bool.count-implication']={check:checkCountImplication};
     operators['bool.transitive']={check:checkTransitive};
     operators['bool.apply']={check:checkApply};
@@ -227,6 +275,9 @@
       const support=ref.kind==='clue'?ctx.adj[ref.cell]:ref.kind==='total'?s.st.keys():ref.kind==='triple'?ref.cells:fact.cells;
       return {reads:Array.from(support).filter(c=>s.st[c]!==-1).map(cell=>({cell,val:s.st[cell]}))};
     }};
+    if(DominoImplication&&typeof DominoImplication.check==='function'&&typeof DominoImplication.generate==='function')
+      operators['bool.domino-partner-implication']={check:DominoImplication.check,generate:DominoImplication.generate};
+    Object.assign(operators,ColorDifference?.operators||{});
     operators['bool.count-combination']={check:checkCombination};
     operators['bool.one-mine-layouts']={check(ctx,s,{step,premises,claims}){
       if(!noArgs(step)||premises.length!==1||premises[0].ref.kind!=='clue')return false;
@@ -248,9 +299,7 @@
     // [D-E] domino-quota-overflow 的 v2 原子检查：重算唯一真源在 proof_rules。
     // Node 直接 require；浏览器运行时取全局 HintProofRules（其脚本晚于本模块加载）。
     operators['bool.domino-quota-overflow']={check(ctx,s,{step,claims}){
-      let Rules=null;
-      try{ if(typeof require==='function') Rules=require('./proof_rules.js'); }catch(_){ Rules=null; }
-      if(!Rules && typeof globalThis!=='undefined' && globalThis.HintProofRules) Rules=globalThis.HintProofRules;
+      const Rules=rulesModule();
       if(!Rules || typeof Rules.inspectDominoQuotaOverflow!=='function') return false;
       const args=step?.args;
       if(!args || !Array.isArray(claims)||claims.length!==1) return false;
@@ -261,6 +310,29 @@
       const reads=new Set([...insp.S,...insp.B,insp.anchor,insp.exit]);
       for(const clue of [insp.capClue,insp.clue]) for(const c of (ctx.adj?.[clue.cell]||[])) reads.add(c);
       return {reads:[...reads].filter(c=>s.st[c]!==-1).map(cell=>({cell,val:s.st[cell]}))};
+    }};
+    // 旧共享搭档规则只做 v2 协议适配，独立判定仍由 proof_rules 重算。
+    operators['bool.domino-shared-partner-safe']={check(ctx,s,{step,claims,premises}){
+      const Rules=rulesModule();
+      if(!ctx.domino||!Rules||typeof Rules.createLocalRules!=='function'||
+          !noArgs(step)||!Array.isArray(premises)||premises.length||
+          !Array.isArray(claims)||claims.length!==1)return false;
+      const p=claims[0].prop;
+      if(p?.theory!=='bool'||p.body.val!==0||!cellOK(p.body.cell,s)||s.st[p.body.cell]!==-1)return false;
+      let candidates;
+      try{ candidates=Rules.createLocalRules(ctx).capacityCandidates(s.st); }catch(_){ return false; }
+      for(const legacy of candidates||[]){
+        const r=legacy?.rule,c=legacy?.conclusions?.[0];
+        if(r?.type!=='domino-shared-partner-safe'||legacy.conclusions.length!==1||
+            c.cell!==p.body.cell||c.val!==0)continue;
+        try{ if(Rules.verifyDerive(ctx,legacy,s.st,new Map())!==null)continue; }
+        catch(_){ continue; }
+        const reads=new Set([r.target,...(r.neighbors||[]),...(r.partners||[]),...(r.group||[]),
+          ...(r.cover||[]),...(r.anchors||[]),...(Number.isInteger(r.mine)?[r.mine]:[])]);
+        return {reads:[...reads].filter(cell=>cellOK(cell,s)).sort((a,b)=>a-b)
+          .map(cell=>({cell,val:s.st[cell]}))};
+      }
+      return false;
     }};
     operators['implication.outside-split-face']={check(ctx,s,{step,claims,premises}){
       if(!fields(step.args,['tops'])||!Array.isArray(step.args.tops)||step.args.tops.length!==claims.length||

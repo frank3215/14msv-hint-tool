@@ -829,7 +829,9 @@
 <script src="minisat_js.js"></script>
 <script src="ihs.js?v=16"></script>
 <script id="proofShortestScript" src="proof_shortest.js?v=1"></script>
-<script id="proofCompositionScript" src="proof_composition.js?v=24"></script>
+<script id="proofDominoImplicationScript" src="proof_domino_implication.js?v=1"></script>
+<script id="proofColorDifferenceScript" src="proof_color_difference.js?v=1"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=25"></script>
 <script id="proofCostScript" src="proof_cost.js?v=11"></script>
 <script id="proofStateScript" src="proof_state.js?v=4"></script>
 <script id="proofCountCoreScript" src="count_bounds_core.js?v=4"></script>
@@ -845,12 +847,14 @@
 <script id="crossProofScript" src="cross_proof.js?v=1"></script>
 <script id="proofRulesScript" src="proof_rules.js?v=57"></script>
 <script id="proofWallPlanScript" src="wall_card_plan.js?v=2"></script>
-<script id="proofOperatorsScript" src="proof_operators.js?v=36"></script>
+<script id="proofViewScript" src="proof_view.js?v=75"></script>
+<script id="proofWallReadableScript" src="proof_wall_readable.js?v=1"></script>
+<script id="proofWeightedDifferenceScript" src="proof_weighted_difference_view.js?v=1"></script>
+<script id="proofOperatorsScript" src="proof_operators.js?v=37"></script>
 <script id="proofCasesScript" src="proof_cases.js?v=7"></script>
 <script id="proofCertificateScript" src="proof_certificate.js?v=49"></script>
 <script id="proofCountScript" src="count_bounds.js?v=52"></script>
 <script id="proofSearchScript" src="proof_search.js?v=88"></script>
-<script id="proofViewScript" src="proof_view.js?v=75"></script>
 <script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=133"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofRenderScript" src="proof_render.js?v=99"></script>
@@ -2276,6 +2280,8 @@
   const proofScripts = [
     ['proofOutsideScript',()=>typeof window.HintOutside?.mineGateRegions==='function'],
     ['proofShortestScript', () => typeof window.HintProofShortest?.search === 'function'],
+    ['proofDominoImplicationScript', () => typeof window.HintProofDominoImplication?.candidates === 'function'],
+    ['proofColorDifferenceScript', () => typeof window.HintProofColorDifference?.normalizeColorDifference === 'function'],
     ['proofCompositionScript', () => !!window.HintProofComposition?.registry.operators['implication.outside-mine-gate']],
     ['proofCostScript', () => typeof window.HintProofCost?.fromTrace === 'function'],
     ['proofStateScript', () => !!window.HintProofState],
@@ -2290,6 +2296,8 @@
     ['proofCoverScript', () => typeof window.HintWallGroupCover?.inspect === 'function'],
     ['proofRulesScript', () => !!window.HintProofRules],
     ['proofWallPlanScript', () => typeof window.HintWallCardPlan?.plan === 'function'],
+    ['proofWallReadableScript', () => typeof window.HintWallReadable?.inspect === 'function'],
+    ['proofWeightedDifferenceScript', () => typeof window.HintProofWeightedDifferenceView?.inspect === 'function'],
     ...['Operators', 'Cases', 'Certificate']
       .map(name => ['proof' + name + 'Script', () => !!window['HintProof' + name]]),
     ['proofCountScript', () => typeof window.HintCountBounds?.read === 'function'],

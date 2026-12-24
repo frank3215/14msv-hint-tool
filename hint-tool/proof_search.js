@@ -148,6 +148,21 @@
     return { ok: true, proof, method: '十字线组计数推导' };
   }
 
+  // [N] uses the same forward unified queue and default operator registry as
+  // ordinary boards. The result is only a proposal until the public
+  // certificate path replays it; failure falls back to the legacy N solver.
+  function unifiedCancellation(ctx, facts, target, preferences) {
+    const result = Cases.generateProof(ctx, facts, target, {
+      ...(preferences || {}),
+      ms: 2000, work: 500000, checks: 12000, maxDepth: 0,
+      avoidRefutation: true, forceRefutation: false,
+    }, {
+      replayNode: Certificate.replayNode,
+      createReplayHandle: Certificate.createReplayHandle,
+    });
+    return result?.status === 'proved' && result.node?.direct ? result : null;
+  }
+
   // ---------- main proof search ----------
   function proveHint(input, options = {}) {
     if(options.atomicOnly)return proveUnifiedHint(input,options);
@@ -181,7 +196,21 @@
       // [N] signed-difference certificates use dedicated color-group operators;
       // the SAT precheck above only confirms force/consistency and never enters
       // the certificate.
-      if (cancellation) return proveCancellation(ctx, facts, input.target, options.preferences || null, { unified: true });
+      if (cancellation) {
+        const generated=unifiedCancellation(ctx,facts,input.target,options.preferences||options);
+        if(generated){
+          const root=Certificate.pruneDirect(ctx,generated.node);
+          const proof={version:2,N,rows,facts:Array.from(facts),clues,
+            conn:ctx.conn,outside:ctx.outside,quad:ctx.quad,triple:ctx.triple,
+            multi,liar,wall,total:ctx.total,domino,
+            ...(cancellation?{cancellation:true,coloring}:{}),
+            target:input.target,root,mode:'direct',
+            stats:{unifiedSearch:generated.stats,discoveryEffort:generated.effort}};
+          const checked=verifyProof(proof);proof.verified=checked.ok;proof.verifyErrors=checked.errors;
+          if(checked.ok)return {ok:true,proof,method:'统一算子推导',alternatives:[]};
+        }
+        return proveCancellation(ctx, facts, input.target, options.preferences || null, { unified: true });
+      }
       const generated=Cases.generateProof(ctx,facts,input.target,{...options,...options.preferences},
         {replayNode:Certificate.replayNode,createReplayHandle:Certificate.createReplayHandle});
       if(generated.status==='open')return {ok:false,error:'统一算子搜索在本次预算内未找到完整证明',stats:generated.stats};
@@ -297,9 +326,9 @@
     }
     const pruned=new WeakMap();
     let unifiedResult;
-    function discoverUnified(){
+    function discoverUnified(forwardOnly=false){
       if(unifiedResult===undefined){unifiedResult=specialClues?null:Cases.generateProof(ctx,facts,target,
-        {ms:2000,work:500000,checks:12000,maxDepth:1,...requested,avoidRefutation:false},
+        {ms:2000,work:500000,checks:12000,maxDepth:forwardOnly?0:1,...requested,avoidRefutation:forwardOnly},
         {replayNode:Certificate.replayNode,createReplayHandle:Certificate.createReplayHandle});
         if(unifiedResult?.node)unifiedResult={...unifiedResult,node:pruneCandidate(unifiedResult.node)};
       }
@@ -450,6 +479,17 @@
       if (satModel(opp, null)) return { ok: false, error: '证据无法推出该结论：存在反例盘面（[N] 相消语义）' };
       if (!satModel(facts, { cell: target.cell, val: target.value }))
         return { ok: false, error: inconsistentBoard };
+      const unified = oneStepOnly ? null : unifiedCancellation(ctx, facts, target, requested);
+      if (unified?.node) {
+        const node = pruneCandidate(unified.node);
+        const proof = certify(node, 1);
+        if (proof.verified) {
+          proof.stats = { ...proof.stats, cancellationSteps: node.steps.length,
+            unifiedSearch: { ...unified.stats, cardLowerBoundReached:
+              nodeComplexity(ctx, facts, node, true, true).steps === 1 } };
+          return { ok: true, proof, method: '统一算子推导', alternatives: [] };
+        }
+      }
       const solved = Cancellation.solveGoal(ctx, facts, target, { deadline: Date.now() + Cancellation.SOLVE_DEADLINE_MS });
       if (!solved) {
         return { ok: false, error: '[N] 相消变体的直接算子在本次预算内未覆盖该目标',
@@ -1281,13 +1321,18 @@
     root = pruneCandidate(root);
     // A folded enumeration is not a one-argument lower bound.
     let unifiedSearch;
-    if(!specialClues&&argumentCost(root)>1){
-      const result=discoverUnified();
+    // Q lower groups may give a direct proof even when an old refutation is
+    // reported as one argument. Include it in the normal production choice.
+    const preferQuadDirect=quad&&total!=null&&!root.direct&&!requested?.forceRefutation;
+    const preferConnDirect=conn&&target.value===SAFE&&!root.direct&&!requested?.forceRefutation;
+    if(!specialClues&&(argumentCost(root)>1||preferQuadDirect||preferConnDirect)){
+      const result=discoverUnified(preferConnDirect&&!preferQuadDirect);
       unifiedSearch=result.stats;
       if(result.node&&certify(result.node,1).verified){
         const a=methodTraits(result.node),b=methodTraits(root);
         const rank=compareMethods(a,b);
-        if(rank<0){considered.push(root);root=result.node;}else considered.push(result.node);
+        if(rank<0||preferQuadDirect&&result.node.direct||
+          preferConnDirect&&result.node.direct&&!a.cost.branches){considered.push(root);root=result.node;}else considered.push(result.node);
       }
     }
     const proof = certify(root, stats.nodes);

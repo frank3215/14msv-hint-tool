@@ -403,12 +403,13 @@
         return start+exit+(conflict?`但边界已全部${kind==='safe'?'为雷':'为空'}，路径被阻断，产生矛盾。`:
           `因此边界至少有一个${kind==='safe'?'空格':'雷格'}；扣除已知格，${r.count(fact)}。`);
       },
-      projectCount({source,whole,result}) {
+      projectCount({source,whole,result,plain=false}) {
+        const count=p=>plain?r.group(p.cells)+countWords(p):r.count(p);
         const rest=whole.cells.filter(c=>!result.cells.includes(c));
         if(result.side==='min'&&result.value>0&&rest.length&&whole.side!=='max')
-          return `由${source}，${r.count(whole)}。`+
-            `除${r.group(result.cells)}外，只剩${r.group(rest)}这 ${rest.length} 格，放不下全部的雷，所以${r.count(result)}。`;
-        return `由${source}，${r.count(whole)}；取其中的${r.group(result.cells)}，得到${r.count(result)}。`;
+          return `由${source}，${count(whole)}。`+
+            `除${r.group(result.cells)}外，只剩${r.group(rest)}这 ${rest.length} 格，放不下全部的雷，所以${count(result)}。`;
+        return `由${source}，${count(whole)}；取其中的${r.group(result.cells)}，得到${count(result)}。`;
       },
       combineCounts({sources,signs,form,max,items}) {
         const parts=positive=>sources.flatMap((p,i)=>(signs[i]>0)===positive?
@@ -454,6 +455,23 @@
         return `由${r.clue(clue)}（数值 ${value}），${parts.length?parts.join('，')+`合计占 ${all.length} 颗雷，扣除后`:''}${r.count(fact)}。`;
       },
       deductCount({source,whole,parts,result,formula=false,compact=false,reasons=[],capSource,partSource}) {
+        if(!formula&&parts.length===1&&result.cells.length) {
+          const part=parts[0],partition=[...part.cells,...result.cells],scope=new Set(whole.cells);
+          const complete=scope.size===whole.cells.length&&new Set(partition).size===partition.length&&
+            partition.length===scope.size&&partition.every(c=>scope.has(c))&&
+            [whole,part,result].every(p=>Number.isInteger(p.value)&&p.value>=0&&p.value<=p.cells.length);
+          const full=complete&&['min','exact'].includes(whole.side)&&['max','exact'].includes(part.side)&&
+            ['min','exact'].includes(result.side)&&result.value===result.cells.length&&
+            whole.value===part.value+result.cells.length;
+          const empty=complete&&['max','exact'].includes(whole.side)&&['min','exact'].includes(part.side)&&
+            ['max','exact'].includes(result.side)&&result.value===0&&whole.value===part.value;
+          if(full||empty) {
+            const basis=capSource||partSource;
+            return `由${source}，${r.group(whole.cells)}${countWords(whole)}。`+
+              `其中${basis?'由'+basis+'可知，':''}${r.group(part.cells)}${countWords(part)}，`+
+              `另外只剩${r.group(result.cells)}这 ${result.cells.length} 格，所以${r.group(result.cells)}${result.cells.length===1?(full?'是雷':'为空'):(full?'全是雷':'全是空')}。`;
+          }
+        }
         if(partSource&&parts.length===1&&result.side==='exact'&&result.value===1)
           return `${partSource}看到的 ${parts[0].value} 颗雷都在${r.group(parts[0].cells)}，${source}也能看到它们。`+
             `${source}需要 ${whole.value} 颗雷，多出的那一颗就在只有它能看到的${r.group(result.cells)}中。`;
@@ -478,6 +496,9 @@
         if(fact.side!=='exact'||!items.length||conditions.some(x=>!fact.cells.includes(x.cell)||![0,1].includes(x.val))||new Set(conditions.map(x=>x.cell)).size!==conditions.length||items.some(x=>!fact.cells.includes(x.cell)||conditions.some(y=>x.cell===y.cell)))throw new Error('精确计数的条件或结论无效');
         const left=fact.cells.length-conditions.length,need=fact.value-conditions.filter(x=>x.val===1).length;
         if(items.some(x=>x.val!== (need===0?0:need===left?1:-1)))throw new Error('条件不足以推出所列格子');
+        if(fact.value===0||fact.value===fact.cells.length)
+          return `${source?'由'+source+'，':''}${r.group(fact.cells)}${fact.value?'全是雷':'全是空'}。`+
+            `所以${items.map(x=>r.cell(x.cell)+(x.val?'是雷':'是空')).join('、')}。`;
         if(compact&&need===0){
           const mines=conditions.filter(x=>x.val===1);
           return `由${source}，${mines.length?'剩余雷数已被'+r.group(mines.map(x=>x.cell))+'占满':'剩余雷数为 0'}，因此${assignment(items)}。`;
@@ -524,7 +545,8 @@
       fullGroupDemand({fact,groups}) {
         const covered=new Set(groups.flat()),capacity=groups.reduce((n,g)=>n+g.length-1,0);
         if(covered.size!==fact.cells.length||fact.cells.some(c=>!covered.has(c))||groups.flat().length!==covered.size||fact.value<=capacity)throw new Error('全雷分组没有完整覆盖需求');
-        return `${r.count(fact)}，分成${groups.map(r.group).join('、')}；每组各少一颗雷时合计至多 ${capacity} 颗，因此至少一组全为雷。`;
+        const spaces=fact.cells.length-fact.value;
+        return `${r.count(fact)}，分成${groups.map(r.group).join('、')}。这些格${spaces===0?'全是雷':`最多只有 ${spaces} 个空格，而这里有 ${groups.length} 组；空格只能落在其中 ${spaces} 组里`}，所以至少有一组全是雷。`;
       },
       fullGroupCover({fact,groups,target}) {
         const covered=new Set(groups.flatMap(g=>g.group)),capacity=fact.cells.filter(c=>!covered.has(c)).length+groups.reduce((n,g)=>n+g.group.length-1,0);
@@ -701,12 +723,13 @@
         };
       },
       dominoUniqueExitMine({target, x, clue, U, need}) {
+        const rest=U.filter(c=>c!==target&&c!==x);
         return {
           title: `${r.cell(target)}必为雷`,
           text: [
             `${r.clue(clue.cell)}的未知邻格是${r.group(U)}，还需 ${need} 颗雷。其中${r.cell(x)}只有${r.cell(target)}这一个未知正交邻格，其他正交邻格都已知安全。`,
-            `若${r.cell(target)}为空，${r.cell(x)}也不能是雷（否则它没有搭档），这两格都占不了名额，剩下的格子放不下${r.clue(clue.cell)}还缺的雷。`,
-            `所以唯一的出口${r.cell(target)}必为雷。`,
+            `${r.cell(x)}里的雷必然带出${r.cell(target)}里的雷；这两格中至少有一颗雷，因为${rest.length?`其余只剩${r.group(rest)}这 ${rest.length} 格，`:'它们就是全部未知邻格，'}眼前还需要 ${need} 颗雷。`,
+            `两格中必有的雷在${r.cell(target)}本身，或通过搭档关系带出${r.cell(target)}里的雷，所以${r.cell(target)}必为雷。`,
           ],
         };
       },

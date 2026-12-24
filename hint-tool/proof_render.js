@@ -4,13 +4,13 @@
     module.exports = factory(require('./engine.js'), require('./count_bounds_core.js'), require('./weighted_counts.js'),
       require('./linear_bounds.js'), require('./mine_rules.js'), require('./liar_counts.js'),
       require('./proof_core.js'), require('./proof_view.js'), require('./proof_algebra_view.js'),
-      require('./proof_liar_view.js'), require('./proof_certificate.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./cancellation_proof.js'),require('./cross_proof.js'));
+      require('./proof_liar_view.js'), require('./proof_certificate.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_wall_readable.js'),require('./proof_weighted_difference_view.js'));
   } else {
     root.HintProofRender = factory(root.HintEngine, root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds,
       root.HintMineRules, root.HintLiarCounts, root.HintProofCore, root.HintProofView,
-      root.HintProofAlgebraView, root.HintProofLiarView, root.HintProofCertificate,root.HintWallPositions,root.HintWallGroupCover,root.HintCancellationProof,root.HintCrossProof);
+      root.HintProofAlgebraView, root.HintProofLiarView, root.HintProofCertificate,root.HintWallPositions,root.HintWallGroupCover,root.HintCancellationProof,root.HintCrossProof,root.HintWallReadable,root.HintProofWeightedDifferenceView);
   }
-})(typeof self !== 'undefined' ? self : this, function (E, Count, Weighted, Linear, MineRules, Liar, Core, View, AlgebraView, LiarView, Certificate, Positions, GroupCover, Cancellation, Cross) {
+})(typeof self !== 'undefined' ? self : this, function (E, Count, Weighted, Linear, MineRules, Liar, Core, View, AlgebraView, LiarView, Certificate, Positions, GroupCover, Cancellation, Cross, WallReadable, WeightedDifference) {
   'use strict';
   const {
     MINE, SAFE, UNK, cellName, cellsName, valText, buildAdj, weightedInfo, totalPartitionInfo, quadPackingInfo,
@@ -96,7 +96,7 @@
     }).filter(Boolean);
   }
 
-  function readableClueDiffCard(proof, step, stateBefore, number) {
+  function inspectReadableClueDiff(proof, step, stateBefore) {
     const rule = step?.rule;
     if (!rule || rule.type !== 'clue-diff' || proof.multi || proof.liar || proof.wall || proof.cancellation || proof.cross) return null;
     const info = diffInfo(stateBefore, rule.c1, rule.c2, buildAdj(proof.N));
@@ -108,6 +108,12 @@
     for (const cell of fill.extra) expected.push({ cell, val: fill.extraVal });
     const actual = new Map((step.conclusions || []).map(x => [x.cell, x.val]));
     if (expected.length !== actual.size || expected.some(x => actual.get(x.cell) !== x.val)) return null;
+    return fill;
+  }
+
+  function readableClueDiffCard(proof, step, stateBefore, number) {
+    const fill = inspectReadableClueDiff(proof, step, stateBefore);
+    if (!fill) return null;
     const writer = View.createProofWriter({ N: proof.N, clues: proof.clues, target: proof.target });
     const card = writer.card({
       number, before: stateBefore, conclusions: step.conclusions,
@@ -116,7 +122,7 @@
         const shared = r.group(fill.shared), extra = r.group(fill.extra);
         const subset = r.clue(fill.subsetClue.cell), other = r.clue(fill.extraClue.cell);
         const extraWord = fill.extra.length === 1 ? '这一格' : `这 ${fill.extra.length} 格`;
-        const fillPhrase = fill.extra.length === 1 ? '这一格必须放雷' : `这 ${fill.extra.length} 格正好全部放满`;
+        const fillPhrase = fill.extra.length === 1 ? '这一格是雷' : `这 ${fill.extra.length} 格全是雷`;
         const title = clueDiffOutcomeParts(r, step.conclusions).join('，');
         const sharedLine = `两条线索共同看到${shared}，共同区里的雷数两边相同。` +
           `${subset}的未知邻格全在${shared}里，` +
@@ -125,8 +131,7 @@
         const extraLine = fill.extraVal === MINE
           ? `${other}看到的共同区同样是${shared}，此外只多看到${extra}${extraWord}。` +
             `${other}的未知邻格一共要有 ${fill.otherCount} 颗雷，其中${shared}占 ${fill.sharedCount} 颗；` +
-            `多出的名额只能全部落在${extra}，` +
-            `${fillPhrase}。`
+            `另外只剩${extra}${extraWord}，所以${fillPhrase}。`
           : `${other}看到的共同区同样是${shared}，此外只多看到${extra}${extraWord}。` +
             `${other}的未知邻格一共要有 ${fill.otherCount} 颗雷，其中${shared}占 ${fill.sharedCount} 颗；` +
             `这条线索所需的雷已经全部在${shared}里，${extra}不能再放雷。`;
@@ -1683,6 +1688,11 @@ const {xs,ps,reason} = best;
     }
   }
   function wallUnitCards(proof,state,step,cards,first,opts,label=labeler([])) {
+    const writer=View.createProofWriter(proof),
+      shown=WallReadable.render(proof,state,{...step,kind:'derive'},{first,writer});
+    if(shown)return shown.cards.map(card=>opts
+      ? writer.html(proof,[card],opts.assumedCells)
+      : {outcome:card.title.replace(/<[^>]*>/g,''),text:card.text.replace(/<br\s*\/?>/g,' ').replace(/<[^>]*>/g,'')});
     const current=state.slice(), info=Core.inspectWall(proof,state,step.rule);
     // Seed with certified results, then shared cells, independently of which
     // card first mentions an extra site. Only the local subset gets a badge.
@@ -1962,6 +1972,8 @@ const {xs,ps,reason} = best;
       return numbered(groups, name => describeTotalPartition(ctx, info, `圈出的线索 ${proof.wall ? E.wallLabel(rule.clue.value) : rule.clue.value}`, ...groups.map(name)) + '<br>' +
         groups.filter(g => result.includes(g[0])).map(g => `${name(g)}${g.length === 1 ? '必' : '全'}为${valText(stateAfter[g[0]])}。`).join(''));
     } else if (rule.type === 'weighted-clue-unit') {
+      const readable=AlgebraView.weightedCapacityCard(proof,stateBefore,{kind:'derive',rule,conclusions:concl},number);
+      if(readable)return readable.writer.html(proof,[readable.card],assumedCells);
       const [x] = concl;
       opts.letters = labeler([x.cell]).map;
       opts.useCells = new Set([rule.clue.cell]);
@@ -2511,8 +2523,11 @@ const {xs,ps,reason} = best;
       renderMineFactCard(v.proof, step, v.st, v.assumed, v.ctx, v.family(step.kind), v.mineLab, ref, n),
     'linear-bound': (step, v, n, ref) => renderLinearCard(v.proof, step, v.st, v.assumed,
       v.ctx, v.family(step.kind), v.linearLab, v.linearClueLabels, n, ref),
-    'weighted-count': (step, v, n, ref) => renderWeightedCard(v.proof, step, v.st, v.assumed,
-      v.ctx, v.family(step.kind), v.weightedLab, v.clueLabels, n, ref),
+    'weighted-count': (step, v, n, ref) => {
+      const readable=WeightedDifference.card(v.ctx,v.st,step,{number:n});
+      return readable?readable.writer.html(v.proof,[readable.card],v.assumed):
+        renderWeightedCard(v.proof,step,v.st,v.assumed,v.ctx,v.family(step.kind),v.weightedLab,v.clueLabels,n,ref);
+    },
     'weighted-overlap': (step, v, n) =>
       renderWeightedOverlapCard(v.proof, step, v.st, v.assumed, v.ctx, v.weightedLab, v.clueLabels, n),
     'weighted-parity': (step, v, n, ref) => renderParityCard(v.proof, step, v.st, v.assumed,
@@ -2671,13 +2686,38 @@ const {xs,ps,reason} = best;
     const initFig = renderFigure(proof, facts, { targetCell: target.cell });
     const hasPathSplit = direct && proof.root.steps.some(s => isPathCaseSplit(s.rule));
     const hasCaseAnalysis = direct && hasExplicitCases(proof);
-    const hasWeightedCounts = proof.root.steps.some(isWeightedStep);
+    const subsetOnly = direct && proof.root.steps.length && (() => {
+      const before = facts.slice();
+      return proof.root.steps.every(step => {
+        if (!inspectReadableClueDiff(proof, step, before)) return false;
+        for (const x of step.conclusions) before[x.cell] = x.val;
+        return true;
+      });
+    })();
+    const capacityOnly=direct&&proof.root.steps.length&&(()=>{
+      const before=facts.slice();
+      return proof.root.steps.every(step=>{
+        const readable=AlgebraView.inspectWeightedCapacity(proof,before,step);
+        if(!readable)return false;
+        for(const x of step.conclusions)before[x.cell]=x.val;
+        return true;
+      });
+    })();
+    const differenceOnly=direct&&proof.root.steps.length&&(()=>{
+      const before=facts.slice();
+      return proof.root.steps.every(step=>{
+        if(!WeightedDifference.inspect(proof,before,step))return false;
+        for(const x of step.conclusions)before[x.cell]=x.val;
+        return true;
+      });
+    })();
+    const hasWeightedCounts = !capacityOnly&&!differenceOnly&&proof.root.steps.some(isWeightedStep);
     const hasLinearBounds = proof.root.steps.some(s => s.kind === 'linear-bound');
     const hasOverlapBound = proof.root.steps.some(s => ['liar-count-chain', 'liar-overlap-bound'].includes(s.rule?.type));
     const hasRegionalProjection = proof.root.steps.some(s =>
       s.rule?.type === 'liar-count-chain' && s.rule.ops.some(op => op.kind === 'project-count'));
-    const hasRegionFormulas = hasLinearBounds || hasWeightedCounts || proof.root.steps.some(s =>
-      ['clue-diff', 'quad-diff-cover', 'intersection'].includes(s.rule?.type));
+    const hasRegionFormulas = !subsetOnly && (hasLinearBounds || hasWeightedCounts || proof.root.steps.some(s =>
+      ['clue-diff', 'quad-diff-cover', 'intersection'].includes(s.rule?.type)));
     const hasBounds = hasWeightedCounts || proof.root.steps.some(s => s.kind === 'bound');
     const hasQuadCover = proof.root.steps.some(s => s.rule?.type === 'quad-diff-cover');
     const hasLocalCover = proof.root.steps.some(s => s.kind === 'mine-fact' && s.rule.type === 'cover');
@@ -2693,7 +2733,9 @@ const {xs,ps,reason} = best;
       : '黄色描边=这一步新推出的格子，白色描边=这一步引用的线索，紫框 ≥1=至少有一雷的格组，编号紫框=参与计数的 2×2 方块，红色描边=冲突所在，虚线蓝框=反证假设格。';
     const onlyWeighted = direct && proof.root.steps.length && proof.root.steps.every(s => isWeightedStep(s) || isParityStep(s));
     const onlyMineFacts = direct && proof.root.steps.length && proof.root.steps.every(s => s.kind === 'mine-fact');
-    const guide = hasOverlapBound ? '白框标出本步引用的线索。每张图按本步重新划区，色区表示整片区域的' +
+    const guide = subsetOnly||differenceOnly ? '条纹区是两条线索共同看到的未知格，色区是它们各自多看到的未知格。白框标出本步引用的线索，黄色描边标出本步推出的雷或空格。'
+      : capacityOnly ? '白框标出本步引用的线索，字母指向本步比较的格子。染色格的雷计 2 点，未染色格的雷计 1 点。'
+      : hasOverlapBound ? '白框标出本步引用的线索。每张图按本步重新划区，色区表示整片区域的' +
       (proof.multi ? '总点数（染色雷计 2 点）' : '总雷数') + (hasRegionalProjection && proof.multi
         ? '。目标格按点数计时遵循同样的权重；算式里若把它写成格子状态，空为 0、雷为 1。'
         : '；单独写「目标格」时，空为 0、雷为 1。')
@@ -3027,7 +3069,13 @@ const {xs,ps,reason} = best;
         const width = planned ? Number(!planned.hidden) : wallCards?.length ?? cardCount(step,countCtx,st,branch);
         const reference = id => branch.number(step.kind, id);
         if (planned ? planned.hidden : step.presentation?.hidden) { branch.apply(step, first); continue; }
-        if(planned?.type==='count-triple-relay'||planned?.type==='determined-count') {
+        const difference=WeightedDifference.card(countCtx,st,step,{number:first});
+        const capacity=AlgebraView.weightedCapacityCard(countCtx,st,step,first);
+        if(difference){
+          lines.push(pad+difference.writer.text([difference.card]));
+        } else if(capacity) {
+          lines.push(pad+capacity.writer.text([capacity.card]));
+        } else if(planned?.type==='count-triple-relay'||planned?.type==='determined-count') {
           const {card}=AlgebraView.countDerivationCard(proof,step,st,countCtx,family('bound'),first,planned.steps,id=>branch.number('bound',id));
           emitConclusion(first,card.title.replace(/<[^>]*>/g,''),card.text.replace(/<br>/g,' ').replace(/<[^>]*>/g,''));
         } else if (step.kind === 'mine-fact') {

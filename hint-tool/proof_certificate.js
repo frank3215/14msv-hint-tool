@@ -3,13 +3,13 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./mine_rules.js'), require('./liar_counts.js'),
       require('./proof_core.js'), require('./proof_rules.js'), require('./wall_card_plan.js'),
-      require('./proof_state.js'), require('./proof_operators.js'), require('./proof_cases.js'), require('./proof_composition.js'));
+      require('./proof_state.js'), require('./proof_operators.js'), require('./proof_cases.js'), require('./proof_composition.js'),require('./proof_wall_readable.js'));
   } else {
     root.HintProofCertificate = factory(root.HintCountBoundsCore, root.HintMineRules,
       root.HintLiarCounts, root.HintProofCore, root.HintProofRules, root.HintWallCardPlan,
-      root.HintProofState, root.HintProofOperators, root.HintProofCases, root.HintProofComposition);
+      root.HintProofState, root.HintProofOperators, root.HintProofCases, root.HintProofComposition,root.HintWallReadable);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, MineRules, Liar, Core, Rules, WallCardPlan, State, Operators, Cases, Composition) {
+})(typeof self !== 'undefined' ? self : this, function (Count, MineRules, Liar, Core, Rules, WallCardPlan, State, Operators, Cases, Composition, WallReadable) {
   'use strict';
   for (const [name, api, method] of [['CountCore', Count, 'read'], ['MineRules', MineRules, 'inspect'],
     ['LiarCounts', Liar, 'inspectChain'], ['Core', Core, 'buildAdj'], ['Rules', Rules, 'verifyDerive'],
@@ -316,7 +316,8 @@
     if (['clue-overlap-cases','group-count-cases'].includes(rule.type)) return rule.cases.length + 2;
     if (rule.type === 'triple-local-relay') return Count.localRelayCards(rule.cover);
     if (rule.type === 'triple-deficit-cover') return 2;
-    if (rule.type === 'wall-unit' && ctx && stateBefore) return WallCardPlan.plan(ctx,stateBefore,step)?.length || 1;
+    if (rule.type === 'wall-unit' && ctx && stateBefore)
+      return WallReadable.inspect(ctx,stateBefore,step)?4:WallCardPlan.plan(ctx,stateBefore,step)?.length || 1;
     if (rule.type === 'wall-chain') return rule.ops.length;
     if (rule.type === 'wall-overlap-fill' || rule.type === 'wall-run-transfer' || rule.type==='wall-group-cover') return 2;
     if (rule.type === 'wall-layout-cases' || rule.type === 'wall-flag-relay-cases' || rule.type==='wall-position-cases')
@@ -1057,7 +1058,7 @@
     createConflictHandle:(ctx,state,session)=>Operators.createConflictHandle(ctx,state,session,registry),
     verifyProof, pruneDirect, directGoalSteps, replayNode, createReplayHandle, replayLegacyBranch, verifyOverlapBranch, inspectOverlapCases, createBranch, verifySteps, applyAssignments,
     cardCount, planCountCards, planProofCards, traceComplexity, nodeComplexity, proofComplexity,
-    wallCardPlan: WallCardPlan.plan };
+    wallCardPlan:(ctx,before,step)=>WallReadable.inspect(ctx,before,step)?null:WallCardPlan.plan(ctx,before,step) };
   }
   return {...createRuntime(),createRuntime};
 });

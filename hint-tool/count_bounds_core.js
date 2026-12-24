@@ -6,6 +6,9 @@
   'use strict';
   const UNK = -1, MINE = 1;
   const MAX_GROUP = 8, MAX_ROUNDS = 12, MAX_WORK = 60000;
+  // Discovery budgets, independent of the number and size of full groups.
+  const FULL_GROUP_FACT_WORK = 4096, FULL_GROUP_FACT_LIMIT = 160,
+    FULL_GROUP_ROUTE_WORK = 4096, FULL_GROUP_PARTITION_WORK = 8192;
 
   // Reachable sums of a group of unknown cells. The same cell weighs the same
   // in both clues, so the shared group can be projected and intersected.
@@ -63,7 +66,7 @@
     return true;
   }
   function physicalClue(ctx, st, cell) {
-    if (ctx.multi || ctx.liar) return null;
+    if (ctx.multi || ctx.liar || ctx.cancellation || ctx.cross) return null;
     const clue = ctx.clues.find(c => c.cell === cell);
     if (!clue || !Number.isInteger(clue.value) ||
         (ctx.wall ? !E.WALL_VALUES.includes(clue.value) : clue.value < 0 || clue.value > 8)) return null;
@@ -739,6 +742,8 @@ if (overlapWork.left <= 0) break;
       }
       return null;
     }
+    const exactCover=proveExactGroupCover(ctx,initial,target);
+    if(exactCover)return exactCover;
     const ready = finish();
     if (ready) return ready;
     // A cover made only of pairs/singletons is already a short, readable
@@ -746,8 +751,6 @@ if (overlapWork.left <= 0) break;
     const localCover = findTripleClique(ctx, initial, target);
     if (localCover && localCover.rule.edges.length && !localCover.rule.regions)
       return { direct: true, assume: null, steps: [localCover] };
-    const exactCover=proveExactGroupCover(ctx,initial,target);
-    if(exactCover)return exactCover;
     const partitionPack=provePartitionPack(ctx,initial,target);
     if(partitionPack)return partitionPack;
     const initialForward = findTripleForward(ctx, st, target, bounds);
@@ -1149,36 +1152,116 @@ if (overlapWork.left <= 0) break;
     if(used.size!==fact.cells.length||fact.value<=fact.cells.length-rule.groups.length)return null;
     return {fact,prior,conclusions:[{cell:rule.target,val:0}]};
   }
-  function proveExactGroupCover(ctx,st,target) {
-    if(!ctx.triple||ctx.multi||ctx.liar||ctx.wall||target.value!==0)return null;
-    const facts=[],seen=new Set();
-    const add=p=>{const key=p.cells.join(',')+':'+p.value;if(seen.has(key)||facts.length>=160)return;seen.add(key);facts.push({...p,mask:bits(p.cells)});};
-    for(const q of ctx.clues){const p=physicalClue(ctx,st,q.cell);if(p)add({cells:p.cells,value:p.need,ref:{kind:'clue',cell:q.cell,side:'exact'}});}
-    for(let round=0;round<3;round++) {
-      const snapshot=facts.slice();
-      for(const a of snapshot)for(const b of snapshot)if(a.mask!==b.mask&&fits(b.mask,a.mask)&&a.value>=b.value) {
-        const cells=members(a.mask^b.mask),value=a.value-b.value;
-        if(value<=cells.length)add({cells,value,parents:[a,b]});
-      }
-      if(facts.length===snapshot.length)break;
+  function proveExactGroupCover(ctx,st,target,exactSteps=[]) {
+    if(!ctx.triple||ctx.multi||ctx.liar||ctx.wall||ctx.cancellation||ctx.cross||
+        target.value!==0||st[target.cell]!==UNK||!Array.isArray(exactSteps))return null;
+    const facts=[],seen=new Set(),imported=new Map(),checked=new Map();
+    let factWork=FULL_GROUP_FACT_WORK,routeWork=FULL_GROUP_ROUTE_WORK,
+      partitionWork=FULL_GROUP_PARTITION_WORK;
+    const add=p=>{
+      const key=p.cells.join(',')+':'+p.value;
+      if(seen.has(key)||facts.length>=FULL_GROUP_FACT_LIMIT)return;
+      seen.add(key);facts.push({...p,mask:bits(p.cells)});
+    };
+    // Import complete, replayable exact-count steps from the current state.
+    // Bare counts cannot supply the provenance required by the existing checker.
+    for(const s of exactSteps) {
+      if(s?.kind!=='bound'||s.conclusions!==undefined||s.scope!==undefined||
+          s.bound?.side!=='exact'||!['sum','remainder'].includes(s.rule?.type)||
+          !Array.isArray(s.rule.from)||s.rule.from.some(ref=>!ref||ref.scope!==undefined)||
+          !verify(s,ctx,st,checked))return null;
+      const parents=s.rule.from.map(ref=>ref.kind==='bound'?imported.get(ref.id):{ref});
+      if(parents.some(p=>!p))return null;
+      const p={cells:s.bound.cells,value:s.bound.value,parents,op:s.rule.type};
+      imported.set(s.id,p);checked.set(s.id,s.bound);add(p);
     }
-    for(const p of facts.filter(p=>p.parents&&p.cells.length<=8&&p.value>=p.cells.length-1&&!p.cells.includes(target.cell))) {
+    for(const q of ctx.clues) {
+      const p=physicalClue(ctx,st,q.cell);
+      if(p)add({cells:p.cells,value:p.need,ref:{kind:'clue',cell:q.cell,side:'exact'}});
+    }
+    // Repeated subset cancellation shares the same exact facts with the finder.
+    // Newly discovered facts are processed too, under a separate work budget.
+    for(let i=0;i<facts.length&&factWork>0;i++)for(let j=0;j<i&&factWork>0;j++) {
+      factWork--;
+      for(const [a,b] of [[facts[i],facts[j]],[facts[j],facts[i]]])
+        if(a.mask!==b.mask&&fits(b.mask,a.mask)&&a.value>=b.value) {
+          const cells=members(a.mask^b.mask),value=a.value-b.value;
+          if(value<=cells.length)add({cells,value,parents:[a,b],op:'remainder'});
+        }
+    }
+    const blocks=E.tripleBlocks(ctx.N).filter(b=>b.includes(target.cell));
+    for(const p of facts) {
+      if(p.cells.length<2||p.value<1||p.cells.includes(target.cell)||
+          p.cells.some(c=>st[c]!==UNK))continue;
       const premises=[],ids=new Map();
-      const emit=q=>{if(q.ref)return q.ref;if(ids.has(q))return {kind:'bound',id:ids.get(q)};
-        const from=q.parents.map(emit),id=premises.length+1;ids.set(q,id);
-        premises.push({kind:'bound',id,bound:makeFact(q.cells,'exact',q.value),rule:{type:'remainder',from}});return {kind:'bound',id};};
-      const from=emit(p),prior=new Map(premises.map(s=>[s.id,s.bound]));
-      if(premises.length>12)continue;
-      const masks=Array.from({length:(1<<(p.cells.length-1))-1},(_,i)=>i+1);
-      const small=mask=>{const size=mask.toString(2).replace(/0/g,'').length;return Math.min(size,p.cells.length-size);};
-      masks.sort((a,b)=>small(a)-small(b));
-      for(const mask of masks) {
-        const groups=[p.cells.filter((_,i)=>mask&(1<<i)),p.cells.filter((_,i)=>!(mask&(1<<i)))];
-        const routes=groups.map(cells=>({cells,trace:forwardRoute(ctx,st,cells,target.cell,prior,0,true)}));
-        if(routes.some(g=>!g.trace))continue;
-        const rule={type:'exact-group-cover',target:target.cell,premises,from,groups:routes},info=inspectExactGroupCover(rule,ctx,st);
-        if(info)return {direct:true,assume:null,steps:[{kind:'derive',rule,conclusions:info.conclusions}]};
+      const emit=q=>{
+        if(q.ref)return q.ref;
+        if(ids.has(q))return {kind:'bound',id:ids.get(q)};
+        const from=q.parents.map(emit),id=premises.length+1;
+        ids.set(q,id);premises.push({kind:'bound',id,bound:makeFact(q.cells,'exact',q.value),
+          rule:{type:q.op,from}});
+        return {kind:'bound',id};
+      };
+      let from=emit(p);
+      // The legacy checker requires a nonempty internal premise list.
+      // A one-source remainder publishes a direct clue without inventing a deduction.
+      if(from.kind!=='bound') {
+        premises.push({kind:'bound',id:1,bound:makeFact(p.cells,'exact',p.value),
+          rule:{type:'remainder',from:[from]}});
+        from={kind:'bound',id:1};
       }
+      if(premises.length>12)continue; // Existing certificate schema limit.
+      const prior=new Map(premises.map(s=>[s.id,s.bound])),candidates=[],tested=new Set();
+      const offer=cells=>{
+        cells=cells.slice().sort((a,b)=>a-b);
+        if(!cells.length||cells.length===p.cells.length||cells.some(c=>!p.cells.includes(c)))return;
+        const mask=bits(cells),key=mask.toString();
+        if(tested.has(key)||routeWork<=0)return;
+        tested.add(key);routeWork--;
+        const trace=forwardRoute(ctx,st,cells,target.cell,prior,0,true);
+        if(trace)candidates.push({cells,mask,trace});
+      };
+      const cover=()=>{
+        // Fewer groups than this cannot force a full group, irrespective of shape.
+        const least=Math.max(2,p.cells.length-p.value+1);
+        for(let count=least;count<=p.cells.length&&partitionWork>0;count++) {
+          const pick=(remaining,selected)=>{
+            if(partitionWork--<=0)return null;
+            if(!remaining)return selected.length===count?selected:null;
+            if(selected.length>=count||selected.length+members(remaining).length<count)return null;
+            const first=remaining&-remaining;
+            for(const g of candidates)if((g.mask&first)&&fits(g.mask,remaining)) {
+              const found=pick(remaining^g.mask,[...selected,g]);
+              if(found)return found;
+              if(partitionWork<=0)break;
+            }
+            return null;
+          };
+          const groups=pick(p.mask,[]);
+          if(!groups)continue;
+          const rule={type:'exact-group-cover',target:target.cell,premises,from,
+            groups:groups.map(({cells,trace})=>({cells,trace}))};
+          const info=inspectExactGroupCover(rule,ctx,st);
+          if(info)return {direct:true,assume:null,steps:[{kind:'derive',rule,conclusions:info.conclusions}]};
+        }
+        return null;
+      };
+      // Try the atomic triple triggers first, including one-cell groups with a flag.
+      for(const block of blocks) {
+        const rest=block.filter(c=>c!==target.cell);
+        if(rest.every(c=>st[c]===UNK||st[c]===MINE))offer(rest.filter(c=>st[c]===UNK));
+      }
+      let result=cover();if(result)return result;
+      // Other full groups may use several existing forward steps. Enumerate their
+      // subsets without a fixed cell/group limit or 32-bit mask truncation.
+      const subsets=(start,left,cells)=>{
+        if(routeWork<=0)return;
+        if(!left){offer(cells);return;}
+        for(let i=start;i<=p.cells.length-left&&routeWork>0;i++)
+          subsets(i+1,left-1,[...cells,p.cells[i]]);
+      };
+      for(let size=1;size<p.cells.length&&routeWork>0;size++)subsets(0,size,[]);
+      result=cover();if(result)return result;
     }
     return null;
   }
