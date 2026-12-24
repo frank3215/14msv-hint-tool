@@ -2,6 +2,11 @@
 
 const IHS = require('./ihs');
 const Prover = require('./prover');
+const {
+  measureRenderedCards,
+  unavailableCardMetric,
+  certificateDigest,
+} = require('./scan_proof_audit');
 
 const PROOF_PREFERENCES = Object.freeze({
   avoidRefutation: true,
@@ -79,6 +84,7 @@ function proveTarget({ N, rows, target, evidence, options }) {
 function inspectCandidate(proof, method, index, isDefault, proverError) {
   const certificate = proof || null;
   let check = null;
+  let cardMetric = unavailableCardMetric('候选尚未通过公共证明回放');
   if (certificate) {
     try {
       const checked = Prover.verifyProof(certificate);
@@ -102,6 +108,18 @@ function inspectCandidate(proof, method, index, isDefault, proverError) {
       renderError = 'renderProofText 异常：' + (error.message || String(error));
     }
   }
+  if (certificate && check && check.ok === true) {
+    cardMetric = measureRenderedCards(certificate, {
+      proofText: renderError === null ? text : null,
+    });
+    if (cardMetric.available) {
+      const digest = certificateDigest(certificate);
+      if (digest) {
+        check.cardMetric = cardMetric;
+        check.cardMetricProofDigest = digest;
+      }
+    }
+  }
   const steps = certificate
     ? (certificate.root && certificate.root.steps || certificate.steps || [])
     : null;
@@ -121,6 +139,12 @@ function inspectCandidate(proof, method, index, isDefault, proverError) {
     renderError,
     error,
     verified: !!(check && check.ok),
+    cardMetric,
+    renderedCardCount: cardMetric.renderedCardCount,
+    longProof: cardMetric.longProof,
+    longProofReviewRequired: cardMetric.longProofReviewRequired,
+    repeatedConclusionCandidates: cardMetric.repeatedConclusionCandidates,
+    cardTextLengths: cardMetric.cardTextLengths,
   };
 }
 
@@ -256,6 +280,9 @@ function runRound(request, onSelected = () => {}) {
   const defaultError = thrown
     || (proverResult && !proverResult.ok ? (proverResult.error || null) : null)
     || (candidates.length ? candidates[0].error : 'Prover 未返回证明对象');
+  const defaultCardMetric = candidates.length
+    ? candidates[0].cardMetric
+    : unavailableCardMetric('Prover 未返回证明对象');
 
   return {
     kind: 'hint',
@@ -290,6 +317,12 @@ function runRound(request, onSelected = () => {}) {
     text: candidates.length ? candidates[0].text : null,
     renderError: candidates.length ? candidates[0].renderError : null,
     steps: candidates.length ? candidates[0].steps : null,
+    cardMetric: defaultCardMetric,
+    renderedCardCount: defaultCardMetric.renderedCardCount,
+    longProof: defaultCardMetric.longProof,
+    longProofReviewRequired: defaultCardMetric.longProofReviewRequired,
+    repeatedConclusionCandidates: defaultCardMetric.repeatedConclusionCandidates,
+    cardTextLengths: defaultCardMetric.cardTextLengths,
     stats: computed.stats || null,
     timing: {
       ihsMs,
@@ -331,4 +364,5 @@ module.exports = {
   countUnknown,
   proveTarget,
   PROOF_PREFERENCES,
+  inspectCandidate,
 };

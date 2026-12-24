@@ -9,11 +9,15 @@
  */
 
 const P = require('./prover.js');
+const crypto = require('node:crypto');
 const Certificate = require('./proof_certificate.js');
 const { inspectWeightedCapacity } = require('./proof_algebra_view.js');
 const WeightedDifference = require('./proof_weighted_difference_view.js');
 const WallEnumeration = require('./proof_wall_enumeration_view.js');
 const { directGoalSteps } = Certificate;
+
+const LONG_PROOF_CARD_THRESHOLD = 10;
+const CARD_METRIC_RENDERER_VERSION = 1;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -92,7 +96,406 @@ function uniq(values) {
   return [...new Set(values.filter(value => value !== undefined && value !== null && value !== ''))];
 }
 
+function decodeHtmlEntities(value) {
+  return String(value).replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos|nbsp);/gi, (whole, name) => {
+    const key = name.toLowerCase();
+    if (key === 'amp') return '&';
+    if (key === 'lt') return '<';
+    if (key === 'gt') return '>';
+    if (key === 'quot') return '"';
+    if (key === 'apos') return "'";
+    if (key === 'nbsp') return ' ';
+    if (key.startsWith('#x')) return String.fromCodePoint(parseInt(key.slice(2), 16));
+    if (key.startsWith('#')) return String.fromCodePoint(parseInt(key.slice(1), 10));
+    return whole;
+  });
+}
+
+function htmlAttributes(tag) {
+  const attrs = {};
+  const source = String(tag || '');
+  const re = /([a-zA-Z_:][a-zA-Z0-9_:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+  let match;
+  while ((match = re.exec(source))) {
+    attrs[match[1].toLowerCase()] = decodeHtmlEntities(match[2] ?? match[3] ?? match[4] ?? '');
+  }
+  return attrs;
+}
+
+function classTokens(attrs) {
+  return new Set(String(attrs && attrs.class || '').split(/\s+/).filter(Boolean));
+}
+
+function htmlToPlain(value) {
+  const withBreaks = String(value || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li)>/gi, '\n')
+    .replace(/<[^>]*>/g, '');
+  return decodeHtmlEntities(withBreaks).replace(/[ \t\f\v]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+}
+
+function collapseWhitespace(value) {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+function visibleCharacterCount(value) {
+  return [...String(value || '').replace(/\s+/g, '')].length;
+}
+
+function cleanCardTitle(value) {
+  return collapseWhitespace(value)
+    .replace(/^第\s*\d+\s*步\s*(?:[：:]|·)\s*/u, '')
+    .replace(/^结论\s*\d+\s*[：:]\s*/u, '')
+    .trim();
+}
+
+function firstClause(value) {
+  const plain = collapseWhitespace(String(value || '').replace(/\n/g, ' '));
+  return plain.split(/[。；]/u)[0].trim();
+}
+
+function parseProofTextCard(raw, number) {
+  const line = decodeHtmlEntities(String(raw || '').replace(/<[^>]*>/g, '')).trim();
+  const split = line.match(/^([\s\S]*?)。([\s\S]*)$/u);
+  const title = cleanCardTitle(split ? split[1] : line);
+  const body = split ? split[2].trim() : '';
+  return {
+    number,
+    title,
+    conclusion: title || firstClause(line),
+    titleLength: visibleCharacterCount(title),
+    bodyLength: visibleCharacterCount(body),
+    textLength: visibleCharacterCount(title + body),
+  };
+}
+
+function cardsFromProofText(proofText) {
+  const lines = String(proofText || '').split(/\r?\n/);
+  const cards = [];
+  let current = null;
+  let legacyCardLines = false;
+  for (const line of lines) {
+    const numbered = line.match(/^第\s*(\d+)\s*步：\s*(.*)$/u);
+    if (numbered) {
+      current = { number: Number(numbered[1]), raw: numbered[2] };
+      cards.push(current);
+      continue;
+    }
+    if (/^\s*\d+\.\s*结论\s+\d+\s*[：:]/u.test(line) ||
+        /^\s*第\s*\d+\s*步\s*·/u.test(line)) {
+      legacyCardLines = true;
+      continue;
+    }
+    if (/^\s*第\s*\d+\s*步/u.test(line)) {
+      legacyCardLines = true;
+      continue;
+    }
+    if (!current || !line.trim()) continue;
+    if (/^(?:综上|反设不成立|故\s|因此反设)/u.test(line.trim())) continue;
+    // A custom writer may put a literal newline inside one card. Keep it with
+    // that card instead of mistaking the continuation for another card.
+    current.raw += (current.raw ? ' ' : '') + line.trim();
+  }
+  if (legacyCardLines || !cards.length) return null;
+  if (cards.some((card, index) => card.number !== index + 1)) return null;
+  return cards.map(card => parseProofTextCard(card.raw, card.number));
+}
+
+function titleHeadingInHtml(textHtml) {
+  const re = /<b\b[^>]*>/gi;
+  let match;
+  while ((match = re.exec(textHtml))) {
+    const attrs = htmlAttributes(match[0]);
+    const classes = classTokens(attrs);
+    if (!classes.has('pstep-title') && !classes.has('pcase-title')) continue;
+    const tags = /<\/?b\b[^>]*>/gi;
+    tags.lastIndex = re.lastIndex;
+    let depth = 1;
+    let next;
+    while ((next = tags.exec(textHtml))) {
+      if (/^<\//.test(next[0])) depth--;
+      else depth++;
+      if (depth === 0) {
+        return {
+          start: match.index,
+          end: tags.lastIndex,
+          inner: textHtml.slice(re.lastIndex, next.index),
+        };
+      }
+    }
+    return null;
+  }
+  return null;
+}
+
+function parseHtmlCard(raw, index) {
+  const textHtml = raw.textHtml || raw.cardHtml || '';
+  const heading = titleHeadingInHtml(textHtml);
+  const headingPlain = heading ? htmlToPlain(heading.inner) : '';
+  const headingNumber = headingPlain.match(/^第\s*(\d+)\s*步/u) ||
+    headingPlain.match(/^结论\s*(\d+)/u);
+  const declaredTitle = raw.declaredTitle ? collapseWhitespace(raw.declaredTitle) : '';
+  const title = cleanCardTitle(declaredTitle || headingPlain || '');
+  const bodyHtml = heading
+    ? textHtml.slice(0, heading.start) + textHtml.slice(heading.end)
+    : textHtml;
+  const body = htmlToPlain(bodyHtml).replace(/^[\s：:·]+/u, '').trim();
+  const fullPlain = htmlToPlain(textHtml);
+  const number = Number.isInteger(raw.proofNumber)
+    ? raw.proofNumber
+    : headingNumber ? Number(headingNumber[1]) : null;
+  const titleLength = visibleCharacterCount(title);
+  const bodyLength = title ? visibleCharacterCount(body) : visibleCharacterCount(fullPlain);
+  return {
+    number,
+    title,
+    conclusion: title || firstClause(fullPlain),
+    titleLength,
+    bodyLength,
+    textLength: title ? titleLength + bodyLength : bodyLength,
+  };
+}
+
+function cardsFromHtml(html) {
+  const source = String(html || '');
+  const re = /<\/?div\b[^>]*>/gi;
+  const stack = [];
+  const rawCards = [];
+  let match;
+  while ((match = re.exec(source))) {
+    const tag = match[0];
+    if (/^<\//.test(tag)) {
+      const node = stack.pop();
+      if (!node) continue;
+      if (node.isText && node.owner) {
+        node.owner.textHtml += source.slice(node.contentStart, match.index);
+      }
+      if (node.isCard && node.card) {
+        node.card.cardHtml = source.slice(node.contentStart, match.index);
+      }
+      continue;
+    }
+    const attrs = htmlAttributes(tag);
+    const classes = classTokens(attrs);
+    const isCard = classes.has('pstep') && !classes.has('poverview');
+    let card = null;
+    if (isCard) {
+      const proofNumber = /^\d+$/.test(attrs['data-proof-number'] || '')
+        ? Number(attrs['data-proof-number']) : null;
+      card = {
+        position: rawCards.length + 1,
+        proofNumber,
+        declaredTitle: attrs['data-proof-title'] || '',
+        textHtml: '',
+        cardHtml: '',
+      };
+      rawCards.push(card);
+    }
+    let owner = null;
+    if (classes.has('pstep-text')) {
+      for (let i = stack.length - 1; i >= 0; i--) {
+        if (stack[i].card) {
+          owner = stack[i].card;
+          break;
+        }
+      }
+    }
+    if (/\/\s*>$/.test(tag)) continue;
+    stack.push({
+      isCard,
+      isText: classes.has('pstep-text'),
+      card,
+      owner,
+      contentStart: re.lastIndex,
+    });
+  }
+  return rawCards.map(parseHtmlCard);
+}
+
+function normalizeMetricCard(card, index) {
+  const number = Number.isInteger(card && card.number)
+    ? card.number
+    : Number.isInteger(card && card.proofNumber) ? card.proofNumber : null;
+  const title = cleanCardTitle(card && card.title || '');
+  let titleLength = Number.isFinite(card && card.titleLength)
+    ? Math.max(0, Math.trunc(card.titleLength)) : visibleCharacterCount(title);
+  let bodyLength = Number.isFinite(card && card.bodyLength)
+    ? Math.max(0, Math.trunc(card.bodyLength))
+    : visibleCharacterCount(card && (card.body ?? card.text) || '');
+  let textLength = Number.isFinite(card && card.textLength)
+    ? Math.max(0, Math.trunc(card.textLength)) : titleLength + bodyLength;
+  if (!title) {
+    titleLength = 0;
+    bodyLength = textLength;
+  }
+  const conclusion = cleanCardTitle(card && card.conclusion || '') ||
+    title || firstClause(card && (card.body ?? card.text) || '');
+  return {
+    index: index + 1,
+    number,
+    title: title || null,
+    conclusion,
+    titleLength,
+    bodyLength,
+    textLength,
+  };
+}
+
+function repeatedConclusionCandidates(cards) {
+  const groups = new Map();
+  for (const card of cards) {
+    const key = collapseWhitespace(card.conclusion || '')
+      .replace(/[。.!！?？]+$/u, '');
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(card);
+  }
+  return [...groups.entries()]
+    .filter(([, matches]) => matches.length > 1)
+    .map(([conclusion, matches]) => ({
+      conclusion,
+      occurrences: matches.length,
+      cards: matches.map(card => ({
+        index: card.index,
+        number: card.number,
+        title: card.title,
+        textLength: card.textLength,
+      })),
+    }));
+}
+
+function unavailableCardMetric(reason, renderError = null) {
+  return {
+    available: false,
+    source: null,
+    rendererVersion: CARD_METRIC_RENDERER_VERSION,
+    threshold: LONG_PROOF_CARD_THRESHOLD,
+    renderedCardCount: null,
+    longProof: false,
+    longProofReviewRequired: false,
+    repeatedConclusionCandidates: [],
+    cards: [],
+    cardTextLengths: [],
+    totalTextLength: null,
+    reason: reason || '没有可用的实际渲染卡片',
+    renderError,
+  };
+}
+
+// Pure metric over already rendered cards. The long-proof rule depends only
+// on the actual card count (> 10); text length is recorded for inspection and
+// is never used as an acceptance threshold.
+function evaluateRenderedCards(inputCards, options = {}) {
+  const cards = (Array.isArray(inputCards) ? inputCards : []).map(normalizeMetricCard);
+  const threshold = Number.isInteger(options.threshold) && options.threshold >= 0
+    ? options.threshold : LONG_PROOF_CARD_THRESHOLD;
+  const renderedCardCount = cards.length;
+  const longProof = renderedCardCount > threshold;
+  const cardTextLengths = cards.map(card => card.textLength);
+  return {
+    available: true,
+    source: options.source || 'cards',
+    rendererVersion: CARD_METRIC_RENDERER_VERSION,
+    threshold,
+    renderedCardCount,
+    longProof,
+    longProofReviewRequired: longProof,
+    repeatedConclusionCandidates: repeatedConclusionCandidates(cards),
+    cards,
+    cardTextLengths,
+    totalTextLength: cardTextLengths.reduce((sum, length) => sum + length, 0),
+    reason: longProof
+      ? `实际渲染 ${renderedCardCount} 张卡，超过 ${threshold} 张；长证明待人工审核，数学有效性判定不变。`
+      : `实际渲染 ${renderedCardCount} 张卡，不超过 ${threshold} 张。`,
+    renderError: null,
+  };
+}
+
+// Reuse the audit/worker proofText when it exposes the writer's one-line-per-
+// card format. Legacy v1 text can collapse or expand rendered cases, so only
+// that case (or an unstructured v2 custom writer) renders HTML once.
+function measureRenderedCards(proof, options = {}) {
+  if (!proof || typeof proof !== 'object') {
+    return unavailableCardMetric('没有可用证明，未测量实际渲染卡片');
+  }
+  if (typeof options.proofText === 'string') {
+    const fromText = cardsFromProofText(options.proofText);
+    if (fromText && fromText.length) {
+      return evaluateRenderedCards(fromText, {
+        source: 'proof-text',
+        threshold: options.threshold,
+      });
+    }
+  }
+  let html = typeof options.html === 'string' ? options.html : null;
+  let renderError = null;
+  if (html == null) {
+    try {
+      html = P.renderProofHtml(proof);
+    } catch (error) {
+      renderError = error && error.message ? error.message : String(error);
+    }
+  }
+  if (renderError !== null) {
+    return unavailableCardMetric('公共 HTML 写出器失败，无法核对实际渲染卡片', renderError);
+  }
+  const fromHtml = cardsFromHtml(html);
+  if (!fromHtml.length) {
+    return unavailableCardMetric('公共 HTML 输出中没有找到实际证明卡');
+  }
+  return evaluateRenderedCards(fromHtml, {
+    source: 'html',
+    threshold: options.threshold,
+  });
+}
+
+function certificateDigest(proof) {
+  try {
+    return crypto.createHash('sha256').update(JSON.stringify(proof)).digest('hex');
+  } catch (_) {
+    return null;
+  }
+}
+
+function cachedCardMetric(check, proof) {
+  if (!check || typeof check !== 'object' || !check.cardMetric ||
+      !check.cardMetricProofDigest || check.cardMetric.available !== true) return null;
+  if (check.cardMetric.rendererVersion !== CARD_METRIC_RENDERER_VERSION) return null;
+  if (check.cardMetricProofDigest !== certificateDigest(proof)) return null;
+  const source = check.cardMetric.source;
+  const cards = Array.isArray(check.cardMetric.cards) ? check.cardMetric.cards : [];
+  if (!cards.length) return null;
+  return evaluateRenderedCards(cards, { source });
+}
+
+function cardMetricFields(metric) {
+  const value = metric || unavailableCardMetric();
+  return {
+    cardMetric: value,
+    renderedCardCount: value.renderedCardCount,
+    longProof: value.longProof === true,
+    longProofReviewRequired: value.longProofReviewRequired === true,
+    longProofCardThreshold: value.threshold,
+    repeatedConclusionCandidates: value.repeatedConclusionCandidates,
+    cardTextLengths: value.cardTextLengths,
+  };
+}
+
+function finalizeWithCardMetric(result, metric) {
+  const longProof = !!(metric && metric.available && metric.longProofReviewRequired);
+  return {
+    ...result,
+    ...cardMetricFields(metric),
+    needsHumanReview: result.needsHumanReview === true || longProof,
+    flags: uniq([
+      ...(Array.isArray(result.flags) ? result.flags : []),
+      ...(longProof ? ['long-proof-human-review-required'] : []),
+    ]),
+  };
+}
+
 function makeEmpty(classification, reason, flags = []) {
+  const metric = unavailableCardMetric(reason);
   return {
     reason,
     usedOperators: [],
@@ -104,6 +507,7 @@ function makeEmpty(classification, reason, flags = []) {
     classification,
     flags: uniq(flags),
     proofText: '',
+    ...cardMetricFields(metric),
   };
 }
 
@@ -128,21 +532,23 @@ function sameStringList(a, b) {
 }
 
 function extractProof(result) {
-  if (!result || typeof result !== 'object') return { proof: null, ok: false, error: '' };
+  if (!result || typeof result !== 'object') return { proof: null, ok: false, error: '', check: null };
   if (result.proof && typeof result.proof === 'object') {
     return {
       proof: result.proof,
       ok: result.ok !== false,
       error: typeof result.error === 'string' ? result.error : '',
+      check: result.check && typeof result.check === 'object' ? result.check : null,
     };
   }
   if (result.root && typeof result.root === 'object') {
-    return { proof: result, ok: true, error: '' };
+    return { proof: result, ok: true, error: '', check: result.check && typeof result.check === 'object' ? result.check : null };
   }
   return {
     proof: null,
     ok: result.ok === true,
     error: typeof result.error === 'string' ? result.error : '',
+    check: result.check && typeof result.check === 'object' ? result.check : null,
   };
 }
 
@@ -562,13 +968,19 @@ function auditProof(input, result) {
   } catch (error) {
     renderError = error && error.message ? error.message : String(error);
   }
+  let cardMetric = cachedCardMetric(selected.check, proof);
+  if (!cardMetric) {
+    cardMetric = measureRenderedCards(proof, {
+      proofText: renderError === null ? proofText : null,
+    });
+  }
   if (renderError !== null) {
-    return {
+    return finalizeWithCardMetric({
       ...makeEmpty(Classification.UNREVIEWED,
         `证书回放与证据边界通过，但公共文本写出器失败，无法审核卡片：${renderError}`,
         ['formal-verified', 'evidence-boundary-verified', 'proof-text-render-failed']),
       verified: true,
-    };
+    }, cardMetric);
   }
 
   const trace = checked.trace;
@@ -776,80 +1188,81 @@ function auditProof(input, result) {
     flags: [],
     proofText,
   };
+  const finish = result => finalizeWithCardMetric(result, cardMetric);
 
   // A removed long propagation is a definite arithmetic rejection even when
   // its card also happens to contain "若...".
   if (operatorAudit.removedLongPropagation) {
-    return {
+    return finish({
       ...common,
       reason: '使用无 focus 的 domino-local-network-fill 长传播卡；按标准移除或改写，不能作为简单直接证明。',
       needsHumanReview: false,
       classification: Classification.ARITHMETIC,
       flags: uniq([...flags, 'definite-reject']),
-    };
+    });
   }
 
   if (structuralReasons.length || textAudit.refutation.length || textAudit.cases.length || connGateUsed) {
     const reason = structuralReasons.length
       ? uniq(structuralReasons).join('；')
       : (connGateUsed ? 'conn-gate-quota 依赖条件反证结论' : '实际证明含反证或分类结构');
-    return {
+    return finish({
       ...common,
       reason,
       needsHumanReview: false,
       classification: Classification.STRUCTURAL_REFUTATION_CASES,
       flags: uniq([...flags, 'definite-reject']),
-    };
+    });
   }
   if(selection.direct&&records.length===1&&records[0].name==='wall-unit'&&
       WallEnumeration.inspect(proof,records[0].traceEntry.before,records[0].step)){
-    return {...common,classification:Classification.SMALL_ENUMERATION_CANDIDATE,
+    return finish({...common,classification:Classification.SMALL_ENUMERATION_CANDIDATE,
       needsHumanReview:true,flags:uniq([...flags,'explicit-small-enumeration','human-review-required']),
-      reason:'卡面完整列出至多四种起始雷位，以及每种对应的全部另一线索雷位；单独记为少量枚举候选，仍需人工审核。'};
+      reason:'卡面完整列出至多四种起始雷位，以及每种对应的全部另一线索雷位；单独记为少量枚举候选，仍需人工审核。'});
   }
 
   if (operatorAudit.unknownOps.length) {
-    return {
+    return finish({
       ...common,
       reason: `存在尚未纳入自动判断的算子/规则：${uniq(operatorAudit.unknownOps).join('、')}；需单个 agent 阅读正文。`,
       needsHumanReview: true,
       classification: Classification.UNREVIEWED,
       flags: uniq([...flags, 'unknown-operator', 'human-review-required']),
-    };
+    });
   }
 
   if (operatorAudit.hiddenEnumerationOps.length) {
-    return {
+    return finish({
       ...common,
       reason: `依赖内部组计数或布局枚举算子 ${uniq(operatorAudit.hiddenEnumerationOps).join('、')}；隐藏枚举不能自动定论，需单个 agent 阅读正文。`,
       needsHumanReview: true,
       classification: Classification.UNREVIEWED,
       flags: uniq([...flags, 'hidden-numeric-enumeration', 'human-review-required']),
-    };
+    });
   }
 
   if (operatorAudit.arithmeticOps.length || hasArithmeticText(textAudit)) {
     if (!operatorAudit.arithmeticOps.length && usedOperators.includes('clue-diff') &&
         usedOperators.every(name => SIMPLE_OPERATORS.has(name) && name !== 'bool.count-combination')) {
-      return {
+      return finish({
         ...common,
         reason: '基础相邻作差已给出直接证书；当前模板写成冗长算式，需要简化图文展示，不属于缺少通用性质。',
         gapCategory: 'presentation',
         needsHumanReview: true,
         classification: Classification.ARITHMETIC,
         flags: uniq([...flags, 'basic-adjacent-difference', 'presentation-gap']),
-      };
+      });
     }
     const parts = [];
     if (operatorAudit.arithmeticOps.length) parts.push(`算术算子 ${uniq(operatorAudit.arithmeticOps).join('、')}`);
     if (hasArithmeticText(textAudit)) parts.push(`卡面有算式/联立表达“${textAudit.arithmetic[0].slice(0, 100)}”`);
-    return {
+    return finish({
       ...common,
       reason: `证明依赖${parts.join('，且')}；不符合无需列算式的简单直接标准。`,
       needsHumanReview: false,
       classification: Classification.ARITHMETIC,
       flags: uniq([...flags, 'definite-reject']),
-    };
+    });
   }
 
   if (operatorAudit.implicationOps.length || operatorAudit.attentionOps.length) {
@@ -860,13 +1273,13 @@ function auditProof(input, result) {
     if (operatorAudit.attentionOps.length) {
       parts.push(`引入高观察负担算子 ${uniq(operatorAudit.attentionOps).join('、')}`);
     }
-    return {
+    return finish({
       ...common,
       reason: `${parts.join('；')}；“简单直接”仍有一项未满足。`,
       needsHumanReview: false,
       classification: Classification.IMPLICATION_ATTENTION_UNMET,
       flags: uniq([...flags, 'definite-reject']),
-    };
+    });
   }
 
   const nonSimple = records.filter(record => !SIMPLE_OPERATORS.has(record.name)&&!capacityRecords.has(record)&&!differenceRecords.has(record));
@@ -877,22 +1290,64 @@ function auditProof(input, result) {
     if (nestedChildren) reasons.push('依赖链含嵌套子证明');
     if (nonSimple.length) reasons.push(`算子 ${uniq(nonSimple.map(record => record.name)).join('、')} 尚未归入简单直接表`);
     if (textAudit.enumeration) reasons.push('卡面出现枚举或逐个尝试措辞');
-    return {
+    return finish({
       ...common,
       reason: `${reasons.join('；')}；需单个 agent 阅读正文。`,
       needsHumanReview: true,
       classification: Classification.UNREVIEWED,
       flags: uniq([...flags, 'human-review-required']),
-    };
+    });
   }
 
-  return {
+  return finish({
     ...common,
     reason: `公共回放与最小证据边界通过，实际依赖仅含简单算子 ${usedOperators.join('、') || '（无）'}，未发现反证、分类或算式；仍需最终人工审核。`,
     needsHumanReview: true,
     classification: Classification.VERIFIED_SIMPLE_CANDIDATE,
     flags: uniq([...flags, 'simple-direct-candidate', 'human-review-required']),
-  };
+  });
 }
 
-module.exports = { auditProof };
+function auditSavedRecord(record, candidate) {
+  if (!record || typeof record !== 'object') {
+    throw new Error('无效的扫描记录');
+  }
+  const source = record.proverInput && typeof record.proverInput === 'object'
+    ? record.proverInput
+    : {
+      ...(record.options || record.ruleOptions || {}),
+      N: record.N,
+      rows: record.rows,
+      target: record.target,
+      evidence: record.evidence,
+    };
+  const input = {
+    ...source,
+    rows: Array.isArray(source.rows) ? source.rows.slice() : source.rows,
+    evidence: Array.isArray(source.evidence)
+      ? source.evidence.map(item => ({ ...item }))
+      : source.evidence,
+    target: source.target && typeof source.target === 'object'
+      ? { ...source.target }
+      : source.target,
+  };
+  const chosen = candidate || record.proof || null;
+  const ok = chosen && typeof chosen === 'object'
+    ? (typeof chosen.ok === 'boolean' ? chosen.ok : chosen.verified !== false)
+    : false;
+  // Saved checks belong to the renderer that produced the original scan.
+  // Certificate identity alone cannot detect a writer change, so re-measure
+  // with the current writer instead of reusing a persisted card metric.
+  return auditProof(input, { ok, proof: chosen, check: null });
+}
+
+module.exports = {
+  auditProof,
+  auditSavedRecord,
+  evaluateRenderedCards,
+  measureRenderedCards,
+  unavailableCardMetric,
+  certificateDigest,
+  LONG_PROOF_CARD_THRESHOLD,
+  CARD_METRIC_RENDERER_VERSION,
+};
