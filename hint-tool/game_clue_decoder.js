@@ -18,16 +18,18 @@
  */
 
 const E = require('./engine.js');
+const P = require('./wall2_core.js');
+const Eye = require('./eye_core.js');
 
 const DECODED_RULES = Object.freeze([
-  'V', 'C', 'D', 'Q', 'O', 'T', 'W', 'L', 'M', 'N', 'X', 'S',
+  'V', 'C', 'D', 'Q', 'O', 'T', 'W', 'L', 'M', 'N', 'X', 'P', 'E', 'S',
 ]);
 const DECODER_MODIFIERS = Object.freeze(['@c']);
 const SUPPORTED_TAGS = new Set([...DECODED_RULES, ...DECODER_MODIFIERS]);
 
 const OPTION_KEYS = Object.freeze([
   'conn', 'outside', 'quad', 'triple', 'domino',
-  'multi', 'liar', 'wall', 'cancellation', 'cross', 'snake',
+  'multi', 'liar', 'wall', 'cancellation', 'cross', 'p', 'e', 'snake',
   'coloring', 'reach',
 ]);
 const OPTION_KEY_SET = new Set(OPTION_KEYS);
@@ -35,12 +37,13 @@ const OPTION_KEY_SET = new Set(OPTION_KEYS);
 /*
  * Runner capabilities currently present in this repository:
  * - snake_proof.js exists, but S is not wired into IHS/engine/proof_search.
+ * - P/E are decoded with pure cores, but their engine/IHS integration is pending.
  * - IHS.buildCtx and engine.encodeConstraints reject these semantic mixtures.
  *
  * Keep this list explicit so a runner can skip a level instead of silently
- * interpreting S (or a rejected mixture) as vanilla.
+ * interpreting P/E/S (or a rejected mixture) as vanilla.
  */
-const RUNNER_UNSUPPORTED_FLAGS = Object.freeze(['snake']);
+const RUNNER_UNSUPPORTED_FLAGS = Object.freeze(['snake', 'p', 'e']);
 // The installed game initializes every Coloring entry to 0 and only fills
 // checker parity for [@c]. The production runner instead hard-codes checker
 // parity for weighted multi and cancellation clues. A decoded board without
@@ -58,6 +61,17 @@ const RUNNER_INCOMPATIBLE_FLAGS = Object.freeze([
   Object.freeze(['cross', 'wall']),
   Object.freeze(['cross', 'cancellation']),
   Object.freeze(['cross', 'domino']),
+  Object.freeze(['p', 'multi']),
+  Object.freeze(['p', 'liar']),
+  Object.freeze(['p', 'wall']),
+  Object.freeze(['p', 'cancellation']),
+  Object.freeze(['p', 'cross']),
+  Object.freeze(['p', 'e']),
+  Object.freeze(['e', 'multi']),
+  Object.freeze(['e', 'liar']),
+  Object.freeze(['e', 'wall']),
+  Object.freeze(['e', 'cancellation']),
+  Object.freeze(['e', 'cross']),
 ]);
 
 function fail(code, message, extra = {}) {
@@ -166,6 +180,8 @@ const CLUE_GLYPHS = new Map([
   ['g', 'errorPlus'], ['G', 'errorPlus'],
   ['l', 'errorMinus'], ['L', 'errorMinus'],
   ['t', 'wall'], ['T', 'wall'],
+  ['s', 'wall2'], ['S', 'wall2'],
+  ['i', 'cave'], ['I', 'cave'],
   ['z', 'cross'], ['Z', 'cross'],
 ]);
 
@@ -245,6 +261,18 @@ function decodeDisplay(kind, cell, N, truth, tags) {
   const withMulti = tags.has('M');
   const crossMode = tags.has('X');
 
+  if (kind === 'wall2') {
+    // PaintCell's raw S branch draws TapaNumberCount[mask] for [P].
+    // Use the cyclic group count, including the all-eight-mines case.
+    return clueCode(P.clue(truth, N, cell));
+  }
+
+  if (kind === 'cave') {
+    // Native raw I counts the clue itself plus the safe prefixes of four
+    // orthogonal rays. Only [E] is supported here, not [E'].
+    return clueCode(Eye.clue(truth, N, cell));
+  }
+
   if (kind === 'wall') {
     // PaintCell draws TapaStrings[mask] for T. TapaTemplate..cctor builds
     // the sorted cyclic run-length string from the eight neighbours.
@@ -297,6 +325,8 @@ function buildOptions(tags) {
     wall: tags.has('W'),
     cancellation: tags.has('N'),
     cross: tags.has('X'),
+    p: tags.has('P'),
+    e: tags.has('E'),
     snake: tags.has('S'),
   };
   if (tags.has('@c')) options.coloring = 'checker';
@@ -381,10 +411,35 @@ function assertRunnerOptions(options) {
 function decodeLevel({ id, encoded, N, total } = {}) {
   const input = validateInput({ id, encoded, N, total });
   const tags = collectSupportedTags(input.tags);
+  const options = buildOptions(tags);
+  const readingConflicts = RUNNER_INCOMPATIBLE_FLAGS
+    .filter(pair => (pair[0] === 'p' || pair[0] === 'e') &&
+      pair.every(flag => options[flag] === true))
+    .map(pair => pair.join('+'));
+  if (readingConflicts.length) {
+    throw fail(
+      'UNSUPPORTED_MODE',
+      `[P]/[E] 不能与不同数字语义同时解释线索：${readingConflicts.join('、')}`,
+      { unsupported: readingConflicts },
+    );
+  }
 
   const truth = new Uint8Array(N * N);
   for (let cell = 0; cell < truth.length; cell++) {
     const ch = encoded[cell];
+    const kind = CLUE_GLYPHS.get(ch);
+    // P/E each describe one reading mode for the whole board. Their raw
+    // glyphs must agree with the tag, including on hidden lowercase clues.
+    for (const [flag, expectedKind, tag] of [['p', 'wall2', 'P'], ['e', 'cave', 'E']]) {
+      if ((kind === expectedKind && !options[flag]) ||
+          (options[flag] && kind && kind !== expectedKind)) {
+        throw fail(
+          'UNSUPPORTED_CLUE_GLYPH',
+          `[${tag}] 标签与线索字形 ${JSON.stringify(ch)} 不一致`,
+          { cell, ch },
+        );
+      }
+    }
     if (mineAt(ch)) {
       truth[cell] = 1;
     } else if (emptyAt(ch) || CLUE_GLYPHS.has(ch)) {
@@ -445,7 +500,7 @@ function decodeLevel({ id, encoded, N, total } = {}) {
     rows: initialGrid.map(row => row.join('')),
     clueRows: fullGrid.map(row => row.join('')),
     truth,
-    options: buildOptions(tags),
+    options,
   };
 }
 

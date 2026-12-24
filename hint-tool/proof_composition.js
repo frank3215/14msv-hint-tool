@@ -1,8 +1,8 @@
 /* Propositions and proof composition. No search, board mutation or UI here. */
 (function(root,factory){
-  if(typeof module==='object'&&module.exports)module.exports=factory(require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_color_difference.js'));
-  else root.HintProofComposition=factory(root.HintOutside,root.HintProofDominoImplication,root.HintProofColorDifference);
-})(typeof self!=='undefined'?self:this,function(Outside,DominoImplication,ColorDifference){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_color_difference.js'),require('./proof_cross_count_source.js'));
+  else root.HintProofComposition=factory(root.HintOutside,root.HintProofDominoImplication,root.HintProofColorDifference,root.HintProofCrossCountSource);
+})(typeof self!=='undefined'?self:this,function(Outside,DominoImplication,ColorDifference,CrossCountSource){
   'use strict';
   const copy=x=>JSON.parse(JSON.stringify(x));
   const ordered=x=>x&&typeof x==='object'?(Array.isArray(x)?x.map(ordered):
@@ -278,6 +278,7 @@
     if(DominoImplication&&typeof DominoImplication.check==='function'&&typeof DominoImplication.generate==='function')
       operators['bool.domino-partner-implication']={check:DominoImplication.check,generate:DominoImplication.generate};
     Object.assign(operators,ColorDifference?.operators||{});
+    Object.assign(operators,CrossCountSource?.operators||{});
     operators['bool.count-combination']={check:checkCombination};
     operators['bool.one-mine-layouts']={check(ctx,s,{step,premises,claims}){
       if(!noArgs(step)||premises.length!==1||premises[0].ref.kind!=='clue')return false;

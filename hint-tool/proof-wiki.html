@@ -58,6 +58,7 @@
     <a href="#domino-run-two-seal"><small>[D]</small>　三连恰二封印</a>
     <a href="#domino-corner-support"><small>[D]</small>　角格封锁</a>
     <a href="#domino-quota-overflow"><small>[D]</small>　名额溢出与配对出口</a>
+    <a href="#n-zero-color"><small>[N]</small>　零线索两色雷数相同</a>
     <a href="#n-color-network"><small>[N]</small>　多线索颜色相消网络</a>
     <a href="#x-cross-line"><small>[X]</small>　十字线零、满额与共有臂段</a>
     <a href="#x-quota-fill"><small>[X]</small>　私有臂段定额占满</a>
@@ -537,6 +538,34 @@
       </figure>
       <p>本条目对应的正向算子是 <code>domino-quota-overflow</code>：证书保存容量线索、缺口线索、共有组 S、独有组 B、锚格 a 与出口 e 以及 cap/gap，由公共校验器独立重放，不接受反证或分类讨论。</p>
     </article>
+    <article id="n-zero-color" aria-labelledby="n-zero-color-title">
+      <div class="kicker">[N] 相消</div>
+      <h2 id="n-zero-color-title">零线索两色雷数相同</h2>
+      <p class="lead">[N] 棋盘像棋盘格一样分浅、深两色。数字表示周围两种颜色的雷数相差多少，0 就是两色雷一样多。下面全盘共有六颗雷，右边两个蓝格为什么都是雷？</p>
+      <figure class="figure">
+        <div class="mini-board" style="--n:3" role="img" aria-label="三乘三完整棋盘。第一行浅色旗、深色旗、蓝色未知格；第二行深色旗、零线索、橙色未知格；第三行已翻开空格、橙色未知格、蓝色未知格。">
+          <span class="flag" style="box-shadow:inset 0 0 0 3px #b8d6ec">⚑</span><span class="flag" style="box-shadow:inset 0 0 0 3px #dcb586">⚑</span><span class="unknown" style="background:#b8d6ec">?</span>
+          <span class="flag" style="box-shadow:inset 0 0 0 3px #dcb586">⚑</span><span class="open">0</span><span class="unknown" style="background:#efd1ab">?</span>
+          <span class="open"></span><span class="unknown" style="background:#efd1ab">?</span><span class="unknown" style="background:#b8d6ec">?</span>
+        </div>
+        <figcaption>蓝格是浅色，橙格是深色；旗子内框也标出原来的颜色。空白格已翻开，问号尚未确定。这个 0 周围的所有格都画在图中。</figcaption>
+      </figure>
+      <p>先数旗：浅色一颗，深色两颗。0 要求两色雷总数相同，所以蓝色未知格要比橙色未知格多一颗雷。</p>
+  <p>蓝色只有两格，最多两颗雷；橙格比它少一颗，所以最多一颗雷。因此两个橙格中至少有一个空格，不必确定是哪一个。</p>
+      <p>全盘六雷，眼前已经有三面旗；剩下四个问号中有三雷、一个空格。这个唯一的空格已经落在橙格中，所以两个蓝格全是雷。</p>
+      <p class="rule">零线索可以先给出两组未知格的雷数关系。一个颜色组的格数限制另一组最多有多少雷，得到的“至少一个空格”仍可与其他已证计数继续组合。两组大小、已有旗数和线索位置都可以改变；没有总雷数证据时，只保留前两步的结论。</p>
+      <p>两种颜色互换时推理完全相同：</p>
+      <figure class="figure">
+        <div class="mini-board" style="--n:4" role="img" aria-label="四乘四完整棋盘，全盘六雷。第一行空格、深色旗、浅色旗、橙色未知格；第二行空格、浅色旗、零线索、蓝色未知格；第三行两个空格、蓝色未知格、橙色未知格；第四行全部空格。">
+          <span class="open"></span><span class="flag" style="box-shadow:inset 0 0 0 3px #dcb586">⚑</span><span class="flag" style="box-shadow:inset 0 0 0 3px #b8d6ec">⚑</span><span class="unknown" style="background:#efd1ab">?</span>
+          <span class="open"></span><span class="flag" style="box-shadow:inset 0 0 0 3px #b8d6ec">⚑</span><span class="open">0</span><span class="unknown" style="background:#b8d6ec">?</span>
+          <span class="open"></span><span class="open"></span><span class="unknown" style="background:#b8d6ec">?</span><span class="unknown" style="background:#efd1ab">?</span>
+          <span class="open"></span><span class="open"></span><span class="open"></span><span class="open"></span>
+        </div>
+        <figcaption>仍是全盘六雷。浅色已有两颗雷，深色已有一颗，所以橙色未知格多一颗雷；唯一空格落在蓝格中，两个橙格全是雷。</figcaption>
+      </figure>
+    </article>
+
     <article id="n-color-network" aria-labelledby="n-network-title">
       <div class="kicker">[N] 相消染色变体</div>
       <h2 id="n-network-title">多线索颜色相消网络</h2>

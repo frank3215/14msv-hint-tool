@@ -8,9 +8,9 @@
  *   - solveMax(): MaxSAT by descending subset search over the (few) constraints
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.HintEngine = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./wall2_core.js'),require('./eye_core.js'),require('./snake_core.js'));
+  else root.HintEngine = factory(root.HintWall2Core,root.HintEyeCore,root.HintSnakeCore);
+})(typeof self !== 'undefined' ? self : this, function (Wall2,Eye,Snake) {
   'use strict';
 
   // ------------------------------------------------------------------
@@ -664,7 +664,7 @@
   // in the 8-neighbour grid graph (empty / single mine is connected).
   // Root = smallest-index mine. Reachability layers: R[t][v] = "v is a mine and
   // reachable from root within t steps through mines". T = N*N-1 steps suffice.
-  function addConnected8(cls, N, newVar) {
+  function addConnected(cls, N, newVar, orthogonal) {
     const n = N * N;
     const x = i => i + 1; // mine literal of cell i
     const nb = [];
@@ -673,6 +673,7 @@
       const list = [];
       for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
         if (!dr && !dc) continue;
+          if (orthogonal && Math.abs(dr) + Math.abs(dc) !== 1) continue;
         const rr = r + dr, cc = c + dc;
         if (rr >= 0 && rr < N && cc >= 0 && cc < N) list.push(rr * N + cc);
       }
@@ -713,6 +714,9 @@
     }
     for (let v = 0; v < n; v++) cls.push([-x(v), R[T][v]]);
   }
+
+  function addConnected8(cls,N,newVar){addConnected(cls,N,newVar,false);}
+  function addConnected4(cls,N,newVar){addConnected(cls,N,newVar,true);}
 
   function quadBlock(N, top) {
     if (!Number.isInteger(top) || top < 0 || top >= N * (N - 1) || top % N === N - 1) return null;
@@ -779,9 +783,15 @@
     for (const c of constraints) {
       const cls = [];
       const isCross = c.cross === true || c.kind === 'cross-clue';
+      if((c.p||c.e)&&[c.p,c.e,c.wall,c.multi,c.liar,c.cancellation,isCross].filter(Boolean).length!==1)
+        throw new Error('[P]、[E] 与其他数字读法不能同时解释一条线索');
       if (isCross && crossConflict(c))
         throw new Error('[X] 十字线不能与 [M]、[L]、[N] 或 [W] 同时解释线索');
-      if (c.kind === 'clue' && c.wall) {
+      if(c.kind==='clue'&&c.p){
+        Wall2.addClue(cls,N,c.cell,c.value);
+      }else if(c.kind==='clue'&&c.e){
+        Eye.addClue(cls,N,c.cell,c.value,newVar,addEqualsKCard);
+      }else if (c.kind === 'clue' && c.wall) {
         addWallClue(cls, N, N, c.cell, c.value);
       } else if (c.kind === 'clue' || c.kind === 'cancellation-clue' || isCross) {
         if (isCross) {
@@ -819,6 +829,8 @@
         addEqualsKCard(cls, lits, c.value, newVar);
       } else if (c.kind === 'domino') {
         addDominoClauses(cls, N);
+      } else if(c.kind==='snake'){
+        Snake.addClauses(cls,N,newVar,addEqualsKCard,addConnected4);
       } else {
         throw new Error('unknown constraint kind ' + c.kind);
       }
@@ -843,6 +855,8 @@
     const n = N * N;
     const isCross = c.cross === true || c.kind === 'cross-clue';
     if (c.kind === 'clue' || c.kind === 'cancellation-clue' || isCross) {
+      if(c.p)return Wall2.clue(board,N,c.cell)===c.value;
+      if(c.e)return Eye.clue(Array.from(board,Number),N,c.cell)===c.value;
       if (c.wall) return wallClue(board, N, N, c.cell) === c.value;
       if (isCross)
         return clueMatches(c.value, crossSum(board, N, c.cell, c.reach || 2), false, false, true);
@@ -850,6 +864,7 @@
         return clueMatches(c.value, cancellationSum(board, N, c.cell), false, true);
       return clueMatches(c.value, clueSum(board, N, c.cell, c.multi), c.liar);
     }
+    if(c.kind==='snake')return Snake.check(board,N).ok;
     if (c.kind === 'triple') return tripleBlocks(N).every(block => block.some(i => !board[i]));
     if (c.kind === 'quad') return quadBlocks(N).every(block => block.some(i => board[i]));
     if(c.kind==='outside'){
@@ -1143,7 +1158,7 @@
     SatSolver,
     encodeConstraints,
     checkConstraint,
-    ruleFlags: Object.freeze(['conn', 'outside', 'quad', 'triple', 'multi', 'liar', 'wall', 'domino', 'cancellation', 'cross']),
+    ruleFlags: Object.freeze(['conn', 'outside', 'quad', 'triple', 'multi', 'liar', 'wall', 'domino', 'cancellation', 'cross','p','e','snake']),
     tripleBlocks,
     quadBlock,
     quadBlocks,
@@ -1178,6 +1193,7 @@
     addWallClue,
     mineWeight,
     addConnected8,
+    addConnected4,
     computeHint,
   };
 });

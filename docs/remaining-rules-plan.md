@@ -1,5 +1,7 @@
 # 剩余规则 `[P]`、`[E]`、`[S]` 接入清单
 
+当前进度：三个独立规则核心已实现；`engine.js` 与 IHS 已接入 P/E 线索和 S 全局约束。P/E 解码已接入。证明搜索、公共证明校验与图卡仍待接入，所以 runner 继续明确拒绝这些规则，`proveHint` 也会返回未接入错误，避免按普通数字生成证明。下文是本轮开始时的缺口清单。
+
 后续顺序按 **P → E → S**，放在当前数学覆盖之后。本文只记录现状和最小实现入口，不实施规则，也不改共享机制。证据复用现有外部提取文件：
 `/home/cgf/文档/GitHub/14msv-proof-scan-data/external/` 下的 `analyzer-minesweeper-solver.json`、`analyzer-symbols-tapa.json`、`variants-puzzlegrid.json`、`game-clue-decoder-evidence.json`，以及同目录 `scan_manifest.json`；不重新解包或下载。
 

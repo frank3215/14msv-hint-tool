@@ -25,6 +25,8 @@ const { FastSatSolver } = MS;
 
 function buildCtx(N, rows, opts) {
   opts = opts || {};
+  if((opts.p||opts.e)&&['p','e','wall','multi','liar','cancellation','cross'].filter(k=>opts[k]).length!==1)
+    throw new Error('[P]、[E] 与其他数字读法不能同时解释线索');
   if (opts.wall && (opts.multi || opts.liar)) throw new Error('[W] 不能与 [M] 或 [L] 同时解释线索');
   if (opts.cancellation && (opts.multi || opts.liar || opts.wall))
     throw new Error('[N] 相消不能与 [M]、[L] 或 [W] 同时解释线索');
@@ -41,6 +43,7 @@ function buildCtx(N, rows, opts) {
       if (value >= 0) {
         facts[idx] = 0;
         cands.push({ kind: 'clue', cell: idx, value, multi: opts.multi === true, liar: opts.liar === true, wall: opts.wall === true,
+          ...(opts.p?{p:true}:{}),...(opts.e?{e:true}:{}),
           cancellation: opts.cancellation === true, coloring: opts.coloring || 'checker',
           ...(opts.cross ? { cross: true, reach: Number.isInteger(opts.reach) && opts.reach > 0 ? opts.reach : 2 } : {}) });
       } else if (ch === '?') facts[idx] = 0;
@@ -53,6 +56,7 @@ function buildCtx(N, rows, opts) {
   if (opts.quad) cands.push({ kind: 'quad' });
   if (opts.triple) cands.push({ kind: 'triple' });
   if (opts.domino) cands.push({ kind: 'domino' });
+  if(opts.snake)cands.push({kind:'snake'});
   if (Number.isInteger(opts.total)) cands.push({ kind: 'total', value: opts.total });
   return { N, n, facts, cands, M: cands.length };
 }
@@ -88,7 +92,7 @@ function minHittingSet(sets, m) {
 // Exact port of Program.cs CheckCandidate.
 function checkCandidate(cd, model, N) {
   if (cd.kind === 'clue') return E.checkConstraint(cd, model, N);
-  if (cd.kind === 'quad' || cd.kind === 'triple' || cd.kind === 'outside' || cd.kind === 'domino') return E.checkConstraint(cd, model, N);
+  if (cd.kind === 'quad' || cd.kind === 'triple' || cd.kind === 'outside' || cd.kind === 'domino'||cd.kind==='snake') return E.checkConstraint(cd, model, N);
   const mines = [];
   for (let i = 0; i < N * N; i++) if (model[i]) mines.push(i);
   if (cd.kind === 'total') return mines.length === cd.value;

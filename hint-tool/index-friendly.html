@@ -831,15 +831,20 @@
 <script src="friendly.js?v=4"></script>
 <script src="templates.js?v=14"></script>
 <script src="sample.js"></script>
-<script src="engine.js?v=18"></script>
+<script src="wall2_core.js?v=1"></script>
+<script src="eye_core.js?v=1"></script>
+<script src="snake_proof.js?v=1"></script>
+<script src="snake_core.js?v=1"></script>
+<script src="engine.js?v=19"></script>
 <script src="theory_conn.js?v=2"></script>
 <script id="proofOutsideScript" src="outside_rules.js?v=11"></script>
 <script src="minisat_js.js"></script>
-<script src="ihs.js?v=16"></script>
+<script src="ihs.js?v=17"></script>
 <script id="proofShortestScript" src="proof_shortest.js?v=1"></script>
 <script id="proofDominoImplicationScript" src="proof_domino_implication.js?v=1"></script>
 <script id="proofColorDifferenceScript" src="proof_color_difference.js?v=1"></script>
-<script id="proofCompositionScript" src="proof_composition.js?v=25"></script>
+<script id="proofCrossCountSourceScript" src="proof_cross_count_source.js?v=1"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=26"></script>
 <script id="proofCostScript" src="proof_cost.js?v=11"></script>
 <script id="proofStateScript" src="proof_state.js?v=4"></script>
 <script id="proofCountCoreScript" src="count_bounds_core.js?v=4"></script>
@@ -858,12 +863,14 @@
 <script id="proofViewScript" src="proof_view.js?v=75"></script>
 <script id="proofWallReadableScript" src="proof_wall_readable.js?v=1"></script>
 <script id="proofWeightedDifferenceScript" src="proof_weighted_difference_view.js?v=1"></script>
-<script id="proofOperatorsScript" src="proof_operators.js?v=37"></script>
+<script id="proofColorDifferenceViewScript" src="proof_color_difference_view.js?v=1"></script>
+<script id="proofCrossCountViewScript" src="proof_cross_count_view.js?v=1"></script>
+<script id="proofOperatorsScript" src="proof_operators.js?v=38"></script>
 <script id="proofCasesScript" src="proof_cases.js?v=7"></script>
 <script id="proofCertificateScript" src="proof_certificate.js?v=49"></script>
 <script id="proofCountScript" src="count_bounds.js?v=52"></script>
-<script id="proofSearchScript" src="proof_search.js?v=88"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=133"></script>
+<script id="proofSearchScript" src="proof_search.js?v=89"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=134"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofRenderScript" src="proof_render.js?v=86"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
@@ -2288,6 +2295,7 @@
     ['proofShortestScript', () => typeof window.HintProofShortest?.search === 'function'],
     ['proofDominoImplicationScript', () => typeof window.HintProofDominoImplication?.candidates === 'function'],
     ['proofColorDifferenceScript', () => typeof window.HintProofColorDifference?.normalizeColorDifference === 'function'],
+    ['proofCrossCountSourceScript', () => typeof window.HintProofCrossCountSource?.analyze === 'function'],
     ['proofCompositionScript', () => !!window.HintProofComposition?.registry.operators['implication.outside-mine-gate']],
     ['proofCostScript', () => typeof window.HintProofCost?.fromTrace === 'function'],
     ['proofStateScript', () => !!window.HintProofState],
@@ -2304,6 +2312,8 @@
     ['proofWallPlanScript', () => typeof window.HintWallCardPlan?.plan === 'function'],
     ['proofWallReadableScript', () => typeof window.HintWallReadable?.inspect === 'function'],
     ['proofWeightedDifferenceScript', () => typeof window.HintProofWeightedDifferenceView?.inspect === 'function'],
+    ['proofColorDifferenceViewScript', () => typeof window.HintProofColorDifferenceView?.inspect === 'function'],
+    ['proofCrossCountViewScript', () => typeof window.HintProofCrossCountView?.inspect === 'function'],
     ...['Operators', 'Cases', 'Certificate']
       .map(name => ['proof' + name + 'Script', () => !!window['HintProof' + name]]),
     ['proofCountScript', () => typeof window.HintCountBounds?.read === 'function'],

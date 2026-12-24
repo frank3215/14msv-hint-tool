@@ -2,12 +2,12 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
-      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'));
+      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'));
   } else {
     root.HintProofAlgebraView = factory(root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules,
-      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules);
+      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules) {
+})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView) {
   'use strict';
   const { MINE, SAFE, cellsName, valText, adjacentClues, sameCells } = Core;
   const {
@@ -169,7 +169,11 @@
           ref.kind==='quad'?'[Q] '+api.group(quadCells(ref,ctx.N)):
           ref.kind==='capacity'?'格数上界':ref.kind==='total'?'总雷数':reference(ref),
         remaining=f=>({cells:f.cells.filter(c=>entry.before[c]===-1),side:f.side,value:f.value-f.cells.filter(c=>entry.before[c]===MINE).length}),
-        citeRemaining=(p,val=MINE)=>api.citeCount({source:source(p.ref),fact:remaining(p.fact),val});
+        citeRemaining=(p,val=MINE)=>{
+          const rest=remaining(p.fact),fixed=p.fact.cells.filter(cell=>entry.before[cell]===MINE);
+          if(!fixed.length)return api.citeCount({source:source(p.ref),fact:rest,val});
+          return `由${source(p.ref)}，${api.count(p.fact)}。其中${fixed.map(api.cell).join('、')}已经有雷，余下的${api.count(rest)}。`;
+        };
       if(op==='count.conn-separator'){
         const cut=connSeparatorCut(claims,entry.before),sides=parents.map(p=>connSeparatorSource(p,entry.before));
         if(!cut||parents.length!==2||sides.some(side=>!side))
@@ -245,6 +249,22 @@
       }
       if(op==='bool.unique-intersection'){
         const val=entry.step.args.val,items=Composition.claimAssignments(claims),text=parents.map(p=>citeRemaining(p,val));
+        if(parents.length===2&&items.length&&items.every(item=>item.val===SAFE)){
+          const a=remaining(parents[0].fact),b=remaining(parents[1].fact),
+            high=b.value>a.value?b:a,low=high===b?a:b,
+            hiRef=high===b?parents[1].ref:parents[0].ref,loRef=high===b?parents[0].ref:parents[1].ref,
+            common=high.cells.filter(cell=>low.cells.includes(cell)),
+            highOnly=high.cells.filter(cell=>!low.cells.includes(cell)),
+            lowOnly=low.cells.filter(cell=>!high.cells.includes(cell));
+          if(high.side==='exact'&&low.side==='exact'&&common.length&&highOnly.length&&
+            high.value-low.value===highOnly.length&&items.every(item=>lowOnly.includes(item.cell))){
+            return {title:api.conclusionTitle({items}),text:[
+              `由${source(hiRef)}，${api.group(high.cells)}恰有 ${high.value} 颗雷；由${source(loRef)}，${api.group(low.cells)}恰有 ${low.value} 颗雷。`,
+              `两组共同看到${api.group(common)}，共同的雷两边都数到。多出的 ${highOnly.length} 颗雷只能在${api.group(highOnly)}中；这里正好 ${highOnly.length} 格，所以全是雷。`,
+              `多出的雷已经全在这边，另一边独有的${api.group(lowOnly)}全为空。`,
+              api.concludeCells({items})]};
+          }
+        }
         if(parents.length>2){
           const groups=parents.map(p=>remaining(p.fact).cells),common=groups[0].filter(c=>groups.slice(1).every(g=>g.includes(c)));
           text.push(`${val?'这颗雷':'这个空格'}必须同时在上述各区中，所以只能在${api.group(common)}中。`);
@@ -486,15 +506,17 @@
       }
       if(op==='bool.outside-corner-quota'){
         if(entry.step.args.edge){
-          const {pair:[a,b],edge:[h,k],val}=entry.step.args,name=val?'雷格':'空格',other=1-val?'雷格':'空格',p=parents[0],
-            rem=remaining(p.fact),slot=val?'雷位':'空位';
-          return {title:'[O] 2×2 不交错',text:[
-            `这个 2×2 的 ${api.cell(h)} 是${name}，${api.cell(k)} 是${other}。由「${noAlternation()}」，${api.cell(b)} 若是${name}，斜角 ${api.cell(a)} 也必是${name}。`,
-            `由${source(p.ref)}，${api.group(rem.cells)}中只剩 1 个${slot}，容不下 ${api.cell(a)}、${api.cell(b)} 两格。`,
-            api.concludeCells({items:Composition.claimAssignments(claims)})]};
+          const {pair:[a,b],edge:[h,k],val}=entry.step.args,name=val?'雷':'空格',
+            other=val?'空格':'雷',p=parents[0],rem=remaining(p.fact),
+            rest=rem.cells.filter(c=>c!==a&&c!==b),items=Composition.claimAssignments(claims);
+          return {title:api.conclusionTitle({items}),text:[
+            `这个 2×2 的${api.cell(h)}是${name}，${api.cell(k)}是${other}。按「${noAlternation()}」，${api.cell(a)}里的${other}必然带出${api.cell(b)}里的${other}。`,
+            `由${source(p.ref)}，${api.stateCount(rem,1-val)}。`+
+              `${api.cell(a)}、${api.cell(b)}之外${rest.length?`只剩${api.group(rest)}这 ${rest.length} 格`:'没有其他格'}，所以这两格中至少有一个${other}。`,
+            `这两格中必有的${other}在${api.cell(b)}本身，或带出${api.cell(b)}里的${other}，因此${api.conclusionTitle({items})}。`]};
         }
         const {pair:[a,b],val}=entry.step.args,N=ctx.N,name=val?'雷格':'空格',p=parents[0];
-        return {title:'[O] 对角占位',text:[
+        return {title:api.conclusionTitle({items:Composition.claimAssignments(claims)}),text:[
           `这个 2×2 的${api.group([Math.floor(a/N)*N+b%N,Math.floor(b/N)*N+a%N])}都是${name}。由「${noAlternation()}」，另一条对角线${api.group([a,b])}至少有一个${name}。`,
           `由${source(p.ref)}，未定邻格中只有一个${name}，它就在这对角格中。`,
           api.concludeCells({items:Composition.claimAssignments(claims)})]};
@@ -974,7 +996,20 @@
     };
     walk(trace, inheritedAssumptions, '');
     const cards = descriptors.map(descriptor => {
-      const card = writer.card({ number: descriptor.number, before: descriptor.before, conclusions: descriptor.conclusions,
+      const colorEntry=descriptor.entries?.length===1&&descriptor.entries[0],
+        color=colorEntry&&ColorDifferenceView.handles(colorEntry.step.op)
+          ?ColorDifferenceView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
+      let finish=null;
+      if(proof.cancellation&&colorEntry?.step.op==='bool.unique-intersection'){
+        for(const balanceEntry of descriptor.node.steps.filter(entry=>
+          entry.index<colorEntry.index&&entry.step.op==='n.color-balance').reverse()){
+          finish=ColorDifferenceView.finishCard(proof,colorEntry,
+            {number:descriptor.number,writer,balanceEntry,reference:ref=>reference(ref,descriptor)});
+          if(finish)break;
+        }
+      }
+      const cross=colorEntry&&CrossCountView.handles(colorEntry.step.op)?CrossCountView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
+      const card = cross?.card||finish?.card||color?.card||writer.card({ number: descriptor.number, before: descriptor.before, conclusions: descriptor.conclusions,
         css: 'punified-card ' + (descriptor.role === 'conflict' || descriptor.role === 'cases-refuted' ? 'pconflict' :
           descriptor.role === 'assumption' ? 'passumption' : descriptor.role === 'lemma' ? 'plemma' : 'pcount-card'),
         describe: api => {

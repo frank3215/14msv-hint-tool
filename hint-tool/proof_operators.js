@@ -28,7 +28,7 @@
   const equal = b => b && b.side === 'exact';
   const mathematicalKey = b => JSON.stringify([b.cells, b.side, b.value]);
   const refKey = r => JSON.stringify([r.kind, r.scope, r.id]);
-  const ordinary = ctx => !ctx.wall && !ctx.multi && !ctx.liar;
+  const ordinary = ctx => !ctx.wall && !ctx.multi && !ctx.liar && !ctx.p && !ctx.e;
   const ruleOf = step => typeof step?.rule === 'string' ? { ...step, type: step.rule } : step?.rule;
   function countComplement(b){
     if(!b||!Array.isArray(b.cells)||!b.cells.length||b.cells.length>MAX_GROUP||!Number.isInteger(b.value))return null;
@@ -94,7 +94,8 @@
     }
     if (ref.scope !== undefined || ref.id !== undefined) return null;
     if (snap.version === 1) return Count.read(ref, ctx, snap.st, new Map());
-    if (!ordinary(ctx)) return null;
+    // Flags, totals and group sizes count actual mines under every clue rule.
+    // Raw numeric clues still pass through clueInfo's semantic guard below.
     if (ref.kind === 'flag') {
       if (ref.side !== undefined || !Number.isInteger(ref.cell) || ref.cell < 0 || ref.cell >= snap.st.length ||
           snap.st[ref.cell] !== 1) return null;
@@ -146,7 +147,7 @@
       ? { low: low[0][0], high: high[0][0] } : null;
   }
   function verifyV2Bound(ctx, snap, step, r, b) {
-    if (!ordinary(ctx) || !factOK(b, snap.st.length) || !Array.isArray(r.from) ||
+    if (!factOK(b, snap.st.length) || !Array.isArray(r.from) ||
         !r.from.length || r.from.length > snap.st.length + 1) return false;
     const p = r.from.map(ref => read(ref, ctx, snap));
     if (p.some(f => !f)) return false;
@@ -386,7 +387,7 @@
     }
     if (step.kind !== 'derive' || !derivations.includes(r.type) ||
         snap.version === 2 && r.type === 'case-count-unit' ||
-        !ordinary(ctx) && ['count-fill', 'case-count-unit'].includes(r.type)) return null;
+        snap.version === 1 && !ordinary(ctx) && ['count-fill', 'case-count-unit'].includes(r.type)) return null;
     const out = declaredAssignments(step, r, assignments(ctx, snap, r));
     if (!out) return null;
     const support = r.type === 'clue-unit' ? ctx.adj?.[r.clue?.cell ?? r.cell] || []
@@ -848,7 +849,7 @@
     return checkedRecipeGoal(ctx,initial,target,implicationCoverCandidates(ctx,State.snapshot(initial),target));
   }
   function* partitions(ctx, snap, entries, basic=false) {
-    if (!ordinary(ctx)) return;
+    if (snap.version === 1 && !ordinary(ctx)) return;
     const wholes = entries.filter(e => equal(e.fact) && e.fact.cells.length <= MAX_GROUP && e.fact.cells.every(c => snap.st[c] === -1));
     const emitted = new Set();
     for (const whole of wholes) {
@@ -1401,7 +1402,7 @@
     }
   }
   function* discover(ctx, snap, objective, onlyPartitions) {
-    if (!ordinary(ctx)) return;
+    if (snap.version === 1 && !ordinary(ctx)) return;
     if (!onlyPartitions) {
       for (const clue of ctx.clues || []) {
         yield WORK;
@@ -2749,8 +2750,8 @@
   function proveOutside(ctx,st,target){
     if(!ctx.outside||ctx.target&&(target.cell!==ctx.target.cell||target.value!==ctx.target.value))return null;
     const initial=State.createState(ctx,st),snap=State.snapshot(initial),open=([,recipe])=>recipe(ctx,snap,target);
-    for(const proposals of [...outsideGoalRecipes.early.map(open),mineEdgeCandidates(ctx,snap,target),...outsideGoalRecipes.afterEdges.map(open),
-      outsideCandidates(ctx,snap),...outsideGoalRecipes.late.map(open)]){
+    for(const proposals of [...outsideGoalRecipes.early.map(open),mineEdgeCandidates(ctx,snap,target),outsideCandidates(ctx,snap),
+      ...outsideGoalRecipes.afterEdges.map(open),...outsideGoalRecipes.late.map(open)]){
       const root=checkedRecipeGoal(ctx,initial,target,proposals);if(root)return root;
     }
     // Replayable propagation closure, also usable under the opposite target.

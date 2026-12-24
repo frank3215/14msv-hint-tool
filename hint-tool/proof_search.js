@@ -148,10 +148,9 @@
     return { ok: true, proof, method: '十字线组计数推导' };
   }
 
-  // [N] uses the same forward unified queue and default operator registry as
-  // ordinary boards. The result is only a proposal until the public
-  // certificate path replays it; failure falls back to the legacy N solver.
-  function unifiedCancellation(ctx, facts, target, preferences) {
+  // Specialized clue sources publish checked facts into the same forward queue.
+  // Public replay validates the proposal before the legacy solver is considered.
+  function unifiedClueCounts(ctx, facts, target, preferences) {
     const result = Cases.generateProof(ctx, facts, target, {
       ...(preferences || {}),
       ms: 2000, work: 500000, checks: 12000, maxDepth: 0,
@@ -165,6 +164,9 @@
 
   // ---------- main proof search ----------
   function proveHint(input, options = {}) {
+    const pending=['p','e','snake'].filter(key=>input[key]===true||
+      (input.evidence||[]).some(ev=>ev.kind===key||ev[key]===true));
+    if(pending.length)return {ok:false,error:'[P]、[E]、[S] 的证明入口尚未接入',unsupportedRules:pending};
     if(options.atomicOnly)return proveUnifiedHint(input,options);
     return searchProof(input, false, options.alternatives === true, options.preferences || null);
   }
@@ -189,27 +191,25 @@
       const ctx={N,n,rows,facts,clues,adj:buildAdj(N),target:input.target,wall,multi,liar,cancellation,coloring,cross,reach:crossReach,total:totalInfo.total,conn:flags('conn'),outside:flags('outside'),quad:flags('quad'),triple:flags('triple'),domino};
       ctx.excludeMisc=options.preferences?.excludeMisc===true;
       if (!createSatModel(ctx)(facts)) return {ok:false,error:inconsistentBoard};
-      // [X] cross-line clues use the plus-line region semantics. SAT is only a
-      // precheck; the certificate comes from the dedicated cross group-count
-      // operators, and the legacy eight-neighbour clue tactics never run here.
-      if (cross) return proveCross(ctx, facts, input.target, options.preferences || null, { deadline: Date.now() + 2500 });
       // [N] signed-difference certificates use dedicated color-group operators;
       // the SAT precheck above only confirms force/consistency and never enters
       // the certificate.
-      if (cancellation) {
-        const generated=unifiedCancellation(ctx,facts,input.target,options.preferences||options);
+      if (cancellation||cross) {
+        const generated=unifiedClueCounts(ctx,facts,input.target,options.preferences||options);
         if(generated){
           const root=Certificate.pruneDirect(ctx,generated.node);
           const proof={version:2,N,rows,facts:Array.from(facts),clues,
             conn:ctx.conn,outside:ctx.outside,quad:ctx.quad,triple:ctx.triple,
             multi,liar,wall,total:ctx.total,domino,
             ...(cancellation?{cancellation:true,coloring}:{}),
+            ...(cross?{cross:true,reach:crossReach}:{}),
             target:input.target,root,mode:'direct',
             stats:{unifiedSearch:generated.stats,discoveryEffort:generated.effort}};
           const checked=verifyProof(proof);proof.verified=checked.ok;proof.verifyErrors=checked.errors;
           if(checked.ok)return {ok:true,proof,method:'统一算子推导',alternatives:[]};
         }
-        return proveCancellation(ctx, facts, input.target, options.preferences || null, { unified: true });
+        return cross?proveCross(ctx,facts,input.target,options.preferences||null,{deadline:Date.now()+2500}):
+          proveCancellation(ctx, facts, input.target, options.preferences || null, { unified: true });
       }
       const generated=Cases.generateProof(ctx,facts,input.target,{...options,...options.preferences},
         {replayNode:Certificate.replayNode,createReplayHandle:Certificate.createReplayHandle});
@@ -455,6 +455,14 @@
       if (satModel(opp, null)) return { ok: false, error: '证据无法推出该结论：存在反例盘面（[X] 十字线语义）' };
       if (!satModel(facts, { cell: target.cell, val: target.value }))
         return { ok: false, error: inconsistentBoard };
+      const unified=oneStepOnly?null:unifiedClueCounts(ctx,facts,target,requested);
+      if(unified?.node){
+        const node=pruneCandidate(Certificate.pruneDirect(ctx,unified.node)),proof=certify(node,1);
+        if(proof.verified){
+          proof.stats={...proof.stats,crossSteps:node.steps.length,unifiedSearch:unified.stats};
+          return {ok:true,proof,method:'统一算子推导',alternatives:[]};
+        }
+      }
       const solved = Cross.solveGoal(ctx, facts, target, { deadline: Date.now() + 2500 });
       if (!solved) {
         return { ok: false, error: '[X] 十字线算子在本次预算内未覆盖该目标',
@@ -479,7 +487,7 @@
       if (satModel(opp, null)) return { ok: false, error: '证据无法推出该结论：存在反例盘面（[N] 相消语义）' };
       if (!satModel(facts, { cell: target.cell, val: target.value }))
         return { ok: false, error: inconsistentBoard };
-      const unified = oneStepOnly ? null : unifiedCancellation(ctx, facts, target, requested);
+      const unified = oneStepOnly ? null : unifiedClueCounts(ctx, facts, target, requested);
       if (unified?.node) {
         const node = pruneCandidate(unified.node);
         const proof = certify(node, 1);
@@ -1326,7 +1334,7 @@
     const preferQuadDirect=quad&&total!=null&&!root.direct&&!requested?.forceRefutation;
     const preferConnDirect=conn&&target.value===SAFE&&!root.direct&&!requested?.forceRefutation;
     if(!specialClues&&(argumentCost(root)>1||preferQuadDirect||preferConnDirect)){
-      const result=discoverUnified(preferConnDirect&&!preferQuadDirect);
+      const result=discoverUnified(preferConnDirect||preferQuadDirect);
       unifiedSearch=result.stats;
       if(result.node&&certify(result.node,1).verified){
         const a=methodTraits(result.node),b=methodTraits(root);
