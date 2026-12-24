@@ -64,6 +64,8 @@
   <nav aria-label="条目目录"><h1>推理 Wiki</h1>
     <a href="#vanilla-adjacent-difference"><small>[V]</small>　相邻作差</a>
     <a href="#b-line-difference">[B]　两条行列去掉共有格后比较雷数</a>
+    <a href="#b-paired-lines-parity"><small>[B]</small>　两条同雷数的线，剩下两格恰有一颗雷</a>
+    <a href="#b-equal-line-floor"><small>[B]</small>　同雷数的整线不能单独多放雷</a>
     <a href="#conn-separator"><small>[C]</small>　雷路经过分隔组</a>
     <a href="#conn-gate-quota"><small>[C]</small>　窄口与重叠通道</a>
     <a href="#c-single-connector"><small>[C]</small>　一格须兼顾全部连接</a>
@@ -82,7 +84,7 @@
     <a href="#l-parity-comparison"><small>[L]</small>　独有的两侧仍然一奇一偶</a>
     <a href="#m-weighted-side-comparison"><small>[M]</small>　两侧染色格，一边全雷、一边全空</a>
     <a href="#n-zero-color"><small>[N]</small>　零线索两色雷数相同</a>
-    <a href="#n-color-network"><small>[N]</small>　多线索颜色相消网络</a>
+    <a href="#n-color-network"><small>[N]</small>　多出的同色格必为空</a>
     <a href="#p-zero"><small>[P]</small>　零组线索周围全为空</a>
     <a href="#p-odd-open-arc"><small>[P]</small>　开弧上的雷空交替</a>
     <a href="#s-degree-safe"><small>[S]</small>　两个雷邻旁的其余格为空</a>
@@ -174,6 +176,227 @@
   <p>单格与整个格组的雷数相同，所以单格也至少有一颗。它自己只有一格，当然至多放一颗，因此这一格就是雷。这个“必有雷的子组”只需确实包含在另一边格组里，组内有几格、是整组还是其中一部分都可以。</p>
 
   <p class="b-rule">任取两条不同的行或列：略去共有交点，不把已知空格算入，再认掉两边各自的已知旗。旗一样多时，两边剩下的未定格含一样多的雷；旗有差额时，多插旗的一边已先占雷，另一边就要在未定格里补回。共同的行列雷数不必求出，总雷数和其他线索读数都不参与。零差时，一边只剩一格就把另一边的整组压到至多一颗雷；另一边的格组一旦含有必有雷的子组，这一格便是雷。</p>
+</article>
+
+<style>
+  .bp-wiki{max-width:820px;margin:2em auto;padding:0 1em;color:#26392f;font:16px/1.85 system-ui,sans-serif}
+  .bp-wiki h2{font-size:1.65em;line-height:1.4}
+  .bp-wiki h3{font-size:1.15em;line-height:1.5;margin:1.6em 0 .5em}
+  .bp-wiki .bp-kicker,.bp-wiki figcaption{color:#526357;font-size:.9em}
+  .bp-wiki .bp-examples{display:flex;flex-wrap:wrap;justify-content:center;gap:28px;align-items:flex-start}
+  .bp-wiki figure{margin:1em 0;max-width:300px}
+  .bp-wiki .bp-board{border-spacing:3px;background:#bac6be;padding:3px;width:max-content;margin:.7em auto}
+  .bp-wiki .bp-board td{box-sizing:border-box;width:43px;height:43px;text-align:center;border:1px solid #96a79d;font-weight:650}
+  .bp-wiki .bp-unknown{background:#edf1f3;color:#33474f}
+  .bp-wiki .bp-safe{background:#f7f7ee;color:#78857e;font-size:13px;font-weight:400}
+  .bp-wiki .bp-flag{background:#5b4830;color:white;font-size:24px}
+  .bp-wiki .bp-clue{background:#fff0bd;color:#543d11;outline:2px solid #bd963c;outline-offset:-3px}
+  .bp-wiki .bp-blue{background:#d8e9ff;border:2px solid #3974bc!important}
+  .bp-wiki .bp-orange{background:#ffe5c6;border:2px solid #bf7328!important}
+  .bp-wiki .bp-target{outline:3px solid #358354;outline-offset:-3px}
+  .bp-wiki .bp-equal td:first-child{border-left:3px solid #50765c}
+  .bp-wiki .bp-equal td:last-child{border-right:3px solid #50765c}
+  .bp-wiki .bp-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;font-size:14px}
+  .bp-wiki .bp-key{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:5px;border:1px solid #879a8e}
+  .bp-wiki .bp-key-blue{background:#d8e9ff;border-color:#3974bc}
+  .bp-wiki .bp-key-orange{background:#ffe5c6;border-color:#bf7328}
+  .bp-wiki .bp-key-target{background:#edf1f3;outline:2px solid #358354;outline-offset:-2px}
+  .bp-wiki .bp-rule{border-left:3px solid #50765c;padding:.5em 1em;background:#eff5ec}
+  .bp-wiki .bp-note{font-size:.93em;color:#526357}
+</style>
+<article id="b-paired-lines-parity" class="bp-wiki" aria-labelledby="b-paired-lines-parity-title">
+  <div class="bp-kicker">[B] 行列同雷数 · 普通八邻数字</div>
+  <h2 id="b-paired-lines-parity-title">两条同雷数的线，剩下两格恰有一颗雷</h2>
+  <p>[B] 要求所有行、所有列的雷数相同；共同有几颗雷可以还不知道。数字仍数周围八格的雷。下面两盘都完整画出，只有最上面的数字参与计数。⚑ 是已经确定的雷，“空”是已翻开的安全格；未翻开的格子留白，A 标出未翻开的目标格。</p>
+  <p>最上面两行有相同雷数。蓝区是三个未定格，橙区是第二行两端的两个未定格。<strong>为什么橙区恰有一颗雷，进而 A 必须是雷？</strong></p>
+
+  <div class="bp-legend" aria-label="格组图例">
+    <span><i class="bp-key bp-key-blue"></i>蓝区：数字看到的三个未翻开格</span>
+    <span><i class="bp-key bp-key-orange"></i>橙区：尚未计入的两个未翻开格</span>
+    <span><i class="bp-key bp-key-target"></i>A：未翻开的单格</span>
+  </div>
+  <div class="bp-examples">
+    <figure>
+      <table class="bp-board" data-b-parity-example="original" aria-label="完整五乘五原例。第一行是旗、未翻开的A、数字2、空、空；第二行两端橙色，中央三格蓝色，均留白表示未翻开；第三行首格空，其余格留白表示未翻开。">
+        <tbody>
+          <tr class="bp-equal">
+            <td class="bp-flag" title="已知雷">⚑</td><td class="bp-unknown bp-target">A</td><td class="bp-clue">2</td><td class="bp-safe">空</td><td class="bp-safe">空</td>
+          </tr>
+          <tr class="bp-equal">
+            <td class="bp-unknown bp-orange"></td><td class="bp-unknown bp-blue"></td><td class="bp-unknown bp-blue"></td><td class="bp-unknown bp-blue"></td><td class="bp-unknown bp-orange"></td>
+          </tr>
+          <tr>
+            <td class="bp-safe">空</td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td>
+          </tr>
+          <tr>
+            <td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td>
+          </tr>
+          <tr>
+            <td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td>
+          </tr>
+        </tbody>
+      </table>
+      <figcaption>一面旗、数字 2。2 看到 A 与蓝区；旗不在它的八邻内。侧面的绿边标出正在比较的两条整行。</figcaption>
+    </figure>
+    <figure>
+      <table class="bp-board" data-b-parity-example="flags2" aria-label="完整五乘五两旗推广。第一行是旗、未翻开的A、数字3、空、旗；第二行两端橙色，中央三格蓝色，均留白表示未翻开；第三行首格空，其余格留白表示未翻开。">
+        <tbody>
+          <tr class="bp-equal">
+            <td class="bp-flag" title="已知雷">⚑</td><td class="bp-unknown bp-target">A</td><td class="bp-clue">3</td><td class="bp-safe">空</td><td class="bp-flag" title="已知雷">⚑</td>
+          </tr>
+          <tr class="bp-equal">
+            <td class="bp-unknown bp-orange"></td><td class="bp-unknown bp-blue"></td><td class="bp-unknown bp-blue"></td><td class="bp-unknown bp-blue"></td><td class="bp-unknown bp-orange"></td>
+          </tr>
+          <tr>
+            <td class="bp-safe">空</td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td>
+          </tr>
+          <tr>
+            <td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td>
+          </tr>
+          <tr>
+            <td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td>
+          </tr>
+        </tbody>
+      </table>
+      <figcaption>两面旗、数字 3。3 仍看到 A 与蓝区；两面旗都不在它的八邻内。这两项变化一起参与推导。</figcaption>
+    </figure>
+  </div>
+
+  <h3>橙区恰有一颗雷</h3>
+  <p>两条整行雷数相同，合起来一定是偶数颗雷。左图中，数字 2 指出 A 与蓝区合起来有两颗雷，加上第一行的旗，就已经指出三颗雷。右图中，数字 3 指出 A 与蓝区合起来有三颗雷，加上两面旗，已经指出五颗雷。旗与数字看到的格子不重叠，因此没有重复数雷。</p>
+  <p>三颗和五颗都是奇数。两行内还没有计入的未知位置只剩橙区；其余已翻开的空格没有雷。橙区必须补上奇数颗雷，才能使两行合计为偶数。橙区只有两个格，奇数颗雷只能是一颗。</p>
+
+  <h3>左图的蓝区与 A 雷数相同</h3>
+  <p>第一行由一颗旗雷与 A 组成，第二行由橙区的一颗雷与蓝区组成。两行各去掉一颗雷后，只剩 A 与蓝区，所以它们的雷数相同。A 只有一格，至多有一颗雷，因此蓝区也至多有一颗雷。数字 2 看到 A 与蓝区合起来有两颗雷，余下的一颗只能在 A。<strong>A 是雷。</strong></p>
+
+  <h3>右图的蓝区比 A 多一颗雷</h3>
+  <p>第一行由两颗旗雷与 A 组成，第二行由橙区的一颗雷与蓝区组成。两行各去掉一颗雷后，第一行还剩另一颗旗雷与 A，第二行只剩蓝区。因此蓝区比 A 多一颗雷。</p>
+  <p>A 至多有一颗雷，蓝区便至多有两颗雷。数字 3 看到 A 与蓝区合起来有三颗雷，余下的一颗只能在 A。<strong>A 仍是雷。</strong></p>
+
+  <h3>与具体棋盘无关的性质</h3>
+  <p class="bp-rule">两条互不重叠的线雷数相同。它们的已知旗与已知精确雷数的格组已经指出奇数颗雷，且没有重复计入同一格；除此之外，只剩两个未被计入的未知格，其他位置全已知为空。这两个未知格恰有一颗雷。</p>
+  <p>这里的线可以是两条整行、两条整列，也可以是两个已经证明雷数相同、互不重叠的格组。已知格组的精确雷数可以来自数字，也可以来自前面的已发表计数事实。旗的数量、线的长度、格组的大小与位置都可以改变；关键是已经计入奇数颗雷，且只剩两个未知格。</p>
+  <p class="bp-note">这条性质只确定两格合起来有一颗雷，并不单独指出哪格是雷。上面两盘继续利用两行同雷数与授权数字，才推出 A。整条推导不需要知道共同雷数或全盘总雷数。</p>
+</article>
+
+<style>
+  .b-equal-line-wiki{max-width:880px;margin:2em auto;padding:0 1em;color:#25352d;font:16px/1.85 system-ui,sans-serif}
+  .b-equal-line-wiki h2{font-size:1.65em;line-height:1.4}
+  .b-equal-line-wiki h3{font-size:1.17em;line-height:1.5;margin:1.7em 0 .55em}
+  .b-equal-line-wiki a{color:#175944}
+  .b-equal-line-wiki .belf-kicker,.b-equal-line-wiki figcaption{color:#53645a;font-size:.92em}
+  .b-equal-line-wiki figure{margin:1.1em 0 1.35em;padding:1em;border:1px solid #d7dfd9;border-radius:8px;background:#fbfcfa}
+  .b-equal-line-wiki .belf-diagrams{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:center;gap:24px}
+  .b-equal-line-wiki .belf-panel{display:flex;flex-direction:column;align-items:center;gap:8px}
+  .b-equal-line-wiki .belf-panel-title{font-size:.88em;font-weight:700;color:#42584c}
+  .b-equal-line-wiki .belf-cover-lines{display:flex;gap:5px}
+  .b-equal-line-wiki .belf-cover-lines.rows{flex-direction:column}
+  .b-equal-line-wiki .belf-cover-lines.columns{flex-direction:row;align-items:flex-end}
+  .b-equal-line-wiki .belf-cover-line{display:flex;gap:3px;padding:4px;border:2px solid #6d8c78;border-radius:7px;background:#f0f4f0}
+  .b-equal-line-wiki .belf-cover-lines.columns .belf-cover-line{flex-direction:column}
+  .b-equal-line-wiki .belf-cell{display:block;width:18px;height:18px;border:1px solid #a8b5ad;border-radius:3px;background:#e7ece9}
+  .b-equal-line-wiki .belf-cell.blue{background:#cfe4ff;border-color:#3572b8}
+  .b-equal-line-wiki .belf-count-badge{display:inline-block;padding:2px 8px;border-radius:999px;background:#e8f1fb;color:#234f82;font-size:.86em;font-weight:700}
+  .b-equal-line-wiki .belf-quantity{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:center;gap:10px;padding:10px;border:1px solid #d8c9ac;border-radius:8px;background:#fff9ef}
+  .b-equal-line-wiki .belf-q-lines{display:flex;gap:7px}
+  .b-equal-line-wiki .belf-q-lines.rows{flex-direction:column}
+  .b-equal-line-wiki .belf-q-lines.columns{flex-direction:row;align-items:flex-end}
+  .b-equal-line-wiki .belf-q-line{display:flex;align-items:center;justify-content:center;gap:5px;padding:6px 8px;border:2px solid #d58a24;border-radius:8px;background:#fff}
+  .b-equal-line-wiki .belf-q-lines.rows .belf-q-line{min-width:64px}
+  .b-equal-line-wiki .belf-q-lines.columns .belf-q-line{flex-direction:column;min-height:55px}
+  .b-equal-line-wiki .belf-dot{display:inline-block;width:13px;height:13px;border-radius:50%;background:#e87916;box-shadow:0 0 0 1px rgba(40,32,18,.2)}
+  .b-equal-line-wiki .belf-extra{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 9px;border:1px dashed #c53f58;border-radius:8px;background:#fff3f5;color:#8a2437;font-size:.86em;font-weight:700}
+  .b-equal-line-wiki .belf-dot.extra{background:#cf3652}
+  .b-equal-line-wiki .belf-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin-top:.55em;font-size:.9em;color:#4c5f53}
+  .b-equal-line-wiki .belf-rule{border-left:4px solid #4f765e;background:#f0f5ef;padding:.75em 1em}
+  .b-equal-line-wiki .belf-note{font-size:.94em;color:#4d6054}
+</style>
+<article id="b-equal-line-floor" class="b-equal-line-wiki" aria-labelledby="b-equal-line-floor-title">
+  <div class="belf-kicker">[B] 行列同雷数 · 一组格子的已知雷数</div>
+  <h2 id="b-equal-line-floor-title">同雷数的整线不能单独多放雷</h2>
+
+  <p>在 [B] 中，每一行和每一列的雷数都相同；这个共同数不必先知道。普通数字仍数周围八格的雷，已经翻开的空格没有雷。下面的圆点只表示雷的数量，不指定雷在哪一格。蓝格表示一组已经说明雷数的未翻开格。浅灰格只表示蓝格以外的位置，它们也可能有雷。</p>
+
+  <h3>三条整行中的四颗雷</h3>
+  <p>已知计数说明，七个蓝格合起来恰有 4 颗雷。这七格全部落在三条整行中，而且三条整行都含有蓝格。三条整行彼此不重叠，因此蓝格中的雷都属于这三条整行，没有被重复计入。</p>
+  <figure data-equal-line-example="three-rows-four-mines">
+    <div class="belf-diagrams">
+      <div class="belf-panel">
+        <div class="belf-panel-title">七个蓝格在三条整行中</div>
+        <div class="belf-cover-lines rows" role="img" aria-label="三条整行。蓝格共七格，分布为第一行三格蓝格、第二行一格蓝格、第三行三格蓝格；其余为浅灰格。">
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span>
+          </div>
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell"></span><span class="belf-cell"></span>
+          </div>
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span>
+          </div>
+        </div>
+        <span class="belf-count-badge">七格恰有 4 颗雷</span>
+      </div>
+      <div class="belf-panel">
+        <div class="belf-panel-title">三条整行数量的完整圆点图</div>
+        <div class="belf-quantity" data-cover-lines="3" data-base-dots="1" data-extra-dots="1" role="img" aria-label="三条横行各画一个橙色圆点，旁边另画一个红色圆点。四个圆点只表示雷数，不指定雷的位置。">
+          <div class="belf-q-lines rows">
+            <div class="belf-q-line"><span class="belf-dot"></span></div>
+            <div class="belf-q-line"><span class="belf-dot"></span></div>
+            <div class="belf-q-line"><span class="belf-dot"></span></div>
+          </div>
+          <div class="belf-extra"><span class="belf-dot extra"></span><span>还多 1 颗</span></div>
+        </div>
+      </div>
+    </div>
+    <figcaption>左图把七个蓝格画在三条整行里；右图完整画出三条横行各 1 个橙点，另加 1 个红点。圆点只代表雷数，不指定位置。</figcaption>
+  </figure>
+  <p>三条整行的雷数相同。把每条整行先画成 1 颗时，三条只有 3 个橙点；七个蓝格已经给出 4 颗雷，图上还多出 1 个红点。多出的雷不能只让某一条整行变成 2 颗，因为三条整行必须始终同数；三条整行要一起升到下一档。因此，<strong>每条线至少 2 颗雷</strong>。</p>
+
+  <h3>四条整列中的九颗雷</h3>
+  <p>两组已知计数说明，十三个蓝格合起来恰有 9 颗雷。它们全部落在四条整列中，而且四条整列都含有蓝格。四条整列彼此不重叠，所以这 9 颗雷全在这四条整列里，没有被重复计入。</p>
+  <figure data-equal-line-example="four-columns-nine-mines">
+    <div class="belf-diagrams">
+      <div class="belf-panel">
+        <div class="belf-panel-title">十三个蓝格在四条整列中</div>
+        <div class="belf-cover-lines columns" role="img" aria-label="四条整列。十三个蓝格横跨四列，每列都含蓝格，其余为浅灰格。">
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell"></span>
+          </div>
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell"></span>
+          </div>
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell"></span>
+          </div>
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell"></span><span class="belf-cell"></span>
+          </div>
+        </div>
+        <span class="belf-count-badge">十三格恰有 9 颗雷</span>
+      </div>
+      <div class="belf-panel">
+        <div class="belf-panel-title">四条整列数量的完整圆点图</div>
+        <div class="belf-quantity" data-cover-lines="4" data-base-dots="2" data-extra-dots="1" role="img" aria-label="四条竖列各画两个橙色圆点，旁边另画一个红色圆点。九个圆点只表示九颗雷的数量，不指定位置。">
+          <div class="belf-q-lines columns">
+            <div class="belf-q-line"><span class="belf-dot"></span><span class="belf-dot"></span></div>
+            <div class="belf-q-line"><span class="belf-dot"></span><span class="belf-dot"></span></div>
+            <div class="belf-q-line"><span class="belf-dot"></span><span class="belf-dot"></span></div>
+            <div class="belf-q-line"><span class="belf-dot"></span><span class="belf-dot"></span></div>
+          </div>
+          <div class="belf-extra"><span class="belf-dot extra"></span><span>还多 1 颗</span></div>
+        </div>
+      </div>
+    </div>
+    <figcaption>左图把十三个蓝格画在四条整列里；右图完整画出四条竖列各 2 个橙点，另加 1 个红点。圆点只代表雷数，不指定位置。</figcaption>
+  </figure>
+  <p>四条整列的雷数相同。每条整列先画成 2 颗时，四列共有 8 个橙点；十三个蓝格已经给出 9 颗雷，图上还多出 1 个红点。多出的雷不能只让某一列变成 3 颗，因为四条整列必须始终同数；四条整列要一起升到下一档。因此，<strong>每条线至少 3 颗雷</strong>。</p>
+
+  <h3>行列、条数和已知雷数改变时，结论仍成立</h3>
+  <p>蓝格可以落在多条整行中，也可以落在多条整列中。盘面大小、整线长度、所选条数、蓝格的形状与格数都可以改变。蓝格中的条件可以是恰有某个数量，也可以是至少有某个数量；这个数量可以来自已给出的数字，也可以来自前面已经说明的雷数。这条关系本身只需要这组格的已知雷数与 [B] 规则。</p>
+  <p>三条、四条只是上面两张量图的条数。一般情形中，所选整线必须方向相同、彼此不重叠，并且完整盖住全部蓝格；每条被选中的整线都要实际含有蓝格。这样，蓝格里的雷都计入所选整线，每一格只计一次。</p>
+  <p>同数条件要求所选整线保持同一个雷数。同一个整数档位逐条对齐后，蓝格总数还可能多出雷；多出的雷不能只让某一条线变多，所有同数整线一起进入下一个整数档位。蓝格中的雷数越多，这个共同档位只能向上；参与覆盖的整线越多，同一蓝格雷数给出的最低要求可能降低，也可能保持不变。由于 [B] 中所有行和所有列都有同一个雷数，确定了这个共同档位，也就确定了每条整行和整列共同达到的最低雷数。</p>
+  <p class="belf-rule"><strong>通用结论：</strong>前面已经说明的雷数可以确定一组蓝格至少有某个已知数量，这些蓝格全部位于多条互不重叠、方向相同且每条都含有蓝格的整行或整列中。所有整行、整列雷数相同，因此多出的雷不能让某一条线单独增加；所有同数整线一起进入使整线合起来达到这组雷数的最低整数档位。</p>
+  <p class="belf-note">量图只核对数量关系。蓝格在各整线中的格数可以不同，圆点的位置不代表雷位，也不说明哪一组蓝格中具体哪一格有雷。</p>
 </article>
 
 <article id="conn-separator">
@@ -437,7 +660,7 @@
       <p class="rule">三种直接关系分别见 <a href="#domino-only-partner">金格 X 是雷时，右邻 Y 也是雷</a>、<a href="#domino-shared-partner">共享搭档候选：T 必为空</a> 和 <a href="#domino-quota-overflow">两条线索共有的格不够时，出口必为雷</a>。</p>
     </article>
 
-    <article id="domino-only-partner" aria-labelledby="domino-only-partner-title">
+<article id="domino-only-partner" aria-labelledby="domino-only-partner-title">
       <div class="kicker">[D] 多米诺变体</div>
       <h2 id="domino-only-partner-title">金格 X 是雷时，右邻 Y 也是雷</h2>
       <p class="lead">每颗雷必须在上下左右四个邻格中恰有一颗雷作搭档。下图问的是：<strong>金格 X 是雷时，它能与哪一格配对？</strong></p>
@@ -951,51 +1174,84 @@
       </figure>
     </article>
     <article id="n-color-network" aria-labelledby="n-network-title">
-      <div class="kicker">[N] 相消染色变体</div>
-      <h2 id="n-network-title">多线索颜色相消网络</h2>
-      <p class="lead">[N] 变体把棋盘按黑白染色：<strong>r+c 为偶数的格子是浅色（权重 +1），奇数是深色（权重 −1）</strong>。每条线索显示的不是邻雷总数，而是邻域内“浅色雷数 − 深色雷数”的<strong>绝对值</strong>。下面这个 7×7 小盘中，三条线索都是 0，两面旗是已确定的雷；问：(5,4) 这一格是什么？</p>
-      <style>
-        .nnet-board{display:grid;grid-template-columns:repeat(7,2.7em);gap:2px;background:#718075;padding:2px;width:max-content;margin:.7em auto}
-        .nnet-board span{display:grid;place-items:center;height:2.7em;font-weight:700;border-radius:2px;font-size:.95rem}
-        .nnet-board .u{background:#dfe6da;color:#9aa79b}
-        .nnet-board .zero{background:#eef0e7;color:#33433a}
-        .nnet-board .flag{background:#574524;color:#fff}
-        .nnet-board .gold{background:#f0d189;border:1px solid #c98a2e}
-        .nnet-board .blue{background:#b7d4ee;border:1px solid #5b87b0}
-        .nnet-board .shared{outline:2px dashed #7a4d05;outline-offset:-2px}
-        .nnet-board .shared.b{outline-color:#1f4e79}
-        .nnet-board .mine{box-shadow:inset 0 0 0 3px #b03a2e;color:#7d1f16}
-        .nnet-board .safe{box-shadow:inset 0 0 0 3px #175944;color:#0f3d2e}
-        .nnet-legend{display:flex;flex-wrap:wrap;gap:.4em 1.1em;justify-content:center;margin:.6em auto 0;font-size:.86rem;color:var(--muted)}
-        .nnet-legend i{width:1.05em;height:1.05em;border-radius:3px;display:inline-block;border:1px solid #93a093;margin-right:.35em;vertical-align:-2px}
-        .nnet-step{border-left:3px solid var(--green);padding:.2em 0 .2em .9em;margin:.7em 0;color:var(--ink)}
-      </style>
-      <figure class="figure">
-        <div class="nnet-board" role="img" aria-label="三条零线索连成的颜色相消网络：上零线索邻接两面浅色格与两格深色共享组，中零线索连接上下两组，下零线索邻接目标深色单格和浅色两格组。">
-          <span class="u">·</span><span class="u">·</span><span class="flag">旗</span><span class="zero">0</span><span class="gold">a</span><span class="u">·</span><span class="u">·</span>
-          <span class="u">·</span><span class="u">·</span><span class="blue shared">b</span><span class="gold shared">c</span><span class="blue shared">b</span><span class="u">·</span><span class="u">·</span>
-          <span class="u">·</span><span class="u">·</span><span class="gold shared">d</span><span class="zero">0</span><span class="gold shared">d</span><span class="u">·</span><span class="u">·</span>
-          <span class="u">·</span><span class="u">·</span><span class="flag">旗</span><span class="zero">0</span><span class="blue shared b">e</span><span class="u">·</span><span class="u">·</span>
-          <span class="u">·</span><span class="u">·</span><span class="gold safe">空</span><span class="blue mine">雷</span><span class="gold safe">空</span><span class="u">·</span><span class="u">·</span>
-          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
+  <div class="kicker">[N] 多线索相消</div>
+  <h2 id="n-network-title">多出的同色格必为空</h2>
+  <p class="lead">[N] 像棋盘格一样，把相邻格交替分成浅色和深色。线索数字表示它周围八格中，两种颜色的雷数相差多少；0 表示两种颜色的雷一样多，读数不是 0 时也不能单凭它判断哪一色雷更多。下面只画出三条 0 线索和它们周围的未翻开格，右下角绿框是目标。为什么目标必为空？</p>
+  <style>
+    .n-net-board{display:grid;grid-template-columns:repeat(3,3em);gap:2px;background:#78857c;padding:2px;width:max-content;margin:.7em auto}
+    .n-net-cell{display:grid;place-items:center;height:3em;font-weight:700;border-radius:3px}
+    .n-net-light{background:#c9def0;color:#173650}
+    .n-net-dark{background:#ead1af;color:#52351a}
+    .n-net-unknown{box-shadow:inset 0 0 0 2px rgba(40,55,65,.18)}
+    .n-net-key{outline:3px solid #bf8120;outline-offset:-3px}
+    .n-net-target{outline:3px solid #20845e;outline-offset:-3px}
+    .n-net-pair{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.8em 1.3em;margin:.4em auto}
+    .n-net-result{display:flex;flex-direction:column;align-items:center;gap:.35em;font-size:.9rem;color:var(--muted)}
+    .n-net-swap{font-weight:700;color:var(--muted);white-space:nowrap}
+    .n-net-legend{display:flex;flex-wrap:wrap;gap:.4em 1.1em;justify-content:center;margin:.6em auto 0;font-size:.86rem;color:var(--muted)}
+    .n-net-legend i{width:1.05em;height:1.05em;border-radius:3px;display:inline-block;border:1px solid #8b9890;margin-right:.35em;vertical-align:-2px}
+  </style>
+  <figure class="figure">
+    <div class="n-net-board" role="img" aria-label="三乘三局部棋盘。两种棋盘色交替排列。上中、左中、正中是三条金框零线索；左上角是普通的已翻开零格；右上、右中、左下、中下和右下是未翻开的空白格，其中右下角绿框是目标。">
+      <span class="n-net-cell n-net-light">0</span>
+      <span class="n-net-cell n-net-dark n-net-key">0</span>
+      <span class="n-net-cell n-net-light n-net-unknown"></span>
+      <span class="n-net-cell n-net-dark n-net-key">0</span>
+      <span class="n-net-cell n-net-light n-net-key">0</span>
+      <span class="n-net-cell n-net-dark n-net-unknown"></span>
+      <span class="n-net-cell n-net-light n-net-unknown"></span>
+      <span class="n-net-cell n-net-dark n-net-unknown"></span>
+      <span class="n-net-cell n-net-light n-net-unknown n-net-target"></span>
+    </div>
+    <div class="n-net-legend">
+      <span><i style="background:#c9def0"></i>浅色格</span>
+      <span><i style="background:#ead1af"></i>深色格</span>
+      <span><i style="background:#eef2f5;box-shadow:inset 0 0 0 2px rgba(40,55,65,.18)"></i>未翻开格</span>
+      <span><i style="background:#fff;border:2px solid #bf8120"></i>参与推理的 0</span>
+      <span><i style="background:#fff;border:2px solid #20845e"></i>目标</span>
+    </div>
+    <figcaption>左上角普通的 0 只是已知安全格，不读它的线索值。这里只留下三条金框 0 在盘内的全部邻格；空白且带内框的格子尚未翻开。推理不使用旗子、其他数字读数或全盘总雷数。</figcaption>
+  </figure>
+  <p><strong>上方的金框 0</strong>周围只有右边和右下方一浅一深两个未翻开格。它的读数是 0，所以这两格的雷数相同。</p>
+  <p><strong>左侧的金框 0</strong>同样只看到下方和右下方一浅一深两个未翻开格，因此这两格的雷数也相同。</p>
+  <p><strong>中间的金框 0</strong>看到了刚才那两对格，另外只在右下角多看到绿框这一个浅色未翻开格。每一对里各有一浅一深，且同对两格的雷数相同，所以每一对给两种颜色带来的雷数相同。把这两对一起略去，不会改变中间 0 周围两种颜色雷数的差。此时剩余的未翻开格里，浅色只有目标，深色一个也没有；周围也没有旗子或其他已确定的雷。深色一颗雷也没有，浅色同样必须没有雷，所以目标必为空。</p>
+  <p>如果把棋盘上的浅色和深色整体对调，三条 0 的位置和读数不变，因为 0 只表示两色雷数相同。上方和左侧的两对格仍各自一浅一深，且同对两格的雷数相同；从中间 0 中略去后，余下的未翻开格只剩深色目标，浅色一个也没有。浅色没有剩余的雷，深色同样必须没有雷，所以目标仍必为空。</p>
+  <figure class="figure">
+    <div class="n-net-pair">
+      <div class="n-net-result">
+        <div class="n-net-board" role="img" aria-label="原盘的三乘三局部棋盘。三条金框零线索保持不变，右下角绿框的浅色目标显示已推出的空。">
+          <span class="n-net-cell n-net-light">0</span>
+          <span class="n-net-cell n-net-dark n-net-key">0</span>
+          <span class="n-net-cell n-net-light n-net-unknown"></span>
+          <span class="n-net-cell n-net-dark n-net-key">0</span>
+          <span class="n-net-cell n-net-light n-net-key">0</span>
+          <span class="n-net-cell n-net-dark n-net-unknown"></span>
+          <span class="n-net-cell n-net-light n-net-unknown"></span>
+          <span class="n-net-cell n-net-dark n-net-unknown"></span>
+          <span class="n-net-cell n-net-light n-net-target">空</span>
         </div>
-        <div class="nnet-legend">
-          <span><i style="background:#f0d189;border-color:#c98a2e"></i>浅色组（+）</span>
-          <span><i style="background:#b7d4ee;border-color:#5b87b0"></i>深色组（−）</span>
-          <span><i style="background:#fffdf5;border:2px dashed #7a4d05"></i>多线索共有</span>
-          <span><i style="background:#eef0e7;box-shadow:inset 0 0 0 2px #175944"></i>推出为空</span>
-          <span><i style="background:#b7d4ee;box-shadow:inset 0 0 0 2px #b03a2e"></i>推出为雷</span>
+        <span>原盘：目标在浅色格</span>
+      </div>
+      <span class="n-net-swap" aria-hidden="true">颜色互换</span>
+      <div class="n-net-result">
+        <div class="n-net-board" role="img" aria-label="颜色互换后的三乘三局部棋盘。浅色与深色整体对调，三条金框零线索位置不变，右下角绿框的深色目标显示已推出的空。">
+          <span class="n-net-cell n-net-dark">0</span>
+          <span class="n-net-cell n-net-light n-net-key">0</span>
+          <span class="n-net-cell n-net-dark n-net-unknown"></span>
+          <span class="n-net-cell n-net-light n-net-key">0</span>
+          <span class="n-net-cell n-net-dark n-net-key">0</span>
+          <span class="n-net-cell n-net-light n-net-unknown"></span>
+          <span class="n-net-cell n-net-dark n-net-unknown"></span>
+          <span class="n-net-cell n-net-light n-net-unknown"></span>
+          <span class="n-net-cell n-net-dark n-net-target">空</span>
         </div>
-        <figcaption>同字母是同一组：<b>b</b> 是上、中两条 0 共有的两格深色组，<b>c</b> 是它们共有的一格浅色；<b>d</b> 是中、下两条 0 共有的两格浅色组，<b>e</b> 是共有的一格深色。a 只被上 0 看到，“雷”格只被下 0 看到。</figcaption>
-      </figure>
-      <p>把每个颜色组的雷数记作一个计数（组内格子对称，只需数几颗，不用排具体位置）。三条 0 的带符号和都必须为 0；两面旗各贡献固定偏移。设 a、c 各为 0/1，b 组两格的雷数为 1 或 2，d 组两格雷数为 0..2，e 与目标各为 0/1：</p>
-      <div class="nnet-step">上 0：旗 +1，故 <strong>b = 1 + a + c</strong>。</div>
-      <div class="nnet-step">中 0 里 b、c 相减、d、e 相加，代入上式后得到 <strong>d − e = 2 + a</strong>。d 只有两格、e 只有一格，左边最大就是 2，所以只能 <strong>a = 0、d = 2（d 两格全雷）、e = 0（e 为空）</strong>。</div>
-      <div class="nnet-step">下 0：旗 −1，d 已占满贡献 +2、e 为 0，剩下 <strong>目标格必须贡献 −1</strong>；它是深色单格，所以 <strong>(5,4) 必为雷</strong>，同属下 0 独有的浅色两格被夹到 0，<strong>(5,3)、(5,5) 全空</strong>。</div>
-      <p>这就是<strong>多线索颜色相消网络</strong>（算子 <code>n-network-cancel</code>）：先按“被哪几条线索共同看到 × 颜色”把未知格分成组计数；同一条格被多条线索看到时，在各带符号和里同号出现，联立相消；再用每组的容量上界做夹逼。只有当目标格所在组在<strong>所有可行组计数</strong>中都恒为 0 或满额时才定格——满额则整组是雷，0 则整组为空。上图同时展示了两个方向：深色单格被钉成雷、浅色两格被钉成空；把浅深两色对调，带符号和整体变号而绝对值不变，结论对称成立。</p>
-      <p class="rule">证书只保存线索、分组、固定偏移与钉定组；校验器从当前盘面独立重算分解并枚举全部可行组计数（带区间剪枝）逐字段比对。图卡不展示两个符号方向，也不罗列排列。线索越多、网络越大时，变量仍是组计数而不是逐格掩码，因此 11 条线索、28 格并集也能在数毫秒内完成。</p>
-    </article>
+        <span>对调后：目标在深色格</span>
+      </div>
+    </div>
+    <figcaption>每一对未翻开格都由一浅一深组成且雷数相同；两对相抵后，无论只剩浅色目标还是深色目标，另一色都没有剩余的雷，所以目标必为空。</figcaption>
+  </figure>
+  <p class="rule">这种略去只以已经能逐对核对的格为前提：一对里是一浅一深，而且同对两格的雷数相同，所以这一对给两种颜色带来的雷数始终相同。若略去后，一条 0 其余相邻的已知雷在两色中也已经一样多，而未翻开的格只落在一种颜色里，那么无论余下的是浅色还是深色，这些同色格都必为空。更多线索交错而又没有这种可逐对核对的格时，网络的整体结论还不足以写成可直接核对的证明；这里不把它称为直接证明。</p>
+</article>
 
     <article id="p-zero" aria-labelledby="p-zero-title">
       <div class="kicker">[P] 墙 2</div>

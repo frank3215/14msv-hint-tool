@@ -24,10 +24,14 @@ const ClueOverlapUnitView = require('./proof_clue_overlap_unit_view.js');
 const BalanceLineFillView = require('./proof_balance_line_fill_view.js');
 const ConnGateSingleView = require('./proof_conn_gate_single_view.js');
 const XOverlapTightView = require('./proof_x_overlap_tight_view.js');
+const BalanceParityView = require('./proof_balance_parity_view.js');
+const NZeroPairsView = require('./proof_n_zero_pairs_view.js');
+const BalanceEqualLineFloorView = require('./proof_balance_equal_line_floor_view.js');
+const BalanceDifferenceFillView = require('./proof_balance_difference_fill_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 9;
+const CARD_METRIC_RENDERER_VERSION = 13;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -1018,6 +1022,12 @@ function auditProof(input, result) {
       if (shown?.cards.length) readableRecords.add(records[0]);
     } catch (_) {}
   }
+  if(proof.mode==='direct'&&proof.cancellation===true){
+    try{
+      const shown=NZeroPairsView.render(proof,trace);
+      if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
+    }catch(_){}
+  }
   const readableViews=[ConnReachGroupView,OutsideNeighborCoverView];
   for(const record of records){
     for(const view of readableViews){
@@ -1039,7 +1049,7 @@ function auditProof(input, result) {
       records.every(record=>!record.traceEntry.children?.length)){
     try{
       const entries=records.map(record=>record.traceEntry);
-      const shown=BalanceLineFillView.render(proof,entries)||BalanceCountView.render(proof,entries);
+      const shown=BalanceDifferenceFillView.render(proof,trace)||BalanceEqualLineFloorView.render(proof,trace)||BalanceParityView.render(proof,trace)||BalanceLineFillView.render(proof,entries)||BalanceCountView.render(proof,entries);
       if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
     }catch(_){}
   }

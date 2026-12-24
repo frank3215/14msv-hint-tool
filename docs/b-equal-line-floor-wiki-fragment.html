@@ -1,0 +1,123 @@
+<!-- 独立 Wiki 片段。目录、样式和 article 可直接并入 proof-wiki.html；样式只作用于本条目。 -->
+<nav class="b-equal-line-wiki" aria-label="[B] 等雷数整线目录项">
+  <a href="#b-equal-line-floor"><small>[B]</small>　同雷数的整线不能单独多放雷</a>
+</nav>
+<style>
+  .b-equal-line-wiki{max-width:880px;margin:2em auto;padding:0 1em;color:#25352d;font:16px/1.85 system-ui,sans-serif}
+  .b-equal-line-wiki h2{font-size:1.65em;line-height:1.4}
+  .b-equal-line-wiki h3{font-size:1.17em;line-height:1.5;margin:1.7em 0 .55em}
+  .b-equal-line-wiki a{color:#175944}
+  .b-equal-line-wiki .belf-kicker,.b-equal-line-wiki figcaption{color:#53645a;font-size:.92em}
+  .b-equal-line-wiki figure{margin:1.1em 0 1.35em;padding:1em;border:1px solid #d7dfd9;border-radius:8px;background:#fbfcfa}
+  .b-equal-line-wiki .belf-diagrams{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:center;gap:24px}
+  .b-equal-line-wiki .belf-panel{display:flex;flex-direction:column;align-items:center;gap:8px}
+  .b-equal-line-wiki .belf-panel-title{font-size:.88em;font-weight:700;color:#42584c}
+  .b-equal-line-wiki .belf-cover-lines{display:flex;gap:5px}
+  .b-equal-line-wiki .belf-cover-lines.rows{flex-direction:column}
+  .b-equal-line-wiki .belf-cover-lines.columns{flex-direction:row;align-items:flex-end}
+  .b-equal-line-wiki .belf-cover-line{display:flex;gap:3px;padding:4px;border:2px solid #6d8c78;border-radius:7px;background:#f0f4f0}
+  .b-equal-line-wiki .belf-cover-lines.columns .belf-cover-line{flex-direction:column}
+  .b-equal-line-wiki .belf-cell{display:block;width:18px;height:18px;border:1px solid #a8b5ad;border-radius:3px;background:#e7ece9}
+  .b-equal-line-wiki .belf-cell.blue{background:#cfe4ff;border-color:#3572b8}
+  .b-equal-line-wiki .belf-count-badge{display:inline-block;padding:2px 8px;border-radius:999px;background:#e8f1fb;color:#234f82;font-size:.86em;font-weight:700}
+  .b-equal-line-wiki .belf-quantity{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:center;gap:10px;padding:10px;border:1px solid #d8c9ac;border-radius:8px;background:#fff9ef}
+  .b-equal-line-wiki .belf-q-lines{display:flex;gap:7px}
+  .b-equal-line-wiki .belf-q-lines.rows{flex-direction:column}
+  .b-equal-line-wiki .belf-q-lines.columns{flex-direction:row;align-items:flex-end}
+  .b-equal-line-wiki .belf-q-line{display:flex;align-items:center;justify-content:center;gap:5px;padding:6px 8px;border:2px solid #d58a24;border-radius:8px;background:#fff}
+  .b-equal-line-wiki .belf-q-lines.rows .belf-q-line{min-width:64px}
+  .b-equal-line-wiki .belf-q-lines.columns .belf-q-line{flex-direction:column;min-height:55px}
+  .b-equal-line-wiki .belf-dot{display:inline-block;width:13px;height:13px;border-radius:50%;background:#e87916;box-shadow:0 0 0 1px rgba(40,32,18,.2)}
+  .b-equal-line-wiki .belf-extra{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 9px;border:1px dashed #c53f58;border-radius:8px;background:#fff3f5;color:#8a2437;font-size:.86em;font-weight:700}
+  .b-equal-line-wiki .belf-dot.extra{background:#cf3652}
+  .b-equal-line-wiki .belf-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin-top:.55em;font-size:.9em;color:#4c5f53}
+  .b-equal-line-wiki .belf-rule{border-left:4px solid #4f765e;background:#f0f5ef;padding:.75em 1em}
+  .b-equal-line-wiki .belf-note{font-size:.94em;color:#4d6054}
+</style>
+<article id="b-equal-line-floor" class="b-equal-line-wiki" aria-labelledby="b-equal-line-floor-title">
+  <div class="belf-kicker">[B] 行列同雷数 · 一组格子的已知雷数</div>
+  <h2 id="b-equal-line-floor-title">同雷数的整线不能单独多放雷</h2>
+
+  <p>在 [B] 中，每一行和每一列的雷数都相同；这个共同数不必先知道。普通数字仍数周围八格的雷，已经翻开的空格没有雷。下面的圆点只表示雷的数量，不指定雷在哪一格。蓝格表示一组已经由授权计数说明雷数的未翻开格。</p>
+
+  <h3>三条整行中的四颗雷</h3>
+  <p>授权计数说明，七个蓝格合起来恰有 4 颗雷。这七格全部落在三条整行中，而且三条整行都含有蓝格。三条整行彼此不重叠，因此蓝格中的雷都属于这三条整行，没有被重复计入。</p>
+  <figure data-equal-line-example="three-rows-four-mines">
+    <div class="belf-diagrams">
+      <div class="belf-panel">
+        <div class="belf-panel-title">七个蓝格在三条整行中</div>
+        <div class="belf-cover-lines rows" role="img" aria-label="三条整行。蓝格共七格，分布为第一行三格蓝格、第二行一格蓝格、第三行三格蓝格；其余为浅灰格。">
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span>
+          </div>
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell"></span><span class="belf-cell"></span>
+          </div>
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span>
+          </div>
+        </div>
+        <span class="belf-count-badge">七格恰有 4 颗雷</span>
+      </div>
+      <div class="belf-panel">
+        <div class="belf-panel-title">三条整行数量的完整圆点图</div>
+        <div class="belf-quantity" data-cover-lines="3" data-base-dots="1" data-extra-dots="1" role="img" aria-label="三条横行各画一个橙色圆点，旁边另画一个红色圆点。四个圆点只表示雷数，不指定雷的位置。">
+          <div class="belf-q-lines rows">
+            <div class="belf-q-line"><span class="belf-dot"></span></div>
+            <div class="belf-q-line"><span class="belf-dot"></span></div>
+            <div class="belf-q-line"><span class="belf-dot"></span></div>
+          </div>
+          <div class="belf-extra"><span class="belf-dot extra"></span><span>还多 1 颗</span></div>
+        </div>
+      </div>
+    </div>
+    <figcaption>左图把七个蓝格画在三条整行里；右图完整画出三条横行各 1 个橙点，另加 1 个红点。圆点只代表雷数，不指定位置。</figcaption>
+  </figure>
+  <p>三条整行的雷数相同。把每条整行先画成 1 颗时，三条只有 3 个橙点；七个蓝格已经给出 4 颗雷，图上还多出 1 个红点。多出的雷不能只让某一条整行变成 2 颗，因为三条整行必须始终同数；三条整行要一起升到下一档。因此，<strong>每条线至少 2 颗雷</strong>。</p>
+
+  <h3>四条整列中的九颗雷</h3>
+  <p>两组授权计数说明，十三个蓝格合起来恰有 9 颗雷。它们全部落在四条整列中，而且四条整列都含有蓝格。四条整列彼此不重叠，所以这 9 颗雷全在这四条整列里，没有被重复计入。</p>
+  <figure data-equal-line-example="four-columns-nine-mines">
+    <div class="belf-diagrams">
+      <div class="belf-panel">
+        <div class="belf-panel-title">十三个蓝格在四条整列中</div>
+        <div class="belf-cover-lines columns" role="img" aria-label="四条整列。十三个蓝格横跨四列，每列都含蓝格，其余为浅灰格。">
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell"></span>
+          </div>
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell"></span>
+          </div>
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell"></span>
+          </div>
+          <div class="belf-cover-line">
+            <span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell"></span><span class="belf-cell blue"></span><span class="belf-cell blue"></span><span class="belf-cell"></span><span class="belf-cell"></span>
+          </div>
+        </div>
+        <span class="belf-count-badge">十三格恰有 9 颗雷</span>
+      </div>
+      <div class="belf-panel">
+        <div class="belf-panel-title">四条整列数量的完整圆点图</div>
+        <div class="belf-quantity" data-cover-lines="4" data-base-dots="2" data-extra-dots="1" role="img" aria-label="四条竖列各画两个橙色圆点，旁边另画一个红色圆点。九个圆点只表示九颗雷的数量，不指定位置。">
+          <div class="belf-q-lines columns">
+            <div class="belf-q-line"><span class="belf-dot"></span><span class="belf-dot"></span></div>
+            <div class="belf-q-line"><span class="belf-dot"></span><span class="belf-dot"></span></div>
+            <div class="belf-q-line"><span class="belf-dot"></span><span class="belf-dot"></span></div>
+            <div class="belf-q-line"><span class="belf-dot"></span><span class="belf-dot"></span></div>
+          </div>
+          <div class="belf-extra"><span class="belf-dot extra"></span><span>还多 1 颗</span></div>
+        </div>
+      </div>
+    </div>
+    <figcaption>左图把十三个蓝格画在四条整列里；右图完整画出四条竖列各 2 个橙点，另加 1 个红点。圆点只代表雷数，不指定位置。</figcaption>
+  </figure>
+  <p>四条整列的雷数相同。每条整列先画成 2 颗时，四列共有 8 个橙点；十三个蓝格已经给出 9 颗雷，图上还多出 1 个红点。多出的雷不能只让某一列变成 3 颗，因为四条整列必须始终同数；四条整列要一起升到下一档。因此，<strong>每条线至少 3 颗雷</strong>。</p>
+
+  <h3>行列、条数和已知雷数改变时，结论仍成立</h3>
+  <p>蓝格可以落在多条整行中，也可以落在多条整列中。盘面大小、整线长度、所选条数、蓝格的形状与格数都可以改变。蓝格中的条件可以是恰有某个数量，也可以是至少有某个数量；这个数量可以来自授权数字，也可以来自前面已经说明的雷数。这里不读取全盘总雷数，也不带入没有授权的其他数字。</p>
+  <p>三条、四条只是上面两张量图的条数。一般情形中，所选整线必须方向相同、彼此不重叠，并且完整盖住全部蓝格；每条被选中的整线都要实际含有蓝格。这样，蓝格里的雷都计入所选整线，每一格只计一次。</p>
+  <p>同数条件要求所选整线保持同一个雷数。同一个整数档位逐条对齐后，蓝格总数还可能多出雷；多出的雷不能只让某一条线变多，所有同数整线一起进入下一个整数档位。蓝格中的雷数越多，这个共同档位只能向上；参与覆盖的整线越多，同一蓝格雷数对应的档位会向下调整。由于 [B] 中所有行和所有列都有同一个雷数，确定了这个共同档位，也就确定了每条整行和整列共同达到的最低雷数。</p>
+  <p class="belf-rule"><strong>通用结论：</strong>前面已经说明的雷数可以确定一组蓝格至少有某个已知数量，这些蓝格全部位于多条互不重叠、方向相同且每条都含有蓝格的整行或整列中。所有整行、整列雷数相同，因此多出的雷不能让某一条线单独增加；所有同数整线一起进入使整线合起来达到这组雷数的最低整数档位。</p>
+  <p class="belf-note">量图只核对数量关系。蓝格在各整线中的格数可以不同，圆点的位置不代表雷位，也不说明哪一组蓝格中具体哪一格有雷。</p>
+</article>

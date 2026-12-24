@@ -58,3 +58,38 @@ assert(terminal.text.includes('占满'));assert.equal(terminal.opts.letters.size
 assert.throws(()=>writer.card({number:8,before,describe:r=>({title:'非法排空',text:r.countForces({source:r.clue(4),
   fact:{cells:[5,6],side:'exact',value:2},conditions:[{cell:5,val:1}],items:[{cell:6,val:0}],compact:true})})}),/条件不足/);
 console.log('PASS: 简短局部扣数、不展开大邻域、雷数占满只引用所需目标、未知事实不提前写入、非法排空拒绝');
+const fullLines=writer.card({number:9,before,describe:r=>{
+  r.boardLine({kind:'row',index:4}); // An unused reference draws nothing.
+  const row=r.boardLine({kind:'row',index:0}),col=r.boardLine({kind:'col',index:4});
+  return {title:row+'与'+col+'雷数相同',text:row+'是完整横行。',
+    figureCaption:'图下再指向'+col+'。'};
+}});
+assert.deepEqual(fullLines.references.boardLines,[{kind:'row',index:0},{kind:'col',index:4}]);
+assert.equal(fullLines.opts.letters.size,0);
+assert(fullLines.title.includes('绿框横行')&&fullLines.title.includes('紫框竖列'));
+const fullHtml=writer.html(proof,[fullLines]),fullText=writer.text([fullLines]);
+assert.equal((fullHtml.match(/class="pboard-line"/g)||[]).length,2);
+assert(fullHtml.includes('data-kind="row" data-index="0" aria-label="绿框横行" style="grid-row:1/2;grid-column:1/6;'));
+assert(fullHtml.includes('data-kind="col" data-index="4" aria-label="紫框竖列" style="grid-row:1/6;grid-column:5/6;'));
+assert(fullHtml.includes('border:1.5px solid #63d890'));
+assert(fullHtml.includes('border:1.5px solid #b69afa'));
+assert(fullHtml.includes('图下再指向')&&fullText.includes('图下再指向紫框竖列。'));
+assert(!fullHtml.includes('ptriple-line'));
+for(const invalid of [undefined,null,[],{},'row',
+  {kind:'row'},{index:0},{kind:'diagonal',index:0},{kind:'ROW',index:0},
+  {kind:'row',index:'0'},{kind:'row',index:.5},{kind:'row',index:-1},
+  {kind:'row',index:N},{kind:'col',index:Infinity},{kind:'col',index:NaN},
+  {kind:'col',index:0,extra:true},{kind:'row',index:0,[Symbol('extra')]:true},
+  Object.assign(Object.create(null),{kind:'row',index:0})])
+  assert.throws(()=>writer.card({number:9,before,describe:r=>({
+    title:r.boardLine(invalid),text:''})}),/整行整列引用无效/);
+const noBoardLines={...first.opts};delete noBoardLines.boardLines;
+assert.equal(View.renderFigure(proof,first.after,first.opts),
+  View.renderFigure(proof,first.after,noBoardLines),'未用 boardLine 时默认图逐字不变');
+assert(!initialFigure.includes('pboard-line'));
+assert.equal((initialFigure.match(/class="ptriple-line"/g)||[]).length,1);
+assert(initialFigure.includes('data-from="5" data-to="7"'));
+assert.equal(first.opts.lineSets[0].length,3);
+assert.throws(()=>writer.card({number:9,before,describe:r=>({
+  title:r.line([5,6,7,8,9]),text:''})}),/必须引用三格/);
+console.log('PASS: boardLine 严格参数、整行/整列轮廓、引用去重、图下 HTML/文本同源；默认图与三格 line 不变');

@@ -2,10 +2,10 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
     module.exports = factory(require('./proof_state.js'), require('./count_bounds_core.js'), require('./engine.js'),
-      require('./proof_rules.js'), require('./weighted_counts.js'), require('./linear_bounds.js'), require('./mine_rules.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_quad_group_cover.js'),require('./proof_cancellation_zero_fill.js'),require('./proof_x_overlap_tight_source.js'));
+      require('./proof_rules.js'), require('./weighted_counts.js'), require('./linear_bounds.js'), require('./mine_rules.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_quad_group_cover.js'),require('./proof_cancellation_zero_fill.js'),require('./proof_x_overlap_tight_source.js'),require('./proof_balance_equal_line_floor_recipes.js'));
   else root.HintProofOperators = factory(root.HintProofState, root.HintCountBoundsCore, root.HintEngine,
-    root.HintProofRules, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules, root.HintProofComposition,root.HintOutside,root.HintQuadGroupCover,root.HintProofCancellationZeroFill,root.HintProofXOverlapTightSource);
-})(typeof self !== 'undefined' ? self : this, function (State, Count, E, Rules, Weighted, Linear, MineRules, Composition,Outside,QuadGroupCover,CancellationZeroFill,XOverlapTightSource) {
+    root.HintProofRules, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules, root.HintProofComposition,root.HintOutside,root.HintQuadGroupCover,root.HintProofCancellationZeroFill,root.HintProofXOverlapTightSource,root.HintProofBalanceEqualLineFloorRecipes);
+})(typeof self !== 'undefined' ? self : this, function (State, Count, E, Rules, Weighted, Linear, MineRules, Composition,Outside,QuadGroupCover,CancellationZeroFill,XOverlapTightSource,BalanceEqualLineFloorRecipes) {
   'use strict';
   const {isCount,body:countContent}=Composition;
   const MAX_GROUP = 8, LOWER_INTERSECTION_WORK = 2048, CONN_SEPARATOR_WORK = 512,
@@ -1786,6 +1786,7 @@
         [XOverlapTightSource.propose(c,snap,objective)]:[]),discover(c,snap,objective,onlyPartitions),...(!onlyPartitions&&c.outside?[
         ...outsideGoalRecipes.early.map(open),mineEdgeCandidates(c,snap,objective?.target,true),...outsideGoalRecipes.afterEdges.map(open),...outsideGoalRecipes.late.map(open)
       ]:[]),...(!onlyPartitions&&!c.outside&&ordinary(c)?[sameStateCandidates(c,snap,objective?.target)]:[]),
+        ...(!onlyPartitions&&c.balance&&BalanceEqualLineFloorRecipes?[BalanceEqualLineFloorRecipes.generate(ctx,snap,objective,{state,registry,inspect:registry===Composition.registry?inspectOperator:createInspector(registry)})]:[]),
         ...(!onlyPartitions&&c.domino?[dominoCapacityCandidates(c,snap,objective?.target)]:[]),
         ...(!onlyPartitions?[uniqueCandidates(c,snap)]:[]),...(!onlyPartitions&&ordinary(c)&&c.clues.length>=3?
         [clueCombinations(c,snap,objective?.target)]:[]),...(!onlyPartitions&&(c.outside||snap.facts.some(f=>f.content?.theory==='implication'))?[outsideCandidates(c,snap,true)]:[]),...Object.entries(registry.operators).filter(([,op])=>op.generate&&!onlyPartitions&&(!op.liarOnly||c?.liar))

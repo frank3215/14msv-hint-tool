@@ -308,6 +308,11 @@
       const length = Math.hypot(dx, dy);
       html += `<span class="ptriple-line" data-from="${from}" data-to="${to}" data-color="${color}" aria-hidden="true" style="position:absolute;left:${x}px;top:${y}px;width:${length}px;height:2px;background:${color};opacity:.8;transform:rotate(${Math.atan2(dy, dx)}rad);transform-origin:0 50%;pointer-events:none;z-index:5"></span>`;
     }
+    for (const line of (opts.boardLines || [])) {
+      const row = line.kind === 'row' ? `${line.index + 1}/${line.index + 2}` : `1/${N + 1}`;
+      const col = line.kind === 'col' ? `${line.index + 1}/${line.index + 2}` : `1/${N + 1}`;
+      html += `<span class="pboard-line" data-kind="${line.kind}" data-index="${line.index}" aria-label="${line.label}" style="grid-row:${row};grid-column:${col};position:relative;box-sizing:border-box;border:1.5px solid ${line.color};border-radius:3px;pointer-events:none;z-index:5"></span>`;
+    }
     for(const [a,b] of opts.blockedEdges||[]){
       const x=16.5+12.5*(a%N+b%N),y=16.5+12.5*(Math.floor(a/N)+Math.floor(b/N));
       html+=`<span class="pedge-cut" data-from="${a}" data-to="${b}" aria-hidden="true" style="left:${x}px;top:${y}px">×</span>`;
@@ -1407,7 +1412,7 @@
     // Each figure still labels only the cells actually mentioned in that card.
     const labels=labeler([target.cell]),clueIds=new Map(clues.map((c,i)=>[c.cell,caseBadge(i)]));
     function card({number,before,conclusions=[],reserved=[],describe,css='pcount-card'}) {
-      const refs=[],groups=[],singles=new Set(),usedClues=new Set(),lines=[],blockedEdges=[];
+      const refs=[],groups=[],singles=new Set(),usedClues=new Set(),lines=[],boardLines=[],blockedEdges=[];
       const token=(type,value)=>{const id=refs.length;refs.push({type,value});return `\u0001${id}\u0002`;};
       const cells=value=>{
         if(!Array.isArray(value)||!value.length||new Set(value).size!==value.length||value.some(c=>!Number.isInteger(c)||c<0||c>=N*N))throw new Error('图卡引用的格组无效');
@@ -1423,6 +1428,13 @@
         letter(value){cells([value]);return token('letter',value);},
         clue(value){if(!clueIds.has(value))throw new Error('图卡引用了证据之外的线索');return token('clue',value);},
         line(value){const group=cells(value);if(group.length!==3)throw new Error('无三连图卡必须引用三格');return token('line',group);},
+        boardLine(value){
+          if(!value||Object.getPrototypeOf(value)!==Object.prototype||
+            Reflect.ownKeys(value).length!==2||!Object.hasOwn(value,'kind')||!Object.hasOwn(value,'index')||
+            !['row','col'].includes(value.kind)||!Number.isInteger(value.index)||value.index<0||value.index>=N)
+            throw new Error('图卡整行整列引用无效');
+          return token('board-line',{kind:value.kind,index:value.index});
+        },
         blockedEdge(a,b){const pair=cells([a,b]);
           if(Math.abs(Math.floor(a/N)-Math.floor(b/N))+Math.abs(a%N-b%N)!==1)throw new Error('雷路边必须是共边的两格');
           return token('blocked-edge',pair);},
@@ -1459,7 +1471,8 @@
       Object.assign(api,logicWriting(api));
       const content=describe(api);
       const rawText=Array.isArray(content.text)?content.text.join('<br>'):content.text;
-      const active=new Set([...String(content.title).concat(rawText).matchAll(/\u0001(\d+)\u0002/g)].map(m=>Number(m[1])));
+      const rawCaption=content.figureCaption||'';
+      const active=new Set([...String(content.title).concat(rawText,rawCaption).matchAll(/\u0001(\d+)\u0002/g)].map(m=>Number(m[1])));
       for(const id of active){const ref=refs[id];
         if(ref.type==='group'||ref.type==='sum'||ref.type==='plus')groups.push(ref.value);
         else if(ref.type==='scale')groups.push(ref.value.cells);
@@ -1471,6 +1484,10 @@
           if(ref.type==='letter'&&ref.value===target.cell)labels.of(ref.value);
         }
         else if(ref.type==='clue')usedClues.add(ref.value);
+        else if(ref.type==='board-line'){
+          if(!boardLines.some(l=>l.kind===ref.value.kind&&l.index===ref.value.index))
+            boardLines.push(ref.value);
+        }
         else if(ref.type==='blocked-edge'){
           if(!blockedEdges.some(e=>e[0]===ref.value[0]&&e[1]===ref.value[1]))blockedEdges.push(ref.value);
           ref.value.forEach(c=>singles.add(c));
@@ -1485,6 +1502,11 @@
       const countFacts=[...active].map(id=>refs[id]).filter(r=>r.type==='count').map(r=>r.value);
       const notation=countNotation(countFacts,{cellName:c=>{singles.add(c);return `<b>${escHtml(labels.of(c))}</b>`;},groupName:region.name,fullyColored:region.fullyColored});
       const palette=[['蓝','#3b82f6'],['橙','#f97316'],['紫','#8b5cf6'],['青','#14b8a6'],['粉','#ec4899'],['绿','#84cc16']];
+      const boardPalette=[['绿','#63d890'],['紫','#b69afa']];
+      const boardLineRefs=boardLines.map((line,i)=>{
+        const [name,color]=boardPalette[i%boardPalette.length];
+        return {...line,color,label:`${name}框${line.kind==='row'?'横行':'竖列'}`};
+      });
       const resolve=value=>String(value).replace(/\u0001(\d+)\u0002/g,(_,id)=>{
         const ref=refs[Number(id)];
         if(ref.type==='group')return region.name(ref.value);
@@ -1498,21 +1520,25 @@
           return ref.value.weight===1?summed:`${ref.value.weight} × ${name.includes('、')?`(${summed})`:summed}`;
         }
         if(ref.type==='clue')return `线索 ${clueIds.get(ref.value)}`;
+        if(ref.type==='board-line'){
+          const line=boardLineRefs.find(l=>l.kind===ref.value.kind&&l.index===ref.value.index);
+          return `<span style="color:${line.color}">${line.label}</span>`;
+        }
         if(ref.type==='blocked-edge')return ref.value.map(single).join('–');
         const index=lines.findIndex(l=>l.every((c,k)=>c===ref.value[k])),[name,color]=palette[index%palette.length];
         return `<span style="color:${color}">${name}色无三连</span>`;
       });
-      const title=resolve(content.title),text=resolve(rawText);
+      const title=resolve(content.title),text=resolve(rawText),figureCaption=resolve(rawCaption);
       const after=before.slice(),newCells=new Set();
       for(const {cell,val} of conclusions){cells([cell]);if(![0,1].includes(val)||after[cell]!==-1&&after[cell]!==val)throw new Error('图卡结论与当前事实冲突');if(after[cell]!==val)newCells.add(cell);after[cell]=val;}
-      return {number,title,text,after,css,opts:{targetCell:target.cell,regionColors:region.regionColors,
+      return {number,title,text,after,css,figureCaption,opts:{targetCell:target.cell,regionColors:region.regionColors,
         letters:new Map([...singles].map(c=>[c,labels.of(c)])),clueBadges:new Map([...usedClues].map(c=>[c,clueIds.get(c)])),
-        useCells:usedClues,lineSets:lines,lineColors:lines.map((_,i)=>palette[i%palette.length][1]),blockedEdges,newCells},
-        references:{groups:groups.map(g=>g.slice()),singles:[...singles],clues:[...usedClues]}};
+        useCells:usedClues,lineSets:lines,lineColors:lines.map((_,i)=>palette[i%palette.length][1]),boardLines:boardLineRefs,blockedEdges,newCells},
+        references:{groups:groups.map(g=>g.slice()),singles:[...singles],clues:[...usedClues],boardLines:boardLines.map(l=>({...l}))}};
     }
     return {card,
-      html(proof,cards,assumedCells=[]){return cards.map(c=>conclusionCard(renderFigure({...proof,displayFacts:new Map()},c.after,{...c.opts,assumedCells:[...assumedCells,...(c.opts.assumedCells||[])]}),c.number,c.title,c.text,c.css)).join('');},
-      text(cards){return cards.map(c=>`第 ${c.number} 步：${c.title}。${c.text}`.replace(/<br>/g,' ').replace(/<[^>]*>/g,'')).join('\n');},
+      html(proof,cards,assumedCells=[]){return cards.map(c=>conclusionCard(renderFigure({...proof,displayFacts:new Map()},c.after,{...c.opts,assumedCells:[...assumedCells,...(c.opts.assumedCells||[])]})+(c.figureCaption||''),c.number,c.title,c.text,c.css)).join('');},
+      text(cards){return cards.map(c=>`第 ${c.number} 步：${c.title}。${c.text}${c.figureCaption?` 图下：${c.figureCaption}`:''}`.replace(/<br>/g,' ').replace(/<[^>]*>/g,'')).join('\n');},
     };
   }
 

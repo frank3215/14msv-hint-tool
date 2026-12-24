@@ -1,8 +1,9 @@
 /* Pure group parity atoms. No composition, certificate, search or UI imports. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine.js'));
-  else root.HintProofGroupParity = factory(root.HintEngine);
-})(typeof self !== 'undefined' ? self : this, function (E) {
+  if (typeof module === 'object' && module.exports)
+    module.exports = factory(require('./engine.js'), require('./proof_color_difference.js'));
+  else root.HintProofGroupParity = factory(root.HintEngine, root.HintProofColorDifference);
+})(typeof self !== 'undefined' ? self : this, function (E, Difference) {
   'use strict';
   const THEORY = 'group-parity';
   const OP_COMBINE = 'group-parity.combine', OP_TIGHT = 'group-parity.tight';
@@ -70,6 +71,19 @@
       b.value >= 0 && b.value <= cells.length ? { ...b, cells } : null;
   }
   function factSource(p, s) {
+    if (p?.theory === Difference.THEORY) {
+      const b = Difference.normalizeColorDifference(p.body, s);
+      if (!b || b.side !== 'exact') return null;
+      const positive = b.positive.filter(c => s.st[c] === -1);
+      const negative = b.negative.filter(c => s.st[c] === -1);
+      const value = b.value - b.positive.filter(c => s.st[c] === 1).length +
+        b.negative.filter(c => s.st[c] === 1).length;
+      if (value < -negative.length || value > positive.length) return null;
+      // Modulo two, subtracting a mine and adding it are identical. Known
+      // positive/negative mines must first be removed with their actual signs.
+      return { cells: [...positive, ...negative].sort((a, b) => a - b),
+        value: value & 1, support: [...b.positive, ...b.negative] };
+    }
     const b = p?.theory === THEORY ? normalize(p.body, s) : countBody(p, s);
     if (!b || p.theory === 'count' && b.side !== 'exact') return null;
     const flags = b.cells.filter(c => s.st[c] === 1).length;
@@ -130,7 +144,7 @@
       { cells: source.cells, side: 'exact', value: first } : null;
   }
   function checkTight(ctx, s, { step, claims, premises }) {
-    if (!boardOK(ctx, s) || !fields(step.args, []) || premises.length < 2 || claims.length !== 1) return false;
+    if (!boardOK(ctx, s) || !fields(step.args, []) || premises.length < 1 || claims.length !== 1) return false;
     const [parity, ...bounds] = premises.map(p => resolvedProp(p, s));
     if (parity?.theory !== THEORY || bounds.some(p => p?.theory !== 'count')) return false;
     const result = interval(parity, bounds, s), b = countBody(claims[0].prop, s);
@@ -141,12 +155,24 @@
   const nextId = s => 1 + Math.max(0, ...s.facts.filter(f => f.kind === 'prop' && f.scope === s.scope).map(f => f.id));
   const has = (s, p) => s.facts.some(f => f.kind === 'prop' &&
     JSON.stringify(f.content) === JSON.stringify(p));
+  function canGenerate(ctx, s) {
+    if (!boardOK(ctx, s)) return false;
+    // Raw clue parity remains an L reader. Other modes enter through actual
+    // published exact differences (or their published parity consequences),
+    // never merely through a balance flag or an arbitrary visible digit.
+    if (ctx.liar === true) return true;
+    return (s.facts || []).some(f => {
+      const p = f.kind === 'prop' ? f.content : null;
+      return [Difference.THEORY, THEORY].includes(p?.theory) &&
+        !!factSource(p, s)?.cells.length;
+    });
+  }
   function proposal(s, op, args, premises, p) {
     return { steps: [{ kind: 'operator', op, args, premises,
       claims: [{ id: nextId(s), prop: p }], children: [] }], provider: 'composition', variant: op };
   }
   function* generateCombine(ctx, s) {
-    if (!boardOK(ctx, s)) return;
+    if (!canGenerate(ctx, s)) return;
     const sources = [];
     for (const f of s.facts) {
       const p = f.kind === 'prop' ? f.content : f.kind === 'bound' ? { theory: 'count', body: f.content } : null;
@@ -173,7 +199,7 @@
     }
   }
   function* generateTight(ctx, s) {
-    if (!boardOK(ctx, s)) return;
+    if (!canGenerate(ctx, s)) return;
     let work = TIGHTEN_WORK;
     for (const f of s.facts) {
       if (f.kind !== 'prop' || f.content?.theory !== THEORY) continue;
@@ -190,7 +216,6 @@
         if (b.side !== 'min' && (!upper || value < upper.value)) upper = { g, p, value };
       }
       const chosen = [...new Map([lower, upper].filter(Boolean).map(x => [JSON.stringify(refOf(x.g)), x])).values()];
-      if (!chosen.length) continue;
       const b = interval(f.content, chosen.map(x => x.p), s);
       if (!b) continue;
       const p = { theory: 'count', body: b };
@@ -203,6 +228,6 @@
   });
   const extension = Object.freeze({ theories: Object.freeze({ [THEORY]: theory }), operators });
   return Object.freeze({ THEORY, OP_COMBINE, OP_TIGHT, theory, check: checkCombine, generate: generateCombine,
-    checkCombine, checkTight, generateCombine, generateTight, extension,
+    checkCombine, checkTight, generateCombine, generateTight, canGenerate, extension,
     budgets: Object.freeze({ combinations: COMBINATION_WORK, tightening: TIGHTEN_WORK }) });
 });

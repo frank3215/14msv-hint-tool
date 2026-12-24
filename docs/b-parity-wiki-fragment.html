@@ -1,0 +1,104 @@
+<!-- 独立 Wiki 片段。父代理负责目录与正文接入；不依赖脚本或外部图片。 -->
+<nav aria-label="B 奇偶规则目录项">
+  <a href="#b-paired-lines-parity"><small>[B]</small>　两条同雷数的线，剩下两格恰有一颗雷</a>
+</nav>
+<style>
+  .bp-wiki{max-width:820px;margin:2em auto;padding:0 1em;color:#26392f;font:16px/1.85 system-ui,sans-serif}
+  .bp-wiki h2{font-size:1.65em;line-height:1.4}
+  .bp-wiki h3{font-size:1.15em;line-height:1.5;margin:1.6em 0 .5em}
+  .bp-wiki .bp-kicker,.bp-wiki figcaption{color:#526357;font-size:.9em}
+  .bp-wiki .bp-examples{display:flex;flex-wrap:wrap;justify-content:center;gap:28px;align-items:flex-start}
+  .bp-wiki figure{margin:1em 0;max-width:300px}
+  .bp-wiki .bp-board{border-spacing:3px;background:#bac6be;padding:3px;width:max-content;margin:.7em auto}
+  .bp-wiki .bp-board td{box-sizing:border-box;width:43px;height:43px;text-align:center;border:1px solid #96a79d;font-weight:650}
+  .bp-wiki .bp-unknown{background:#edf1f3;color:#33474f}
+  .bp-wiki .bp-safe{background:#f7f7ee;color:#78857e;font-size:13px;font-weight:400}
+  .bp-wiki .bp-flag{background:#5b4830;color:white;font-size:24px}
+  .bp-wiki .bp-clue{background:#fff0bd;color:#543d11;outline:2px solid #bd963c;outline-offset:-3px}
+  .bp-wiki .bp-blue{background:#d8e9ff;border:2px solid #3974bc!important}
+  .bp-wiki .bp-orange{background:#ffe5c6;border:2px solid #bf7328!important}
+  .bp-wiki .bp-target{outline:3px solid #358354;outline-offset:-3px}
+  .bp-wiki .bp-equal td:first-child{border-left:3px solid #50765c}
+  .bp-wiki .bp-equal td:last-child{border-right:3px solid #50765c}
+  .bp-wiki .bp-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;font-size:14px}
+  .bp-wiki .bp-key{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:5px;border:1px solid #879a8e}
+  .bp-wiki .bp-key-blue{background:#d8e9ff;border-color:#3974bc}
+  .bp-wiki .bp-key-orange{background:#ffe5c6;border-color:#bf7328}
+  .bp-wiki .bp-key-target{background:#edf1f3;outline:2px solid #358354;outline-offset:-2px}
+  .bp-wiki .bp-rule{border-left:3px solid #50765c;padding:.5em 1em;background:#eff5ec}
+  .bp-wiki .bp-note{font-size:.93em;color:#526357}
+</style>
+<article id="b-paired-lines-parity" class="bp-wiki" aria-labelledby="b-paired-lines-parity-title">
+  <div class="bp-kicker">[B] 行列同雷数 · 普通八邻数字</div>
+  <h2 id="b-paired-lines-parity-title">两条同雷数的线，剩下两格恰有一颗雷</h2>
+  <p>[B] 要求所有行、所有列的雷数相同；共同有几颗雷可以还不知道。数字仍数周围八格的雷。下面两盘都完整画出，只有最上面的数字参与计数。⚑ 是已经确定的雷，“空”是已翻开的安全格；未翻开的格子留白，A 标出未翻开的目标格。</p>
+  <p>最上面两行有相同雷数。蓝区是三个未定格，橙区是第二行两端的两个未定格。<strong>为什么橙区恰有一颗雷，进而 A 必须是雷？</strong></p>
+
+  <div class="bp-legend" aria-label="格组图例">
+    <span><i class="bp-key bp-key-blue"></i>蓝区：数字看到的三个未翻开格</span>
+    <span><i class="bp-key bp-key-orange"></i>橙区：尚未计入的两个未翻开格</span>
+    <span><i class="bp-key bp-key-target"></i>A：未翻开的单格</span>
+  </div>
+  <div class="bp-examples">
+    <figure>
+      <table class="bp-board" data-b-parity-example="original" aria-label="完整五乘五原例。第一行是旗、未翻开的A、数字2、空、空；第二行两端橙色，中央三格蓝色，均留白表示未翻开；第三行首格空，其余格留白表示未翻开。">
+        <tbody>
+          <tr class="bp-equal">
+            <td class="bp-flag" title="已知雷">⚑</td><td class="bp-unknown bp-target">A</td><td class="bp-clue">2</td><td class="bp-safe">空</td><td class="bp-safe">空</td>
+          </tr>
+          <tr class="bp-equal">
+            <td class="bp-unknown bp-orange"></td><td class="bp-unknown bp-blue"></td><td class="bp-unknown bp-blue"></td><td class="bp-unknown bp-blue"></td><td class="bp-unknown bp-orange"></td>
+          </tr>
+          <tr>
+            <td class="bp-safe">空</td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td>
+          </tr>
+          <tr>
+            <td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td>
+          </tr>
+          <tr>
+            <td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td>
+          </tr>
+        </tbody>
+      </table>
+      <figcaption>一面旗、数字 2。2 看到 A 与蓝区；旗不在它的八邻内。侧面的绿边标出正在比较的两条整行。</figcaption>
+    </figure>
+    <figure>
+      <table class="bp-board" data-b-parity-example="flags2" aria-label="完整五乘五两旗推广。第一行是旗、未翻开的A、数字3、空、旗；第二行两端橙色，中央三格蓝色，均留白表示未翻开；第三行首格空，其余格留白表示未翻开。">
+        <tbody>
+          <tr class="bp-equal">
+            <td class="bp-flag" title="已知雷">⚑</td><td class="bp-unknown bp-target">A</td><td class="bp-clue">3</td><td class="bp-safe">空</td><td class="bp-flag" title="已知雷">⚑</td>
+          </tr>
+          <tr class="bp-equal">
+            <td class="bp-unknown bp-orange"></td><td class="bp-unknown bp-blue"></td><td class="bp-unknown bp-blue"></td><td class="bp-unknown bp-blue"></td><td class="bp-unknown bp-orange"></td>
+          </tr>
+          <tr>
+            <td class="bp-safe">空</td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td>
+          </tr>
+          <tr>
+            <td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td>
+          </tr>
+          <tr>
+            <td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td><td class="bp-unknown"></td>
+          </tr>
+        </tbody>
+      </table>
+      <figcaption>两面旗、数字 3。3 仍看到 A 与蓝区；两面旗都不在它的八邻内。这两项变化一起参与推导。</figcaption>
+    </figure>
+  </div>
+
+  <h3>橙区恰有一颗雷</h3>
+  <p>两条整行雷数相同，合起来一定是偶数颗雷。左图中，数字 2 指出 A 与蓝区合起来有两颗雷，加上第一行的旗，就已经指出三颗雷。右图中，数字 3 指出 A 与蓝区合起来有三颗雷，加上两面旗，已经指出五颗雷。旗与数字看到的格子不重叠，因此没有重复数雷。</p>
+  <p>三颗和五颗都是奇数。两行内还没有计入的未知位置只剩橙区；其余已翻开的空格没有雷。橙区必须补上奇数颗雷，才能使两行合计为偶数。橙区只有两个格，奇数颗雷只能是一颗。</p>
+
+  <h3>左图的蓝区与 A 雷数相同</h3>
+  <p>第一行由一颗旗雷与 A 组成，第二行由橙区的一颗雷与蓝区组成。两行各去掉一颗雷后，只剩 A 与蓝区，所以它们的雷数相同。A 只有一格，至多有一颗雷，因此蓝区也至多有一颗雷。数字 2 看到 A 与蓝区合起来有两颗雷，余下的一颗只能在 A。<strong>A 是雷。</strong></p>
+
+  <h3>右图的蓝区比 A 多一颗雷</h3>
+  <p>第一行由两颗旗雷与 A 组成，第二行由橙区的一颗雷与蓝区组成。两行各去掉一颗雷后，第一行还剩另一颗旗雷与 A，第二行只剩蓝区。因此蓝区比 A 多一颗雷。</p>
+  <p>A 至多有一颗雷，蓝区便至多有两颗雷。数字 3 看到 A 与蓝区合起来有三颗雷，余下的一颗只能在 A。<strong>A 仍是雷。</strong></p>
+
+  <h3>与具体棋盘无关的性质</h3>
+  <p class="bp-rule">两条互不重叠的线雷数相同。它们的已知旗与已知精确雷数的格组已经指出奇数颗雷，且没有重复计入同一格；除此之外，只剩两个未被计入的未知格，其他位置全已知为空。这两个未知格恰有一颗雷。</p>
+  <p>这里的线可以是两条整行、两条整列，也可以是两个已经证明雷数相同、互不重叠的格组。已知格组的精确雷数可以来自数字，也可以来自前面的已发表计数事实。旗的数量、线的长度、格组的大小与位置都可以改变；关键是已经计入奇数颗雷，且只剩两个未知格。</p>
+  <p class="bp-note">这条性质只确定两格合起来有一颗雷，并不单独指出哪格是雷。上面两盘继续利用两行同雷数与授权数字，才推出 A。整条推导不需要知道共同雷数或全盘总雷数。</p>
+</article>

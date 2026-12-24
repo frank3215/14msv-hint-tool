@@ -14,9 +14,11 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
-    module.exports = factory(require('./proof_color_difference.js'), require('./proof_balance_difference_recipes.js'));
-  else root.HintProofBalanceCountSource = factory(root.HintProofColorDifference, root.HintProofBalanceDifferenceRecipes);
-})(typeof self !== 'undefined' ? self : this, function (Difference, DifferenceRecipes) {
+    module.exports = factory(require('./proof_color_difference.js'), require('./proof_balance_difference_recipes.js'),
+      require('./proof_balance_parity_recipes.js'),require('./proof_balance_difference_fill_recipes.js'));
+  else root.HintProofBalanceCountSource = factory(root.HintProofColorDifference,
+    root.HintProofBalanceDifferenceRecipes, root.HintProofBalanceParityRecipes, root.HintProofBalanceDifferenceFillRecipes);
+})(typeof self !== 'undefined' ? self : this, function (Difference, DifferenceRecipes, ParityRecipes, DifferenceFillRecipes) {
   'use strict';
 
   const OP = 'b.line-difference';
@@ -316,6 +318,10 @@
 
   function* generate(ctx, snapshot, objective) {
     if (!guard(ctx) || !boardOK(snapshot, ctx)) return;
+    if ((objective?.target || ctx.target)?.value === 1) {
+      yield* DifferenceFillRecipes.generate(ctx, snapshot, objective, { lineCandidates });
+      yield* ParityRecipes.generate(ctx, snapshot, objective, { lineCandidates });
+    }
     yield* groupCoverCandidates(ctx, snapshot, objective);
     if ((objective?.target || ctx.target)?.value === 0)
       yield* DifferenceRecipes.generate(ctx, snapshot, objective,

@@ -850,12 +850,16 @@
 <script id="proofDominoPartnerCoverScript" src="proof_domino_partner_cover.js?v=1"></script>
 <script id="proofLiarCountSourceScript" src="proof_liar_count_source.js?v=1"></script>
 <script id="proofGroupParityScript" src="proof_group_parity.js?v=2"></script>
-<script id="proofBalanceCountSourceScript" src="proof_balance_count_source.js?v=2"></script>
+<script id="proofBalanceParityRecipesScript" src="proof_balance_parity_recipes.js?v=1"></script>
+<script id="proofBalanceEqualLineFloorScript" src="proof_balance_equal_line_floor.js?v=1"></script>
+<script id="proofBalanceDifferenceFillRecipesScript" src="proof_balance_difference_fill_recipes.js?v=1"></script>
+<script id="proofBalanceCountSourceScript" src="proof_balance_count_source.js?v=3"></script>
 <script id="proofConnReachGroupScript" src="proof_conn_reach_group.js?v=1"></script>
 <script id="proofWeightedSideComparisonScript" src="proof_weighted_side_comparison.js?v=1"></script>
-<script id="proofCompositionScript" src="proof_composition.js?v=33"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=34"></script>
 <script id="proofCostScript" src="proof_cost.js?v=11"></script>
 <script id="proofStateScript" src="proof_state.js?v=4"></script>
+<script id="proofBalanceEqualLineFloorRecipesScript" src="proof_balance_equal_line_floor_recipes.js?v=1"></script>
 <script id="proofCountCoreScript" src="count_bounds_core.js?v=4"></script>
 <script id="proofWeightedScript" src="weighted_counts.js?v=7"></script>
 <script id="proofLinearScript" src="linear_bounds.js?v=7"></script>
@@ -869,7 +873,7 @@
 <script id="crossProofScript" src="cross_proof.js?v=1"></script>
 <script id="proofRulesScript" src="proof_rules.js?v=57"></script>
 <script id="proofWallPlanScript" src="wall_card_plan.js?v=2"></script>
-<script id="proofViewScript" src="proof_view.js?v=77"></script>
+<script id="proofViewScript" src="proof_view.js?v=78"></script>
 <script id="proofWallReadableScript" src="proof_wall_readable.js?v=1"></script>
 <script id="proofWeightedDifferenceScript" src="proof_weighted_difference_view.js?v=1"></script>
 <script id="proofColorDifferenceViewScript" src="proof_color_difference_view.js?v=2"></script>
@@ -877,7 +881,7 @@
 <script id="proofQuadGroupCoverScript" src="proof_quad_group_cover.js?v=1"></script>
 <script id="proofCancellationZeroFillScript" src="proof_cancellation_zero_fill.js?v=1"></script>
 <script id="proofXOverlapTightSourceScript" src="proof_x_overlap_tight_source.js?v=1"></script>
-<script id="proofOperatorsScript" src="proof_operators.js?v=42"></script>
+<script id="proofOperatorsScript" src="proof_operators.js?v=44"></script>
 <script id="proofCasesScript" src="proof_cases.js?v=7"></script>
 <script id="wallEnumerationViewScript" src="proof_wall_enumeration_view.js?v=2"></script>
 <script id="proofCertificateScript" src="proof_certificate.js?v=51"></script>
@@ -895,15 +899,19 @@
 <script id="proofOutsideNeighborCoverViewScript" src="proof_outside_neighbor_cover_view.js?v=2"></script>
 <script id="proofWeightedSideComparisonViewScript" src="proof_weighted_side_comparison_view.js?v=3"></script>
 <script id="proofBalanceCountViewScript" src="proof_balance_count_view.js?v=2"></script>
+<script id="proofBalanceDifferenceFillViewScript" src="proof_balance_difference_fill_view.js?v=1"></script>
+<script id="proofBalanceEqualLineFloorViewScript" src="proof_balance_equal_line_floor_view.js?v=2"></script>
+<script id="proofBalanceParityViewScript" src="proof_balance_parity_view.js?v=1"></script>
+<script id="proofNZeroPairsViewScript" src="proof_n_zero_pairs_view.js?v=1"></script>
 <script id="proofBalanceLineFillViewScript" src="proof_balance_line_fill_view.js?v=2"></script>
 <script id="proofConnCapacityPartitionViewScript" src="proof_conn_capacity_partition_view.js?v=1"></script>
 <script id="proofXOverlapTightViewScript" src="proof_x_overlap_tight_view.js?v=1"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=145"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=150"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofTripleFillGroupsViewScript" src="proof_triple_fill_groups_view.js?v=1"></script>
 <script id="proofConnGateSingleViewScript" src="proof_conn_gate_single_view.js?v=1"></script>
 <script id="proofClueOverlapUnitViewScript" src="proof_clue_overlap_unit_view.js?v=2"></script>
-<script id="proofRenderScript" src="proof_render.js?v=103"></script>
+<script id="proofRenderScript" src="proof_render.js?v=104"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
 <script id="proofMainScript" src="prover.js?v=76"></script>
 <script src="replay.js?v=14"></script>
@@ -2376,7 +2384,12 @@
     ['proofWeightedSideComparisonScript', () => !!window.HintProofWeightedSideComparison?.operators],
     ['proofWeightedSideComparisonViewScript', () => typeof window.HintProofWeightedSideComparisonView?.render === 'function'],
     ['proofGroupParityScript', () => !!window.HintProofGroupParity?.extension],
-    ['proofCompositionScript', () => ['implication.outside-mine-gate', 'bool.wall2-zero-safe', 'bool.eye-visible-prefix-safe', 'bool.snake-degree-safe', 'bool.domino-partner-cover-safe', 'b.line-difference', 'count.domino-partner-exclusion', 'count.domino-known-mine-contact-cap']
+    ['proofBalanceEqualLineFloorScript', () => !!window.HintProofBalanceEqualLineFloor?.operators],
+    ['proofBalanceEqualLineFloorRecipesScript', () => typeof window.HintProofBalanceEqualLineFloorRecipes?.generate === 'function'],
+    ['proofBalanceDifferenceFillRecipesScript', () => typeof window.HintProofBalanceDifferenceFillRecipes?.generate === 'function'],
+    ['proofBalanceDifferenceFillViewScript', () => typeof window.HintProofBalanceDifferenceFillView?.render === 'function'],
+    ['proofBalanceParityRecipesScript', () => typeof window.HintProofBalanceParityRecipes?.generate === 'function'],
+    ['proofCompositionScript', () => ['implication.outside-mine-gate', 'bool.wall2-zero-safe', 'bool.eye-visible-prefix-safe', 'bool.snake-degree-safe', 'bool.domino-partner-cover-safe', 'b.line-difference', 'b.equal-line-floor']
       .every(op => !!window.HintProofComposition?.registry?.operators[op])],
     ['proofCostScript', () => typeof window.HintProofCost?.fromTrace === 'function'],
     ['proofStateScript', () => !!window.HintProofState],
@@ -2397,6 +2410,9 @@
     ['proofColorDifferenceViewScript', () => typeof window.HintProofColorDifferenceView?.inspect === 'function'],
     ['proofCrossCountViewScript', () => typeof window.HintProofCrossCountView?.inspect === 'function'],
     ['proofBalanceCountViewScript', () => typeof window.HintProofBalanceCountView?.render === 'function'],
+    ['proofBalanceEqualLineFloorViewScript', () => typeof window.HintProofBalanceEqualLineFloorView?.render === 'function'],
+    ['proofBalanceParityViewScript', () => typeof window.HintProofBalanceParityView?.render === 'function'],
+    ['proofNZeroPairsViewScript', () => typeof window.HintProofNZeroPairsView?.render === 'function'],
     ['proofBalanceLineFillViewScript', () => typeof window.HintProofBalanceLineFillView?.render === 'function'],
     ['proofConnCapacityPartitionViewScript', () => typeof window.HintConnCapacityPartitionView?.render === 'function'],
     ['wallEnumerationViewScript', () => typeof window.HintWallEnumerationView?.inspect === 'function'],

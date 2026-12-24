@@ -2,12 +2,12 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
-      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'),require('./proof_conn_reach_group_view.js'),require('./proof_cancellation_zero_fill_view.js'),require('./proof_outside_neighbor_cover_view.js'),require('./proof_weighted_side_comparison_view.js'),require('./proof_balance_count_view.js'),require('./proof_conn_capacity_partition_view.js'),require('./proof_balance_line_fill_view.js'),require('./proof_x_overlap_tight_view.js'));
+      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'),require('./proof_conn_reach_group_view.js'),require('./proof_cancellation_zero_fill_view.js'),require('./proof_outside_neighbor_cover_view.js'),require('./proof_weighted_side_comparison_view.js'),require('./proof_balance_count_view.js'),require('./proof_conn_capacity_partition_view.js'),require('./proof_balance_line_fill_view.js'),require('./proof_x_overlap_tight_view.js'),require('./proof_balance_parity_view.js'),require('./proof_n_zero_pairs_view.js'),require('./proof_balance_equal_line_floor_view.js'),require('./proof_balance_difference_fill_view.js'));
   } else {
     root.HintProofAlgebraView = factory(root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules,
-      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView,root.HintProofConnReachGroupView,root.HintProofCancellationZeroFillView,root.HintProofOutsideNeighborCoverView,root.HintProofWeightedSideComparisonView,root.HintProofBalanceCountView,root.HintConnCapacityPartitionView,root.HintProofBalanceLineFillView,root.HintProofXOverlapTightView);
+      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView,root.HintProofConnReachGroupView,root.HintProofCancellationZeroFillView,root.HintProofOutsideNeighborCoverView,root.HintProofWeightedSideComparisonView,root.HintProofBalanceCountView,root.HintConnCapacityPartitionView,root.HintProofBalanceLineFillView,root.HintProofXOverlapTightView,root.HintProofBalanceParityView,root.HintProofNZeroPairsView,root.HintProofBalanceEqualLineFloorView,root.HintProofBalanceDifferenceFillView);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView,ConnReachGroupView,CancellationZeroFillView,OutsideNeighborCoverView,WeightedSideComparisonView,BalanceCountView,ConnCapacityPartitionView,BalanceLineFillView,XOverlapTightView) {
+})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView,ConnReachGroupView,CancellationZeroFillView,OutsideNeighborCoverView,WeightedSideComparisonView,BalanceCountView,ConnCapacityPartitionView,BalanceLineFillView,XOverlapTightView,BalanceParityView,NZeroPairsView,BalanceEqualLineFloorView,BalanceDifferenceFillView) {
   'use strict';
   const { MINE, SAFE, cellsName, valText, adjacentClues, sameCells } = Core;
   const {
@@ -174,6 +174,64 @@
           if(!fixed.length)return api.citeCount({source:source(p.ref),fact:rest,val});
           return `由${source(p.ref)}，${api.count(p.fact)}。其中${fixed.map(api.cell).join('、')}已经有雷，余下的${api.count(rest)}。`;
         };
+      if(op==='group-parity.combine'||op==='group-parity.tight'){
+        const named=cells=>cells.length===1?api.letter(cells[0]):api.group(cells),
+          parityWord=value=>(value&1)?'奇数':'偶数',
+          unknown=cells=>cells.filter(cell=>entry.before[cell]===-1),
+          flags=cells=>cells.filter(cell=>entry.before[cell]===MINE),
+          text=[],sources=[];
+        const describeSource=p=>{
+          const prop=p.prop||(p.fact&&{theory:'count',body:p.fact}),b=prop?.body;
+          if(!b)throw new Error('奇偶图卡缺少已校验的来源关系');
+          let cells,value;
+          if(prop.theory==='color-difference'){
+            const positive=unknown(b.positive),negative=unknown(b.negative),
+              positiveFlags=flags(b.positive),negativeFlags=flags(b.negative);
+            cells=[...positive,...negative].sort((a,b)=>a-b);
+            value=(b.value-positiveFlags.length+negativeFlags.length)&1;
+            text.push(`由${source(p.ref)}，${named(b.positive)}与${named(b.negative)}`+
+              (b.value===0?'雷数相同。':`雷数相差${Math.abs(b.value)}颗。`));
+            if(positiveFlags.length||negativeFlags.length)
+              text.push(`两边的已知雷分别是${positiveFlags.length}颗和${negativeFlags.length}颗；把这些已知雷单列后，`+
+                `余下两边的雷数奇偶${value?'相反':'相同'}。`);
+            else text.push(`两边雷数奇偶${value?'相反':'相同'}，合起来是${parityWord(value)}颗雷。`);
+          }else if(prop.theory==='group-parity'||prop.theory==='count'){
+            cells=unknown(b.cells);value=(b.value-flags(b.cells).length)&1;
+            text.push(`由${source(p.ref)}，`+(prop.theory==='count'?`${api.count(b)}。`:
+              `${named(b.cells)}的雷数是${parityWord(b.value)}。`));
+            if(flags(b.cells).length)
+              text.push(`其中已经确定的雷有${flags(b.cells).length}颗；略去这些已知雷后，剩余格的雷数是${parityWord(value)}。`);
+            else if(prop.theory==='count')
+              text.push(`这个雷数是${parityWord(value)}。`);
+          }else throw new Error('奇偶图卡不能把非计数关系当成雷数');
+          sources.push({cells,value});
+        };
+        if(op==='group-parity.tight'){
+          describeSource(parents[0]);
+          const b=claims[0].prop.body;
+          for(const p of parents.slice(1))text.push(citeRemaining(p));
+          const cells=unknown(b.cells);
+          text.push(cells.length===1?`这里只剩${named(cells)}一格，${parityWord(sources[0].value)}雷数说明它${b.value?'是雷':'为空'}。`:
+            `这些格只有${cells.length}格，结合上述雷数范围和奇偶，${named(cells)}恰有${b.value}颗雷。`);
+          return {title:api.count(b),text};
+        }
+        for(const clue of entry.step.args.clues||[]){
+          const all=ctx.adj[clue.cell],cells=unknown(all),known=flags(all),value=(clue.value+1-known.length)&1;
+          text.push(`按 [L]，${api.clue(clue.cell)}的读数与实际雷数奇偶相反。`+
+            (known.length?`其中已有${known.length}颗已知雷，略去后，`:'')+
+            `${named(cells)}的雷数是${parityWord(value)}。`);
+          sources.push({cells,value});
+        }
+        parents.forEach(describeSource);
+        const b=claims[0].prop.body,appearances=new Map();
+        for(const s of sources)for(const cell of s.cells)appearances.set(cell,(appearances.get(cell)||0)+1);
+        if([...appearances.values()].some(count=>count>1))
+          text.push('重复出现的同一格，可以两次两次一起略去；每次略去成双的雷，不改变合起来的奇偶。');
+        const odd=sources.filter(s=>s.value).length;
+        text.push(odd?`上述奇数雷的组共有${odd}组；每两组奇数雷合起来都是偶数颗雷，因此剩下的${named(b.cells)}有${parityWord(b.value)}颗雷。`:
+          `上述各组都有偶数颗雷，合起来仍是偶数颗雷；略去成双出现的格子后，${named(b.cells)}仍有偶数颗雷。`);
+        return {title:`${named(b.cells)}的雷数是${parityWord(b.value)}`,text};
+      }
       if(op==='count.conn-separator'){
         const cut=connSeparatorCut(claims,entry.before),sides=parents.map(p=>connSeparatorSource(p,entry.before));
         if(!cut||parents.length!==2||sides.some(side=>!side))
@@ -1000,7 +1058,7 @@
     };
     walk(trace, inheritedAssumptions, '');
     const cards = descriptors.map(descriptor => {
-      const colorEntry=descriptor.entries?.length===1&&descriptor.entries[0],
+      const colorEntry=descriptor.entries?.length===1?descriptor.entries[0]:null,
         color=colorEntry&&ColorDifferenceView.handles(colorEntry.step.op)
           ?ColorDifferenceView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
       let finish=null;
@@ -1058,11 +1116,26 @@
       }
     }
     if(proof.mode==='direct'&&trace.steps.every(entry=>!entry.children?.length)){
+      if(proof.cancellation===true){
+        try{
+          const readable=NZeroPairsView?.render(proof,trace);
+          if(readable)return {writer:readable.writer,cards:readable.cards};
+        }catch(_){} // Other N chains retain their own checked presentation.
+      }
       if(proof.cross===true){
         const readable=XOverlapTightView?.render(proof,trace);
         if(readable)return {writer:readable.writer,cards:readable.cards};
       }
       if(proof.balance===true){
+        const filled=BalanceDifferenceFillView?.render(proof,trace);
+        if(filled){
+          filled.cards.forEach(card=>{card.scope=trace.scope;card.role='derive';});
+          return {writer:filled.writer,cards:filled.cards};
+        }
+        const floor=BalanceEqualLineFloorView?.render(proof,trace);
+        if(floor)return {writer:floor.writer,cards:floor.cards};
+        const parity=BalanceParityView?.render(proof,trace);
+        if(parity)return {writer:parity.writer,cards:parity.cards};
         const lineFill=BalanceLineFillView?.render(proof,trace);
         if(lineFill)return {writer:lineFill.writer,cards:lineFill.cards};
         const readable=BalanceCountView?.render(proof,trace);
