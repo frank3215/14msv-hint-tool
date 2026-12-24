@@ -67,6 +67,75 @@
     return { need, outside };
   }
 
+  // 一条线索的未知邻格若全落在两线的公共组中，公共组就承担它的全部余量；
+  // 另一条线索的独有组若正好被剩余名额全部占满或完全排除，可直接正向叙述。
+  function clueDiffFill(info) {
+    if (!info || !info.feasible || !info.S.length) return null;
+    const sides = [
+      ['A', 'B', info.r1, info.r2, info.m1, info.m2, info.c1, info.c2],
+      ['B', 'A', info.r2, info.r1, info.m2, info.m1, info.c2, info.c1],
+    ];
+    for (const [subsetKey, extraKey, sharedCount, otherCount, subsetKnown, extraKnown, subsetClue, extraClue] of sides) {
+      if (info[subsetKey].length || !info[extraKey].length) continue;
+      const extraNeed = otherCount - sharedCount;
+      if (extraNeed !== 0 && extraNeed !== info[extraKey].length) continue;
+      const val = extraNeed === 0 ? SAFE : MINE;
+      if (info.forced[extraKey] !== val) continue;
+      return { shared: info.S, extra: info[extraKey], sharedCount, otherCount, extraVal: val,
+        subsetClue, extraClue, subsetKnown, extraKnown };
+    }
+    return null;
+  }
+
+  function clueDiffOutcomeParts(api, conclusions) {
+    return [MINE, SAFE].map(val => {
+      const cells = [...new Set(conclusions.filter(x => x.val === val).map(x => x.cell))].sort((a, b) => a - b);
+      if (!cells.length) return '';
+      return cells.length === 1 ? `${api.cell(cells[0])}必为${valText(val)}`
+        : `${api.group(cells)}${val === MINE ? '全为雷' : '均为空'}`;
+    }).filter(Boolean);
+  }
+
+  function readableClueDiffCard(proof, step, stateBefore, number) {
+    const rule = step?.rule;
+    if (!rule || rule.type !== 'clue-diff' || proof.multi || proof.liar || proof.wall || proof.cancellation || proof.cross) return null;
+    const info = diffInfo(stateBefore, rule.c1, rule.c2, buildAdj(proof.N));
+    const fill = clueDiffFill(info);
+    if (!fill) return null;
+    const expected = [];
+    if (fill.sharedCount === 0 || fill.sharedCount === fill.shared.length)
+      for (const cell of fill.shared) expected.push({ cell, val: fill.sharedCount === fill.shared.length ? MINE : SAFE });
+    for (const cell of fill.extra) expected.push({ cell, val: fill.extraVal });
+    const actual = new Map((step.conclusions || []).map(x => [x.cell, x.val]));
+    if (expected.length !== actual.size || expected.some(x => actual.get(x.cell) !== x.val)) return null;
+    const writer = View.createProofWriter({ N: proof.N, clues: proof.clues, target: proof.target });
+    const card = writer.card({
+      number, before: stateBefore, conclusions: step.conclusions,
+      reserved: [{ cells: fill.shared, color: 'shared' }],
+      describe: r => {
+        const shared = r.group(fill.shared), extra = r.group(fill.extra);
+        const subset = r.clue(fill.subsetClue.cell), other = r.clue(fill.extraClue.cell);
+        const extraWord = fill.extra.length === 1 ? '这一格' : `这 ${fill.extra.length} 格`;
+        const fillPhrase = fill.extra.length === 1 ? '这一格必须放雷' : `这 ${fill.extra.length} 格正好全部放满`;
+        const title = clueDiffOutcomeParts(r, step.conclusions).join('，');
+        const sharedLine = `两条线索共同看到${shared}，共同区里的雷数两边相同。` +
+          `${subset}的未知邻格全在${shared}里，` +
+          `${subset}${fill.subsetKnown ? '扣除已有雷后' : ''}还需 ${fill.sharedCount} 颗雷，` +
+          `因此${r.count({ cells: fill.shared, side: 'exact', value: fill.sharedCount })}。`;
+        const extraLine = fill.extraVal === MINE
+          ? `${other}看到的共同区同样是${shared}，此外只多看到${extra}${extraWord}。` +
+            `${other}的未知邻格一共要有 ${fill.otherCount} 颗雷，其中${shared}占 ${fill.sharedCount} 颗；` +
+            `多出的名额只能全部落在${extra}，` +
+            `${fillPhrase}。`
+          : `${other}看到的共同区同样是${shared}，此外只多看到${extra}${extraWord}。` +
+            `${other}的未知邻格一共要有 ${fill.otherCount} 颗雷，其中${shared}占 ${fill.sharedCount} 颗；` +
+            `这条线索所需的雷已经全部在${shared}里，${extra}不能再放雷。`;
+        return { title, text: [sharedLine, extraLine, `因此${title}。`] };
+      },
+    });
+    return { writer, card, fill };
+  }
+
   function wallFact(f, name) {
     const group = cells => cells.map(name).join('、'), all = group(f.cells);
     if (f.kind === 'same') return all + ' 同为雷或同为空';
@@ -2177,6 +2246,8 @@ const {xs,ps,reason} = best;
         `按 [C]，${minePairRef(a, b, assumedCells, name, proof.target.cell)} 之间的雷路必须经过 ${name(S)}，所以这组至少有一颗雷。<br>` +
         `线索 ${rule.clue.value} 已有 ${rule.m} 颗雷，剩下的一颗被这组用完，所以它的其余未知邻格 ${name(result)} 全为空。`);
     } else if (rule.type === 'clue-diff') {
+      const readable = readableClueDiffCard(proof, step, stateBefore, number);
+      if (readable) return readable.writer.html(proof, [readable.card], assumedCells);
       const info = diffInfo(stateBefore, rule.c1, rule.c2, buildAdj(proof.N));
       opts.clueBadges = new Map([[rule.c1.cell, '①'], [rule.c2.cell, '②']]);
       opts.useCells = new Set([rule.c1.cell, rule.c2.cell]);
@@ -3064,7 +3135,17 @@ const {xs,ps,reason} = best;
           } else emitConclusion(first, step.conclusions ? assignment(step) : `格组 ${nameCells(step.bound.cells)} ${countWords(step.bound)}`, countText(step));
         } else if (step.kind === 'derive') {
           const { rule, conclusions } = step;
-          if(rule.type==='clue-difference-capacity') {
+          if(rule.type==='clue-diff') {
+            const readable=readableClueDiffCard(proof,step,st,first);
+            if(readable) {
+              const c=readable.card;
+              emitConclusion(first,c.title.replace(/<[^>]*>/g,''),c.text.replace(/<br>/g,' ').replace(/<[^>]*>/g,''));
+            } else {
+              const info=diffInfo(st,rule.c1,rule.c2,buildAdj(N));
+              emitConclusion(first,assignment(step),describeClueDiff(info,cn,cells=>cellsName(N,cells),
+                `线索 ${clueRef(rule.c1)}`,`线索 ${clueRef(rule.c2)}`,' '));
+            }
+          } else if(rule.type==='clue-difference-capacity') {
             AlgebraView.differenceCapacityCards(proof,step,st,countCtx,first).forEach(c=>emitConclusion(c.number,c.title.replace(/<[^>]*>/g,''),c.text.replace(/<br>/g,' ').replace(/<[^>]*>/g,'')));
           } else if(['domino-partner-mine','domino-partner-safe','domino-run-cap',
             'domino-no-partner-safe','domino-shared-partner-safe','domino-reverse-shared-partner-safe','domino-path-shield-safe','domino-run-two-seal-safe','domino-corner-support-safe','domino-pair-clue-cap','domino-partner-set-cap','domino-unique-exit-mine',

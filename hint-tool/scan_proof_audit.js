@@ -1,0 +1,870 @@
+'use strict';
+
+/*
+ * Stateless audit for one proof object.
+ *
+ * This module deliberately treats P.verifyProof() as only the formal replay
+ * check.  A direct proof still needs a human-readable dependency audit: the
+ * default proof mode and proof.selection.unmet are not approval signals.
+ */
+
+const P = require('./prover.js');
+const Certificate = require('./proof_certificate.js');
+const { directGoalSteps } = Certificate;
+
+const Classification = Object.freeze({
+  NO_PROOF: 'no-proof',
+  INVALID_PROOF: 'invalid-proof',
+  STRUCTURAL_REFUTATION_CASES: 'structural-refutation/cases',
+  ARITHMETIC: 'arithmetic',
+  IMPLICATION_ATTENTION_UNMET: 'implication/attention unmet',
+  UNREVIEWED: 'unreviewed',
+  VERIFIED_SIMPLE_CANDIDATE: 'verified-simple-candidate',
+});
+
+const PREFERENCE_ORDER = Object.freeze([
+  'avoidRefutation',
+  'avoidCases',
+  'avoidArithmetic',
+  'avoidImplications',
+  'avoidAttention',
+]);
+
+const READING_MODES = Object.freeze(['multi', 'liar', 'wall', 'cancellation', 'cross']);
+const EVIDENCE_RULES = Object.freeze(['conn', 'outside', 'quad', 'triple', 'domino']);
+
+// These operators can be explained by counting flags, a direct inclusion,
+// comparing two visibly marked groups, or an extreme capacity bound.  The
+// whitelist is intentionally conservative: an unseen operator goes to human
+// review instead of being treated as a simple proof.
+const SIMPLE_OPERATORS = new Set([
+  // Direct clue/rule filling and flag counting.
+  'clue-unit', 'bool.clue-unit', 'triple-unit', 'bool.triple-unit',
+  'quad-unit', 'total-unit', 'liar-clue-unit', 'wall-unit',
+  'count.fill', 'count-fill', 'x-clue-fill', 'n-clue-fill',
+  // Region inclusion, comparison and extreme capacity.
+  'source', 'count.source', 'project', 'count.project',
+  'reduce-known', 'count.reduce-known', 'remainder', 'count.remainder',
+  'tight', 'partition-tight', 'shared-capacity', 'shared-demand',
+  'shared-demand-conclusion', 'exact-partition', 'exact-group-cover',
+  'deficit-cap', 'joint-cap', 'clue-diff', 'clue-difference-capacity',
+  'exchange-subtract', 'bool.count-combination',
+  'n-pair-cancel', 'n-total-quota',
+  // Short domino partner/capacity consequences.
+  'domino-partner-mine', 'domino-partner-safe', 'domino-unique-exit-mine',
+  'domino-no-partner-safe', 'domino-partner-subset-safe',
+  'domino-partner-cap-mine', 'domino-quota-overflow',
+  'bool.domino-quota-overflow', 'domino-anchor-partner-fill',
+  'domino-block-cap-fill', 'domino-partner-quota-fill',
+  'domino-shared-partner-safe',
+]);
+
+const HIDDEN_ENUMERATION_OPERATORS = new Set([
+  'x-network', 'n-network-cancel',
+  'bool.one-mine-layouts', 'count.local-layout', 'clue-exclusive-counts',
+]);
+
+const ARITHMETIC_OPERATORS = new Set([
+  'linear-bound', 'weighted-count', 'weighted-overlap', 'weighted-parity',
+  'weighted-clue-unit', 'liar-count-chain', 'liar-pair-quota',
+]);
+
+const IMPLICATION_OPERATORS = new Set([
+  'bool.anchored-cover', 'bool.cover', 'bool.count-implication',
+  'bool.apply', 'bool.transitive',
+]);
+
+const HIGH_ATTENTION_OPERATORS = new Set([
+  'count.side-coverage', 'triple-deficit-cover', 'triple-clique-exclusion',
+  'triple-local-relay', 'triple-pack-exclusion', 'triple-forward-exclusion',
+  'domino-chain-saturation', 'domino-path-shield-safe',
+  'domino-ladder-edge-safe', 'domino-local-network-fill',
+]);
+
+const EMBEDDED_REFUTATION_OPERATORS = new Set(['conn-gate-quota']);
+const EXPLICIT_REFUTATION_OPERATORS = new Set(['refute', 'cases']);
+
+function uniq(values) {
+  return [...new Set(values.filter(value => value !== undefined && value !== null && value !== ''))];
+}
+
+function makeEmpty(classification, reason, flags = []) {
+  return {
+    reason,
+    usedOperators: [],
+    unmet: [],
+    assumptions: [],
+    needsHumanReview: classification === Classification.UNREVIEWED ||
+      classification === Classification.VERIFIED_SIMPLE_CANDIDATE,
+    verified: false,
+    classification,
+    flags: uniq(flags),
+    proofText: '',
+  };
+}
+
+function normalizeRows(rows) {
+  if (Array.isArray(rows)) return rows.map(String);
+  if (typeof rows === 'string') return rows.trim().split(/\r?\n/);
+  return [];
+}
+
+function cellLabel(N, cell) {
+  if (!Number.isInteger(N) || N <= 0 || !Number.isInteger(cell) || cell < 0) return String(cell);
+  return `(${Math.floor(cell / N) + 1},${cell % N + 1})`;
+}
+
+function clueKey(clue) {
+  return `${clue.cell}:${clue.value}`;
+}
+
+function sameStringList(a, b) {
+  if (a.length !== b.length) return false;
+  return a.every((value, index) => value === b[index]);
+}
+
+function extractProof(result) {
+  if (!result || typeof result !== 'object') return { proof: null, ok: false, error: '' };
+  if (result.proof && typeof result.proof === 'object') {
+    return {
+      proof: result.proof,
+      ok: result.ok !== false,
+      error: typeof result.error === 'string' ? result.error : '',
+    };
+  }
+  if (result.root && typeof result.root === 'object') {
+    return { proof: result, ok: true, error: '' };
+  }
+  return {
+    proof: null,
+    ok: result.ok === true,
+    error: typeof result.error === 'string' ? result.error : '',
+  };
+}
+
+function inspectEvidence(input) {
+  const evidence = Array.isArray(input && input.evidence) ? input.evidence : [];
+  const clueKeys = new Set();
+  const kinds = new Set();
+  const totals = new Set();
+  let crossReach = null;
+  let coloring = null;
+
+  for (const item of evidence) {
+    if (!item || typeof item !== 'object' || typeof item.kind !== 'string') continue;
+    kinds.add(item.kind);
+    if (item.kind === 'clue' && Number.isInteger(item.cell) && Number.isInteger(item.value)) {
+      clueKeys.add(clueKey(item));
+      // IHS represents N/X as the interpretation of each selected clue,
+      // rather than a separate rule candidate. Preserve that authorization.
+      if (item.cross === true) {
+        kinds.add('cross');
+        const reach = Number.isInteger(item.reach) ? item.reach : 2;
+        if (crossReach !== null && crossReach !== reach) crossReach = NaN;
+        else crossReach = reach;
+      }
+      if (item.cancellation === true) {
+        kinds.add('cancellation');
+        const currentColoring = item.coloring || 'checker';
+        if (coloring !== null && coloring !== currentColoring) coloring = '__conflicting__';
+        else coloring = currentColoring;
+      }
+    } else if (item.kind === 'total' && Number.isInteger(item.value)) {
+      totals.add(item.value);
+    } else if (item.kind === 'cross' && Number.isInteger(item.reach)) {
+      crossReach = item.reach;
+    } else if (item.kind === 'cancellation' && typeof item.coloring === 'string') {
+      coloring = item.coloring;
+    }
+  }
+
+  return { clueKeys, kinds, totals, crossReach, coloring };
+}
+
+function checkEvidenceBoundary(input, proof) {
+  const violations = [];
+  const evidence = inspectEvidence(input);
+  if (Number.isNaN(evidence.crossReach)) violations.push('输入 evidence 含冲突的十字范围');
+  if (evidence.coloring === '__conflicting__') violations.push('输入 evidence 含冲突的相消着色');
+  const N = Number.isInteger(input && input.N) ? input.N : normalizeRows(input && input.rows).length;
+
+  if (proof.N !== N) violations.push(`棋盘尺寸不符（证明 ${proof.N}，输入 ${N}）`);
+  const inputRows = normalizeRows(input && input.rows);
+  const proofRows = normalizeRows(proof.rows);
+  if (!sameStringList(inputRows, proofRows)) violations.push('证明盘面行与输入不一致');
+
+  const inputTarget = input && input.target;
+  const proofTarget = proof && proof.target;
+  if (!inputTarget || !proofTarget ||
+      inputTarget.cell !== proofTarget.cell || inputTarget.value !== proofTarget.value) {
+    violations.push('证明目标与输入目标不一致');
+  }
+
+  const proofClues = Array.isArray(proof.clues) ? proof.clues : [];
+  const proofClueKeys = new Set();
+  let proofUsesCrossClue = false;
+  for (const clue of proofClues) {
+    if (!clue || !Number.isInteger(clue.cell) || !Number.isInteger(clue.value)) {
+      violations.push('证明线索格式无效');
+      continue;
+    }
+    proofClueKeys.add(clueKey(clue));
+    if (clue.cross === true) {
+      proofUsesCrossClue = true;
+      if (evidence.crossReach !== null) {
+        const actualReach = Number.isInteger(clue.reach) ? clue.reach :
+          (Number.isInteger(proof.reach) ? proof.reach : 2);
+        if (actualReach !== evidence.crossReach) {
+          violations.push(`线索 ${cellLabel(N, clue.cell)} 的 cross.reach=${actualReach} 与 evidence 的 ${evidence.crossReach} 不符`);
+        }
+      }
+    }
+  }
+  const missing = [...evidence.clueKeys].filter(key => !proofClueKeys.has(key));
+  const extra = [...proofClueKeys].filter(key => !evidence.clueKeys.has(key));
+  if (missing.length || extra.length) {
+    const describe = keys => keys.map(key => {
+      const [cell, value] = key.split(':').map(Number);
+      return `${cellLabel(N, cell)}=${value}`;
+    }).join('、');
+    const detail = [];
+    if (missing.length) detail.push(`漏用证据线索 ${describe(missing)}`);
+    if (extra.length) detail.push(`引入证据外线索 ${describe(extra)}`);
+    violations.push(detail.join('；'));
+  }
+
+  if (evidence.totals.size > 1) violations.push('输入 evidence 含多个冲突总雷数');
+  const evidenceTotal = evidence.totals.size === 1 ? [...evidence.totals][0] : null;
+  if (proof.total != null) {
+    if (evidenceTotal === null) violations.push(`证明使用了 evidence 外的总雷数 ${proof.total}`);
+    else if (proof.total !== evidenceTotal) {
+      violations.push(`证明总雷数 ${proof.total} 不等于 evidence 内的 ${evidenceTotal}`);
+    }
+  }
+
+  for (const rule of EVIDENCE_RULES) {
+    if (proof[rule] === true && !evidence.kinds.has(rule)) {
+      violations.push(`启用了 evidence 未允许的规则 ${rule}`);
+    }
+  }
+  if (proofUsesCrossClue && !evidence.kinds.has('cross')) {
+    violations.push('线索十字读数不在 evidence 的 cross 规则内');
+  }
+  if (proof.cross === true && evidence.crossReach !== null) {
+    const actualReach = Number.isInteger(proof.reach) ? proof.reach : 2;
+    if (actualReach !== evidence.crossReach) {
+      violations.push(`cross.reach=${actualReach} 与 evidence 的 ${evidence.crossReach} 不符`);
+    }
+  }
+  if (proof.cancellation === true && evidence.coloring !== null &&
+      proof.coloring !== evidence.coloring) {
+    violations.push(`相消着色 ${proof.coloring || 'checker'} 与 evidence 的 ${evidence.coloring} 不符`);
+  }
+
+  // These flags interpret selected clues; they do not introduce extra clues.
+  for (const mode of READING_MODES) {
+    if (proof[mode] === true && (!input || input[mode] !== true)) {
+      violations.push(`证明启用了输入未设置的读数模式 ${mode}`);
+    }
+  }
+
+  return { violations, evidence };
+}
+
+function factKey(ref) {
+  if (!ref || ref.id === undefined) return null;
+  return JSON.stringify([ref.kind || 'prop', ref.scope === undefined ? null : ref.scope, ref.id]);
+}
+
+function assumptionRecord(assumption, scope, source) {
+  if (!assumption || typeof assumption !== 'object') return null;
+  if (assumption.kind === 'cell') {
+    return {
+      kind: 'cell', cell: assumption.cell, val: assumption.val,
+      scope, source,
+    };
+  }
+  const body = assumption.bound || assumption.content || assumption;
+  if (assumption.kind === 'count' || assumption.kind === 'bound' ||
+      Array.isArray(body.cells)) {
+    return {
+      kind: assumption.kind === 'count' ? 'count' : 'bound',
+      cells: Array.isArray(body.cells) ? body.cells.slice() : [],
+      side: body.side || 'exact',
+      value: body.value,
+      scope, source,
+    };
+  }
+  return {
+    kind: String(assumption.kind || 'unknown'),
+    scope, source,
+  };
+}
+
+function indexTrace(trace) {
+  const nodes = [];
+  const entries = [];
+  let order = 0;
+
+  function addNode(node, parentId, relation) {
+    const info = {
+      id: nodes.length,
+      trace: node || {},
+      parentId,
+      relation,
+      entries: [],
+      childNodeIds: [],
+    };
+    nodes.push(info);
+
+    for (const entry of Array.isArray(node && node.steps) ? node.steps : []) {
+      const entryInfo = {
+        order: order++,
+        nodeId: info.id,
+        entry,
+        childNodeIds: [],
+      };
+      const step = entry && entry.step ? entry.step : {};
+      const childRelation = step.kind === 'lemma' ? 'lemma-refutation' : 'case-or-refutation';
+      for (const child of Array.isArray(entry && entry.children) ? entry.children : []) {
+        if (child && child.trace) {
+          entryInfo.childNodeIds.push(addNode(child.trace, info.id, childRelation));
+        }
+      }
+      info.entries.push(entryInfo);
+      entries.push(entryInfo);
+    }
+
+    for (const child of Array.isArray(node && node.children) ? node.children : []) {
+      if (child && child.trace) {
+        info.childNodeIds.push(addNode(child.trace, info.id, 'case-split'));
+      }
+    }
+    return info.id;
+  }
+
+  addNode(trace, null, 'root');
+  return { nodes, entries };
+}
+
+function selectEntries(input, proof, trace) {
+  const indexed = indexTrace(trace);
+  const selected = new Set();
+  const activeNodes = new Set([0]);
+  const direct = proof.mode === 'direct' || (proof.version !== 2 && proof.root && proof.root.direct === true);
+
+  function activateNode(id) {
+    if (activeNodes.has(id)) return;
+    activeNodes.add(id);
+    const node = indexed.nodes[id];
+    if (!node) return;
+    for (const entry of node.entries) activateEntry(entry);
+    for (const childId of node.childNodeIds) activateNode(childId);
+  }
+
+  function activateEntry(entry) {
+    if (selected.has(entry)) return;
+    selected.add(entry);
+    for (const childId of entry.childNodeIds) activateNode(childId);
+  }
+
+  const root = indexed.nodes[0];
+  if (direct) {
+    let used = [];
+    try {
+      used = Array.isArray(trace && trace.steps)
+        ? directGoalSteps(trace, proof.target)
+        : [];
+    } catch (_) {
+      used = [];
+    }
+    const byTraceEntry = new Map(root.entries.map(entry => [entry.entry, entry]));
+    for (const traceEntry of used) {
+      const entry = byTraceEntry.get(traceEntry);
+      if (entry) activateEntry(entry);
+    }
+    // A formally closed direct goal must change the target.  Falling back to
+    // all root entries only keeps malformed/unsupported trace shapes visible.
+    if (!selected.size) {
+      for (const entry of root.entries) activateEntry(entry);
+    }
+  } else {
+    for (const entry of root.entries) activateEntry(entry);
+  }
+  for (const childId of root.childNodeIds) activateNode(childId);
+
+  // Imported facts and explicit scoped references are real dependencies.
+  // Find their producers among checked trace entries and include those too.
+  const producers = new Map();
+  for (const entry of indexed.entries) {
+    const facts = Array.isArray(entry.entry.facts) ? entry.entry.facts : [];
+    for (const fact of facts) {
+      const key = factKey(fact);
+      if (!key) continue;
+      if (!producers.has(key)) producers.set(key, []);
+      producers.get(key).push(entry);
+    }
+  }
+
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const wanted = new Set();
+    for (const nodeId of activeNodes) {
+      const node = indexed.nodes[nodeId];
+      for (const ref of Array.isArray(node.trace.imports) ? node.trace.imports : []) {
+        const key = factKey(ref);
+        if (key) wanted.add(key);
+      }
+    }
+    for (const entry of selected) {
+      const refs = Array.isArray(entry.entry.refs) ? entry.entry.refs : [];
+      for (const ref of refs) {
+        const key = factKey(ref);
+        if (key) wanted.add(key);
+      }
+    }
+    for (const key of wanted) {
+      for (const producer of producers.get(key) || []) {
+        if (!selected.has(producer)) {
+          activateEntry(producer);
+          changed = true;
+        }
+      }
+    }
+  }
+
+  return {
+    indexed,
+    selectedEntries: [...selected].sort((a, b) => a.order - b.order),
+    activeNodeIds: [...activeNodes].sort((a, b) => a - b),
+    direct,
+  };
+}
+
+function operatorRecord(entryInfo) {
+  const traceEntry = entryInfo.entry || {};
+  const step = traceEntry.step && typeof traceEntry.step === 'object' ? traceEntry.step : {};
+  const rule = step.rule && typeof step.rule === 'object' ? step.rule : null;
+  const name = step.op || (rule && rule.type) || step.kind || 'unknown';
+  return { name, step, rule, traceEntry };
+}
+
+function analyzeProofText(proofText) {
+  const plain = String(proofText || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .split('\n')
+    .filter(line => !/^\s*定理[：:]/.test(line))
+    .join('\n');
+  const clauses = plain.split(/[。；\n]+/u).map(part => part.trim()).filter(Boolean);
+  const result = {
+    refutation: [],
+    cases: [],
+    arithmetic: [],
+    enumeration: false,
+  };
+
+  let conditionalContext = 0;
+  for (const clause of clauses) {
+    if (/反证|反设/u.test(clause)) result.refutation.push(clause);
+
+    const hasCondition = /(?:如果|若|假如|假设|假定|不妨|先看[^，。]{0,60}是否|令[^，。]{0,40}(?:为空|为雷)|设[^，。]{0,40}(?:为空|为雷))/u.test(clause);
+    if (hasCondition) conditionalContext = Math.max(conditionalContext, 2);
+
+    const hasImpossibility = /(?:矛盾|冲突|不成立|不可能|放不下|容纳不下|装不下|无解|违反|不能成立|无法配对|找不到(?:搭档|雷|出口)|不连通|补不满|凑不满)/u.test(clause);
+    const branchLanguage = /(?:分支|这种情况|该情况|前者|后者|这一支)/u.test(clause);
+    if (hasImpossibility && (conditionalContext > 0 || branchLanguage)) {
+      result.refutation.push(clause);
+    }
+
+    if (/(?:分类讨论|按[^，。]{0,24}分类|逐格核对路径|(?:分(?:成)?)?(?:两|三|四|多|若干)种(?:情况|分支))/u.test(clause)) {
+      result.cases.push(clause);
+    }
+
+    if (/(?:联立|代入两式|连续(?:扣减|作差)|加权(?:计数|组合))/u.test(clause) ||
+        /[0-9零一二三四五六七八九十]+\s*[−+×÷]\s*[0-9零一二三四五六七八九十]+/u.test(clause) ||
+        /=\s*[^。\n]{0,24}[−+×÷]\s*[0-9零一二三四五六七八九十]/u.test(clause)) {
+      result.arithmetic.push(clause);
+    }
+
+    if (/(?:枚举|逐个尝试|逐一尝试|所有可行布局|所有组合)/u.test(clause)) {
+      result.enumeration = true;
+    }
+    conditionalContext = Math.max(0, conditionalContext - 1);
+  }
+
+  return result;
+}
+
+function claimsHaveImplication(traceEntry) {
+  const step = traceEntry && traceEntry.step;
+  if (!step || !Array.isArray(step.claims)) return false;
+  return step.claims.some(claim => claim && claim.prop && claim.prop.theory === 'implication');
+}
+
+function hasArithmeticText(analysis) {
+  return Array.isArray(analysis.arithmetic) && analysis.arithmetic.length > 0;
+}
+
+function auditProof(input, result) {
+  const selected = extractProof(result);
+  if (!selected.proof) {
+    const flags = [];
+    if (result && result.ok === true) {
+      return makeEmpty(Classification.INVALID_PROOF, 'P.proveHint 返回成功但缺少 proof。', ['missing-proof']);
+    }
+    return makeEmpty(Classification.NO_PROOF, selected.error || 'P.proveHint 没有返回证明。', flags);
+  }
+
+  const proof = selected.proof;
+  let checked;
+  try {
+    checked = P.verifyProof(proof);
+  } catch (error) {
+    return makeEmpty(Classification.INVALID_PROOF,
+      `公共证明校验器异常：${error && error.message ? error.message : String(error)}`,
+      ['verify-exception']);
+  }
+  if (!checked || checked.ok !== true) {
+    const errors = checked && Array.isArray(checked.errors) ? checked.errors : ['未知校验错误'];
+    return makeEmpty(Classification.INVALID_PROOF,
+      `P.verifyProof 未通过：${errors.join('；')}`,
+      ['formal-verification-failed']);
+  }
+  if (!selected.ok) {
+    return makeEmpty(Classification.INVALID_PROOF,
+      `P.proveHint 结果标记失败，即使证书可单独回放：${selected.error || '未给出错误信息'}`,
+      ['result-not-ok']);
+  }
+
+  const boundary = checkEvidenceBoundary(input, proof);
+  if (boundary.violations.length) {
+    return makeEmpty(Classification.INVALID_PROOF,
+      `最小证据边界未通过：${boundary.violations.join('；')}`,
+      ['evidence-boundary-failed']);
+  }
+
+  let proofText = '';
+  let renderError = null;
+  try {
+    proofText = P.renderProofText(proof);
+  } catch (error) {
+    renderError = error && error.message ? error.message : String(error);
+  }
+  if (renderError !== null) {
+    return {
+      ...makeEmpty(Classification.UNREVIEWED,
+        `证书回放与证据边界通过，但公共文本写出器失败，无法审核卡片：${renderError}`,
+        ['formal-verified', 'evidence-boundary-verified', 'proof-text-render-failed']),
+      verified: true,
+    };
+  }
+
+  const trace = checked.trace;
+  const selection = selectEntries(input, proof, trace);
+  const records = selection.selectedEntries.map(operatorRecord);
+  const usedOperators = uniq(records.map(record => record.name));
+  const assumptions = [];
+  const flags = ['formal-verified', 'evidence-boundary-verified'];
+  if (proof.version === 2) flags.push('certificate-v2');
+  else flags.push('certificate-v1');
+  if (selection.direct) flags.push('mode-direct');
+  else flags.push('mode-refutation');
+
+  const structuralReasons = [];
+  const unmet = new Set();
+  if (!selection.direct) {
+    structuralReasons.push('证明入口是反证');
+    flags.push('root-refutation');
+    unmet.add('avoidRefutation');
+  }
+
+  for (const nodeId of selection.activeNodeIds) {
+    const node = selection.indexed.nodes[nodeId];
+    const traceNode = node.trace || {};
+    const source = nodeId === 0
+      ? (selection.direct ? 'root-assumption' : 'root-refutation')
+      : node.relation;
+    for (const assumption of Array.isArray(traceNode.assumptions) ? traceNode.assumptions : []) {
+      const record = assumptionRecord(assumption, traceNode.scope || 'root', source);
+      if (record) assumptions.push(record);
+    }
+    if (Array.isArray(traceNode.imports) && traceNode.imports.length) {
+      flags.push('imports-used');
+    }
+    if (traceNode.finish && traceNode.finish.type && traceNode.finish.type !== 'goal') {
+      structuralReasons.push(`节点 ${traceNode.scope || 'root'} 以 ${traceNode.finish.type} 结束`);
+      flags.push(`terminal-${traceNode.finish.type}`);
+      unmet.add('avoidRefutation');
+      if (traceNode.finish.type === 'cases-refuted') unmet.add('avoidCases');
+    }
+    if (Array.isArray(traceNode.children) && traceNode.children.length) {
+      structuralReasons.push(`节点 ${traceNode.scope || 'root'} 逐分支反驳了 ${traceNode.children.length} 个情况`);
+      flags.push('case-children');
+      unmet.add('avoidCases');
+      unmet.add('avoidRefutation');
+    }
+  }
+
+  if (assumptions.length) {
+    flags.push('assumptions-traversed');
+    const rootAssumptions = assumptions.filter(item => item.source === 'root-refutation');
+    if (rootAssumptions.length) unmet.add('avoidRefutation');
+    const caseOrLemma = assumptions.filter(item =>
+      /case|lemma/.test(item.source || ''));
+    if (caseOrLemma.length) {
+      unmet.add('avoidCases');
+      unmet.add('avoidRefutation');
+    }
+    structuralReasons.push(`实际推导使用了 ${assumptions.length} 条假设`);
+  }
+
+  const textAudit = analyzeProofText(proofText);
+  for (const record of records) {
+    if (record.step.kind === 'lemma') {
+      structuralReasons.push(`引理 ${record.name} 的反值子证明属于反证结构`);
+      flags.push('lemma-refutation');
+      unmet.add('avoidRefutation');
+      unmet.add('avoidCases');
+    }
+    if (EXPLICIT_REFUTATION_OPERATORS.has(record.name)) {
+      structuralReasons.push(`实际使用了显式${record.name === 'cases' ? '分类' : '反证'}算子 ${record.name}`);
+      flags.push(record.name === 'cases' ? 'explicit-cases' : 'explicit-refutation');
+      unmet.add('avoidRefutation');
+      if (record.name === 'cases') unmet.add('avoidCases');
+    }
+    if (record.rule && record.rule.type === 'count-refutation') {
+      structuralReasons.push('实际使用了计数反证子证明 count-refutation');
+      flags.push('count-refutation');
+      unmet.add('avoidRefutation');
+    }
+    if (EMBEDDED_REFUTATION_OPERATORS.has(record.name)) {
+      flags.push(`embedded-refutation-operator:${record.name}`);
+      unmet.add('avoidRefutation');
+    }
+  }
+
+  const connGateUsed = records.some(record => record.name === 'conn-gate-quota');
+  if (connGateUsed && (textAudit.refutation.length || /若|先看|矛盾|放不下/u.test(proofText))) {
+    structuralReasons.push('conn-gate-quota 在当前卡面中用条件分支推出矛盾，需要改写成非反证直接推导');
+    flags.push('positive-language-refutation');
+  }
+  if (textAudit.refutation.length) {
+    structuralReasons.push(`卡面出现条件反设并导出矛盾/不可能：${textAudit.refutation[0].slice(0, 120)}`);
+    flags.push('text-refutation-detected');
+    unmet.add('avoidRefutation');
+  }
+  if (textAudit.cases.length) {
+    structuralReasons.push(`卡面出现分类讨论：${textAudit.cases[0].slice(0, 120)}`);
+    flags.push('text-cases-detected');
+    unmet.add('avoidCases');
+  }
+
+  const operatorAudit = {
+    arithmeticOps: [],
+    unknownOps: [],
+    hiddenEnumerationOps: [],
+    implicationOps: [],
+    attentionOps: [],
+    neutralOps: [],
+    removedLongPropagation: false,
+  };
+
+  for (const record of records) {
+    const { name, step, rule, traceEntry } = record;
+    if (name === 'domino-local-network-fill' && !(rule && Number.isInteger(rule.focus))) {
+      operatorAudit.removedLongPropagation = true;
+      flags.push('domino-local-network-fill-without-focus');
+      unmet.add('avoidArithmetic');
+      unmet.add('avoidAttention');
+      continue;
+    }
+    if (name === 'domino-local-network-fill') {
+      operatorAudit.neutralOps.push(name);
+      flags.push('domino-focused-network');
+      continue;
+    }
+    if (HIDDEN_ENUMERATION_OPERATORS.has(name)) {
+      operatorAudit.hiddenEnumerationOps.push(name);
+      flags.push(`hidden-enumeration:${name}`);
+      continue;
+    }
+
+    const implication = IMPLICATION_OPERATORS.has(name) ||
+      name.startsWith('implication.') || claimsHaveImplication(traceEntry);
+    if (implication) {
+      operatorAudit.implicationOps.push(name);
+      flags.push(`implication:${name}`);
+      unmet.add('avoidImplications');
+    }
+
+    const attention =
+      HIGH_ATTENTION_OPERATORS.has(name) ||
+      /^bool\.outside-|^count\.outside-|^implication\.outside-/.test(name) ||
+      (name === 'triple-clique-exclusion' &&
+        rule && Array.isArray(rule.regions) && rule.regions.some(region => region && region.add && region.add.length)) ||
+      (name === 'intersection' && step.presentation && step.presentation.type !== 'shared-capacity') ||
+      (name === 'linear-bound' && rule && Array.isArray(rule.terms) && rule.terms.length > 4);
+    if (attention) {
+      operatorAudit.attentionOps.push(name);
+      flags.push(`attention:${name}`);
+      unmet.add('avoidAttention');
+    }
+
+    let arithmetic = ARITHMETIC_OPERATORS.has(name) ||
+      name.startsWith('linear-') || name.startsWith('weighted-');
+    if (name === 'source-cover' && rule && Array.isArray(rule.replacements) &&
+        rule.replacements.some(item => !item || !item.comparison)) arithmetic = true;
+    if (name === 'bool.count-combination' && step.args && Array.isArray(step.args.signs) &&
+        step.args.signs.length > 2) arithmetic = true;
+    if (arithmetic) {
+      operatorAudit.arithmeticOps.push(name);
+      flags.push(`arithmetic-operator:${name}`);
+      unmet.add('avoidArithmetic');
+    }
+
+    if (SIMPLE_OPERATORS.has(name)) continue;
+    if (implication || attention || arithmetic) continue;
+    if (/^bool\.(?:outside|cover|count-implication|anchored-cover)/.test(name)) continue;
+    operatorAudit.neutralOps.push(name);
+    operatorAudit.unknownOps.push(name);
+  }
+
+  if (hasArithmeticText(textAudit)) {
+    flags.push('arithmetic-text');
+    unmet.add('avoidArithmetic');
+  }
+  if (textAudit.enumeration) {
+    flags.push('text-enumeration');
+  }
+
+  if (proof.selection && Array.isArray(proof.selection.unmet)) {
+    const declared = uniq(proof.selection.unmet).sort();
+    const computed = [...unmet].sort();
+    if (!sameStringList(declared, computed)) flags.push('selection-unmet-mismatch');
+  }
+
+  const canonicalUnmet = PREFERENCE_ORDER.filter(key => unmet.has(key));
+  const common = {
+    usedOperators,
+    unmet: canonicalUnmet,
+    assumptions,
+    verified: true,
+    flags: [],
+    proofText,
+  };
+
+  // A removed long propagation is a definite arithmetic rejection even when
+  // its card also happens to contain "若...".
+  if (operatorAudit.removedLongPropagation) {
+    return {
+      ...common,
+      reason: '使用无 focus 的 domino-local-network-fill 长传播卡；按标准移除或改写，不能作为简单直接证明。',
+      needsHumanReview: false,
+      classification: Classification.ARITHMETIC,
+      flags: uniq([...flags, 'definite-reject']),
+    };
+  }
+
+  if (structuralReasons.length || textAudit.refutation.length || textAudit.cases.length || connGateUsed) {
+    const reason = structuralReasons.length
+      ? uniq(structuralReasons).join('；')
+      : (connGateUsed ? 'conn-gate-quota 依赖条件反证结论' : '实际证明含反证或分类结构');
+    return {
+      ...common,
+      reason,
+      needsHumanReview: false,
+      classification: Classification.STRUCTURAL_REFUTATION_CASES,
+      flags: uniq([...flags, 'definite-reject']),
+    };
+  }
+
+  if (operatorAudit.unknownOps.length) {
+    return {
+      ...common,
+      reason: `存在尚未纳入自动判断的算子/规则：${uniq(operatorAudit.unknownOps).join('、')}；需单个 agent 阅读正文。`,
+      needsHumanReview: true,
+      classification: Classification.UNREVIEWED,
+      flags: uniq([...flags, 'unknown-operator', 'human-review-required']),
+    };
+  }
+
+  if (operatorAudit.hiddenEnumerationOps.length) {
+    return {
+      ...common,
+      reason: `依赖内部组计数或布局枚举算子 ${uniq(operatorAudit.hiddenEnumerationOps).join('、')}；隐藏枚举不能自动定论，需单个 agent 阅读正文。`,
+      needsHumanReview: true,
+      classification: Classification.UNREVIEWED,
+      flags: uniq([...flags, 'hidden-numeric-enumeration', 'human-review-required']),
+    };
+  }
+
+  if (operatorAudit.arithmeticOps.length || hasArithmeticText(textAudit)) {
+    if (!operatorAudit.arithmeticOps.length && usedOperators.includes('clue-diff') &&
+        usedOperators.every(name => SIMPLE_OPERATORS.has(name) && name !== 'bool.count-combination')) {
+      return {
+        ...common,
+        reason: '基础相邻作差已给出直接证书；当前模板写成冗长算式，需要简化图文展示，不属于缺少通用性质。',
+        gapCategory: 'presentation',
+        needsHumanReview: true,
+        classification: Classification.ARITHMETIC,
+        flags: uniq([...flags, 'basic-adjacent-difference', 'presentation-gap']),
+      };
+    }
+    const parts = [];
+    if (operatorAudit.arithmeticOps.length) parts.push(`算术算子 ${uniq(operatorAudit.arithmeticOps).join('、')}`);
+    if (hasArithmeticText(textAudit)) parts.push(`卡面有算式/联立表达“${textAudit.arithmetic[0].slice(0, 100)}”`);
+    return {
+      ...common,
+      reason: `证明依赖${parts.join('，且')}；不符合无需列算式的简单直接标准。`,
+      needsHumanReview: false,
+      classification: Classification.ARITHMETIC,
+      flags: uniq([...flags, 'definite-reject']),
+    };
+  }
+
+  if (operatorAudit.implicationOps.length || operatorAudit.attentionOps.length) {
+    const parts = [];
+    if (operatorAudit.implicationOps.length) {
+      parts.push(`使用蕴含中间结论或蕴含算子 ${uniq(operatorAudit.implicationOps).join('、')}`);
+    }
+    if (operatorAudit.attentionOps.length) {
+      parts.push(`引入高观察负担算子 ${uniq(operatorAudit.attentionOps).join('、')}`);
+    }
+    return {
+      ...common,
+      reason: `${parts.join('；')}；“简单直接”仍有一项未满足。`,
+      needsHumanReview: false,
+      classification: Classification.IMPLICATION_ATTENTION_UNMET,
+      flags: uniq([...flags, 'definite-reject']),
+    };
+  }
+
+  const nonSimple = records.filter(record => !SIMPLE_OPERATORS.has(record.name));
+  const nestedChildren = records.some(record =>
+    Array.isArray(record.traceEntry.children) && record.traceEntry.children.length > 0);
+  if (nestedChildren || nonSimple.length || textAudit.enumeration) {
+    const reasons = [];
+    if (nestedChildren) reasons.push('依赖链含嵌套子证明');
+    if (nonSimple.length) reasons.push(`算子 ${uniq(nonSimple.map(record => record.name)).join('、')} 尚未归入简单直接表`);
+    if (textAudit.enumeration) reasons.push('卡面出现枚举或逐个尝试措辞');
+    return {
+      ...common,
+      reason: `${reasons.join('；')}；需单个 agent 阅读正文。`,
+      needsHumanReview: true,
+      classification: Classification.UNREVIEWED,
+      flags: uniq([...flags, 'human-review-required']),
+    };
+  }
+
+  return {
+    ...common,
+    reason: `公共回放与最小证据边界通过，实际依赖仅含简单算子 ${usedOperators.join('、') || '（无）'}，未发现反证、分类或算式；仍需最终人工审核。`,
+    needsHumanReview: true,
+    classification: Classification.VERIFIED_SIMPLE_CANDIDATE,
+    flags: uniq([...flags, 'simple-direct-candidate', 'human-review-required']),
+  };
+}
+
+module.exports = { auditProof };
