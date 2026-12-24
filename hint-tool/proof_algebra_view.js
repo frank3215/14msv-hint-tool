@@ -89,6 +89,20 @@
         // The common cells contribute equally. A mine on the lone low-side
         // cell fills every high-side slot, including the other exit.
         const style=Composition.combinationStyle(entry,proof.selection?.preferences,ctx);
+        if(style.kind==='double-cover'){
+          const {a,floorIndex,m,caps,totalSlots,capSum,ct,extra,val}=style,floor=info.sources[floorIndex],floorSrc=source(parents[floorIndex].ref);
+          const capText=caps.map(({i,weight,fact})=>`${weight>1?weight+' 份 ':''}${source(parents[i].ref)}（${api.group(fact.cells)}，至多 ${fact.value} 颗雷）`).join('、');
+          return {title:api.conclusionTitle({items}),text:[
+            m>1?`把${floorSrc}的 ${floor.value} 颗雷各算 ${m} 次，共需要 ${totalSlots} 个雷位。`
+              :`由${floorSrc}，未定格中恰有 ${floor.value} 颗雷。`,
+            `下面这些上界${capText}；容量合计至多 ${capSum} 个雷位。除${api.cell(a)}外，其余每格在两边计入的次数相同，逐格抵消。`+
+            (val===1
+              ?`若${api.cell(a)}为空，这些雷位全部落在其余格，需要 ${totalSlots} 个雷位，超过上界容量 ${capSum}，放不下。`
+              :floor.cells.includes(a)
+                ?`若${api.cell(a)}有雷，它已作为其中一颗雷计入 ${m} 次，在上界中却被计 ${ct} 次，还要多占 ${extra} 个雷位；总需求达到 ${totalSlots+extra} 个雷位，超过上界容量 ${capSum}，放不下。`
+                :`若${api.cell(a)}有雷，它本身不在上述区域内，却还会在上界中被计 ${ct} 次，额外占 ${extra} 个雷位；连同上面的 ${totalSlots} 个雷位，共需 ${totalSlots+extra} 个雷位，超过上界容量 ${capSum}，放不下。`),
+            api.concludeCells({items})]};
+        }
         if(style.kind==='slot-cover'){
           const {cap,reserved,limit,gate,room,peers,triggers,a,val}=style,slot=val?'雷位':'空位',
             state=val?'有雷':'为空',src=r=>source(parents[r.i].ref),fact=r=>info.sources[r.i],
@@ -428,8 +442,8 @@
       else if (rule.type === 'source-cover') {
         const weights = new Map();
         resolved.slice(parents.length).forEach(cite);
-        for (const replacement of rule.replacements || []) text.push(`由上述计数比较，${api.cell(replacement.low)}的雷数不少于${api.cell(replacement.high)}，` +
-          `所以在第 ${replacement.index + 1} 个上界中用前者替换后者。`);
+        for (const replacement of rule.replacements || []) text.push(`由上述计数比较，${api.cell(replacement.high)}的雷数不少于${api.cell(replacement.low)}，` +
+          `所以在第 ${replacement.index + 1} 个上界中用${api.cell(replacement.low)}替换${api.cell(replacement.high)}。`);
         facts.forEach((p, index) => {
           const terms = new Map(p.cells.map(c => [c, 1]));
           for (const replacement of (rule.replacements || []).filter(x => x.index === index)) {

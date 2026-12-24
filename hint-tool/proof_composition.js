@@ -612,6 +612,29 @@
     if(!info)return {kind:'arithmetic'};
     const [hi,lo,cut]=info.sources,a=items[0]?.cell;
     if(ctx&&adjacentDifference(ctx,entry.step,parents))return {kind:'adjacent'};
+    if(items.length===1&&info.form.terms.length===1&&info.form.terms[0][0]===a){
+      const kt=info.form.terms[0][1],positive=[],caps=[];
+      for(let i=0;i<info.sources.length;i++){
+        const f=info.sources[i],k=signs[i];
+        if(k>0)positive.push(i);else caps.push({i,weight:-k,fact:f});
+      }
+      if(positive.length===1){
+        const pi=positive[0],floor=info.sources[pi],m=signs[pi];
+        const coverage=new Map();
+        for(const cap of caps)for(const c of cap.fact.cells)coverage.set(c,(coverage.get(c)||0)+cap.weight);
+        const inside=c=>floor.cells.includes(c);
+        const ok=floor.side==='exact'&&m>0&&
+          caps.every(cap=>cap.fact.side==='max'&&cap.weight>0)&&
+          [...coverage].every(([c,w])=>c===a?w>=0:inside(c)&&w===m)&&
+          floor.cells.every(c=>c===a||coverage.get(c)===m);
+        if(ok){
+          const ct=coverage.get(a)||0;
+          const totalSlots=m*floor.value,capSum=caps.reduce((n,x)=>n+x.weight*x.fact.value,0);
+          if(kt===(inside(a)?m:0)-ct)return {kind:'double-cover',a,floor,floorIndex:pi,m,caps,totalSlots,capSum,ct,
+            extra:ct-(inside(a)?m:0),val:items[0].val};
+        }
+      }
+    }
     // Count slots of the target state, so the same witness handles mines and safe cells.
     if(prefs?.avoidArithmetic!==false&&items.length===1){
       const val=items[0].val,rows=info.sources.map((f,i)=>({i,cells:f.cells,n:val?f.value:f.cells.length-f.value,

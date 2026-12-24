@@ -1230,7 +1230,8 @@
       const r = { type: snap.version === 1 && equal(entry.fact) ? 'case-count-unit' : 'count-fill', from }, out = assignments(ctx, temp, r);
       if (out?.length) yield candidate([...build.steps, { kind: 'derive', rule: r, conclusions: out }], 'count-fill');
     } }
-    const providers = [capacityPacks(ctx,snap,entries),partitions(ctx, snap, entries), sources(), arithmetic(ctx, snap, entries)];
+    const providers = [capacityPacks(ctx,snap,entries),partitions(ctx, snap, entries),
+      combinationCandidates(ctx,snap,objective?.target,entries),sources(), arithmetic(ctx, snap, entries)];
     while (providers.length) {
       const provider = providers.shift();
       let done = false;
@@ -1373,6 +1374,249 @@
         premises:step.rule.from.map(r=>({kind:'clue',cell:r.cell})),args:{signs:step.rule.from.map(r=>r.side==='min'?1:-1)},
         claims:step.conclusions.map((a,i)=>({id:id+i,prop:Composition.bool(a.cell,a.val)})),children:[]}],'bool.count-combination');
     }
+  }
+  // Self-contained direct proof planning for local signed count combinations.
+  // It uses the existing comparison generator for intermediate caps, then
+  // chains combination claims until the requested target is concluded.
+  function* combinationCandidates(ctx,snap,target,entriesArg){
+    if(snap.version!==2||!ordinary(ctx)||!ctx.triple||ctx.outside||ctx.quad||ctx.conn||ctx.domino||ctx.cross||ctx.cancellation||
+      (snap.assumptions||[]).length||!target||!Number.isInteger(target.cell)||snap.st[target.cell]!==-1)return;
+    const ti=target.cell,tv=target.value===1?1:0;
+    const entries=entriesArg||(yield* catalog(ctx,snap));
+    const usable=entries.filter(e=>e.fact.cells.length<=MAX_GROUP&&e.fact.cells.every(c=>snap.st[c]===-1));
+    const baseBound=Math.max(0,...snap.facts.filter(f=>f.kind==='bound'&&f.scope===snap.scope).map(f=>f.id))+1;
+    const maxProp=Math.max(0,...snap.facts.filter(f=>f.kind==='prop'&&f.scope===snap.scope).map(f=>f.id));
+    const virtual=[];
+    for(const out of comparisonBounds(ctx,snap,usable)){
+      if(out===WORK||!out?.steps?.length)continue;
+      const last=out.steps.at(-1),b=last?.bound;
+      if(last?.kind!=='bound'||!b||!b.cells.length)continue;
+      if(snap.facts.some(f=>f.kind==='bound'&&f.scope===snap.scope&&mathematicalKey(countContent(f))===mathematicalKey(b)))continue;
+      if(virtual.some(v=>mathematicalKey(v.body)===mathematicalKey(b)))continue;
+      virtual.push({body:b,steps:out.steps,tempId:baseBound+virtual.length});
+      if(virtual.length>=12)break;
+    }
+    const cloneFact=f=>JSON.parse(JSON.stringify(f));
+    const tempSnap={...snap,st:snap.st.slice(),facts:snap.facts.map(cloneFact)};
+    for(const v of virtual)tempSnap.facts.push({kind:'bound',scope:snap.scope,id:v.tempId,content:v.body,bound:v.body,virtual:true});
+    const universesOf=s=>{
+      const map=new Map();
+      const add=cells=>{
+        const u=[...new Set(cells)].sort((a,b)=>a-b);
+        if(!u.length||u.length>MAX_GROUP||u.some(c=>s.st[c]!==-1))return;
+        map.set(u.join(','),u);
+      };
+      for(const q of ctx.clues||[]){
+        const f=read({kind:'clue',cell:q.cell},ctx,s);if(!f||!f.cells.length)continue;
+        add(f.cells);if(!f.cells.includes(ti))add([...f.cells,ti]);
+      }
+      for(const f of s.facts.filter(isCount)){
+        if(f.virtual)continue;
+        const p=State.projectKnown(countContent(f),s);if(!p||p.conflict||!p.cells.length)continue;
+        add(p.cells);if(!p.cells.includes(ti))add([...p.cells,ti]);
+      }
+      return [...map.values()];
+    };
+    const poolsFor=s=>{
+      const out=[];
+      for(const u of universesOf(s)){
+        const pool=[],seen=new Set();
+        const add=(ref,raw)=>{
+          if(!raw||!raw.cells.length)return;
+          const cells=raw.cells.filter(c=>s.st[c]===-1);
+          const value=raw.value-raw.cells.filter(c=>s.st[c]===1).length;
+          if(!cells.length||value<0||value>cells.length||cells.some(c=>!u.includes(c)))return;
+          const key=JSON.stringify([cells,raw.side,value]);if(seen.has(key))return;seen.add(key);
+          pool.push({ref,fact:raw,eff:{cells,value}});
+        };
+        for(const q of ctx.clues||[]){
+          const ref={kind:'clue',cell:q.cell},f=read(ref,ctx,s);if(f)add(ref,f);
+        }
+        for(const block of localBlocks(ctx,u)){
+          const ref={kind:'triple',cells:block.slice()},f=read(ref,ctx,s);
+          if(!f)continue;
+          const useRef=f.side==='max'&&f.value===f.cells.length?{kind:'capacity',cells:f.cells.slice()}:ref;
+          add(useRef,f);
+        }
+        for(const f of s.facts.filter(isCount)){
+          const ref=refOf(f,2),raw=read(ref,ctx,s);if(raw)add(ref,raw);
+        }
+        if(pool.length<3||pool.length>30)continue;
+        const choices=pool.map(p=>{
+          const side=p.fact.side,list=[];
+          if(side!=='min')list.push(-1,-2,-3);
+          if(side!=='max')list.push(1,2,3);
+          return list;
+        });
+        out.push({u,pool,choices});
+      }
+      return out;
+    };
+    const keyOf=st=>st.entries.map(e=>e.i+':'+e.k).sort().join(',');
+    const solveFor=(s,spec,pools=poolsFor(s),nodeLimit=16000)=>{
+      let best=null;
+      for(const {pool,choices} of pools){
+        const make=(entries,terms,min)=>{
+          for(const [c,k] of terms)if(!k)terms.delete(c);
+          return {entries,terms,min,used:new Set(entries.map(e=>e.i))};
+        };
+        const extend=(st,j,k)=>{
+          const ef=pool[j].eff,terms=new Map(st.terms);
+          for(const c of ef.cells)terms.set(c,(terms.get(c)||0)+k);
+          return make([...st.entries,{i:j,k}],terms,st.min+k*ef.value);
+        };
+        const check=st=>{
+          const info=Composition.combineCounts(st.entries.map(e=>pool[e.i].fact),st.entries.map(e=>e.k),s);
+          if(!info)return null;
+          const item=info.items.find(a=>s.st[a.cell]===-1&&(spec.any||(a.cell===spec.cell&&a.val===spec.value)));
+          return item?{info,item}:null;
+        };
+        const visited=new Set();
+        let nodes=0,solutions=[],perfect=false;
+        const NODE_LIMIT=nodeLimit;
+        const residual=st=>{
+          const target=spec.any?st.item?.cell:spec.cell;
+          let n=0;for(const [c,v] of st.terms)if(c!==target&&v)n+=Math.abs(v);
+          return n;
+        };
+        const dfs=st=>{
+          if(perfect||solutions.length>=12||nodes++>NODE_LIMIT)return;
+          const ok=st.entries.length>1&&check(st);
+          if(ok){
+            let rem=0;for(const [c,v] of st.terms)if(c!==ok.item.cell&&v)rem+=Math.abs(v);
+            if(!spec.perfect||rem===0){
+              solutions.push({...st,info:ok.info,item:ok.item});
+              if(rem===0){perfect=true;return;}
+              if(solutions.length>=12)return;
+            }
+          }
+          if(st.entries.length>=6)return;
+          let bestOpts=null;
+          for(const [c,k] of st.terms){
+            if(!k||(!spec.any&&c===spec.cell))continue;
+            const opts=[];
+            for(let j=0;j<pool.length;j++){
+              if(st.used.has(j)||!pool[j].eff.cells.includes(c))continue;
+              for(const sg of choices[j]){
+                if(sg*k>=0)continue;
+                const nk=k+sg;
+                if(Math.abs(nk)>Math.abs(k)+1)continue;
+                opts.push({j,sg,sc:Math.abs(nk)*10+Math.abs(sg)});
+              }
+            }
+            if(bestOpts===null||opts.length<bestOpts.length)bestOpts=opts;
+            if(bestOpts&&bestOpts.length<=1)break;
+          }
+          if(!bestOpts||!bestOpts.length)return;
+          bestOpts.sort((a,b)=>a.sc-b.sc);
+          for(const {j,sg} of bestOpts){
+            const ns=extend(st,j,sg);
+            let ok2=true;for(const [,v] of ns.terms)if(Math.abs(v)>4){ok2=false;break;}
+            if(!ok2)continue;
+            const key=keyOf(ns);if(visited.has(key))continue;visited.add(key);
+            dfs(ns);
+            if(perfect||solutions.length>=12||nodes>NODE_LIMIT)return;
+          }
+        };
+        const seeds=[];
+        for(let i=0;i<pool.length;i++)if(pool[i].eff.cells.includes(spec.any?ti:spec.cell)||spec.any)seeds.push(i);
+        for(const i of seeds){
+          for(const sg of choices[i]){
+            const st=extend(make([],[],0),i,sg),key=keyOf(st);
+            if(visited.has(key))continue;visited.add(key);dfs(st);
+            if(perfect||solutions.length>=12||nodes>NODE_LIMIT)break;
+          }
+          if(perfect||solutions.length>=12||nodes>NODE_LIMIT)break;
+        }
+        if(solutions.length){
+          solutions.sort((a,b)=>residual(a)-residual(b)||a.entries.length-b.entries.length);
+          const sol=solutions[0];
+          const cand={pool,entries:sol.entries,item:sol.item};
+          const cr=residual(sol);
+          if(!best||cand.entries.length<best.entries.length||
+            (cand.entries.length===best.entries.length&&cr<best.residual))best={...cand,residual:cr};
+        }
+      }
+      return best;
+    };
+    const usedVirtual=new Set(),comboSteps=[];
+    let nextProp=maxProp+1,solved=false;
+    for(let iter=0;iter<5&&!solved;iter++){
+      const pools=poolsFor(tempSnap);
+      let found=solveFor(tempSnap,{cell:ti,value:tv},pools);
+      if(!found){
+        const cells=[];
+        for(const u of universesOf(tempSnap))for(const c of u)
+          if(tempSnap.st[c]===-1&&!cells.includes(c))cells.push(c);
+        const near=new Set(ctx.adj?.[ti]||[]);
+        cells.sort((a,b)=>Number(near.has(b))-Number(near.has(a))||a-b);
+        let best=null,probes=0;
+        for(const c of cells){
+          if(c===ti)continue;
+          for(const val of [1,0]){
+            if(probes>=20)break;
+            probes++;
+            const f=solveFor(tempSnap,{cell:c,value:val},pools,2000);
+            if(f&&(!best||f.residual<best.residual||(f.residual===best.residual&&f.entries.length<best.entries.length)))best=f;
+          }
+          if(probes>=20||(best&&best.residual===0))break;
+        }
+        found=best;
+      }
+      if(!found)break;
+      const item=found.item;
+      if(item.cell===ti&&item.val!==tv)break;
+      const refs=found.entries.map(e=>found.pool[e.i].ref);
+      for(const ref of refs)if(ref.kind==='bound'&&ref.id>=baseBound)usedVirtual.add(ref.id-baseBound);
+      comboSteps.push({premises:refs,signs:found.entries.map(e=>e.k),cell:item.cell,val:item.val,id:nextProp});
+      tempSnap.facts.push({kind:'prop',scope:snap.scope,id:nextProp,content:{theory:'bool',body:{cell:item.cell,val:item.val}}});
+      tempSnap.st[item.cell]=item.val;
+      nextProp++;
+      if(item.cell===ti&&item.val===tv)solved=true;
+    }
+    if(!solved)return;
+    const usedIdx=[...usedVirtual].filter(i=>i>=0&&i<virtual.length).sort((a,b)=>a-b);
+    let nextId=baseBound;
+    const remap=new Map(),prefix=[],factIds=new Map();
+    for(const f of snap.facts.filter(isCount))if(f.kind==='bound'&&f.scope===snap.scope)
+      factIds.set(mathematicalKey(countContent(f)),f.id);
+    const mapRef=ref=>{
+      if(ref?.kind==='bound'&&Number.isInteger(ref.id)&&ref.id>=baseBound){
+        const idx=ref.id-baseBound;
+        if(remap.has(idx))return {...ref,id:remap.get(idx)};
+      }
+      return ref;
+    };
+    for(const idx of usedIdx){
+      const orig=virtual[idx].steps;
+      const lastOrig=orig.filter(s=>s.kind==='bound').at(-1);
+      const lastKey=lastOrig?mathematicalKey(lastOrig.bound):null;
+      const candidateSteps=JSON.parse(JSON.stringify(orig));
+      const local=new Map();
+      for(const step of candidateSteps){
+        if(step.kind!=='bound')continue;
+        const oldId=step.id,key=mathematicalKey(step.bound);
+        if(factIds.has(key)){local.set(oldId,factIds.get(key));continue;}
+        const newId=nextId++;local.set(oldId,newId);
+        if(step.rule?.from)step.rule.from=step.rule.from.map(r=>r.kind==='bound'&&local.has(r.id)?{...r,id:local.get(r.id)}:r);
+        if(step.rule?.replacements)for(const rep of step.rule.replacements){
+          if(!rep.comparison)continue;
+          for(const k of ['lower','upper']){
+            const vals=[].concat(rep.comparison[k]||[]);
+            rep.comparison[k]=vals.map(r=>r.kind==='bound'&&local.has(r.id)?{...r,id:local.get(r.id)}:r);
+          }
+        }
+        step.id=newId;factIds.set(key,newId);prefix.push(step);
+      }
+      if(lastKey&&factIds.has(lastKey))remap.set(idx,factIds.get(lastKey));
+    }
+    const steps=[...prefix];
+    for(const combo of comboSteps){
+      steps.push({kind:'operator',op:'bool.count-combination',
+        premises:combo.premises.map(mapRef),args:{signs:combo.signs},
+        claims:[{id:combo.id,prop:Composition.bool(combo.cell,combo.val)}],children:[]});
+    }
+    yield candidate(steps,'bool.count-combination');
   }
   function oneMineProof(ctx,st,target){
     if(!ctx.outside||!ordinary(ctx)||ctx.target&&ctx.target.cell!==target.cell)return null;

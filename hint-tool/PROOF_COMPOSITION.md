@@ -67,6 +67,8 @@ const implication = {
 
 这些算子只消费已有事实，不调用搜索器或隐含整盘求解。条件可导入子证明、反证建立、跨步骤复用；其否定是“前件成立且后件不成立”。因此它们能与 `refute/cases/sequence`、局部排法及已有计数算子交叉组合。
 
+`bool.count-combination` 的搜索生成器 `combinationCandidates` 会从当前快照的局部线索、三连和已有计数上界中搜索有界带系数组合；组合是否成立只由 `combineCounts` 判定。必要时它先用现有 `comparisonBounds` 生成中间上界前缀，并迭代推出局部强制的中间格，再把用到的前缀与组合步骤合成一个自包含候选提交。双计覆盖组合在 `combinationStyle` 中识别为 `double-cover`，图卡用雷位与容量合计说明目标必有雷或为空；不新增校验算子，也不改动 `count.local-layout` 的 8 格上限。
+
 例如在 `[O]7x7-20-10057`，3 下方三格至少要放两雷，因此左边两格至少有一雷；`implication.outside-corner` 证明中间一格有雷会带上左格，`bool.anchored-cover` 即可直接确定左格有雷。后一个算子不依赖 [O]、相邻关系或固定数字；可复用线索、总雷数及已证区域计数，优先引用已有蕴含。回归：`node hint-tool/test_anchored_cover.js`（在仓库根目录执行）。
 
 第一类短证是 `remainder → count-implication（各候选格）→ cover`：先扣除其余区域的上界，得到某区域至少一雷；每个候选有雷时都排空目标，存在性覆盖即可收束。条件链较长时插入 `transitive`；已有确定前件时改接 `apply`。不需要把每个候选包装成反证分支。
