@@ -264,7 +264,12 @@
         const style={arithmetic:false,implication:false};
         function walk(trace){
           for(const e of trace?.steps||[]){
-            if(e.step.op==='bool.count-combination')style[Composition.combinationStyle(e,requested,ctx).kind]=true;
+            if(e.step.op==='bool.count-combination'){
+              const styleKind=Composition.combinationStyle(e,requested,ctx).kind;
+              style[styleKind]=true;
+              if(styleKind==='double-cover')style.arithmetic=true;
+            }
+            if(e.step.kind==='bound'&&e.step.rule?.type==='source-cover'&&e.step.rule.replacements?.length)style.arithmetic=true;
             if((e.step.kind==='linear-bound'||['clue-diff','clue-difference-capacity'].includes(e.step.rule?.type))&&
               !(e.step.rule?.type==='clue-difference-capacity'&&e.step.rule?.cap?.kind==='domino-run')&&
               !Composition.adjacentDifference(ctx,e.step,e.premises))style.arithmetic=true;

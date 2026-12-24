@@ -291,6 +291,24 @@
   .pstep .pstep-fig { flex: 0 0 auto; }
   .pstep .pstep-text { flex: 1 1 220px; min-width: 190px; }
   .pstep .pstep-text b { color: #ffd966; }
+  .peq-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; }
+  .peq-item { display: flex; align-items: baseline; gap: 6px; padding: 1px 0 1px 5px; margin-left: -5px; border-left: 2px solid transparent; border-radius: 3px; transition: background-color .12s ease, border-color .12s ease; }
+  .peq-item.peq-linked { background: rgba(59, 130, 246, .10); border-left-color: #3b82f6; }
+  .peq-item.peq-pinned { background: rgba(250, 204, 21, .12); border-left-color: #facc15; }
+  .peq-src { flex: 0 0 auto; color: #9aa4b2; font-size: 12px; white-space: nowrap; }
+  .peq { flex: 1 1 auto; min-width: 0; line-height: 1.55; text-align: left; }
+  .peq.peq-wrapped { text-align: center; }
+  .peq-no, .peq-ref { display: inline-flex; align-items: center; justify-content: center; width: auto; color: #a6b6ca; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600; border: 1px solid #3b4757; border-radius: 999px; background: #12161d; vertical-align: middle; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .peq-no { min-width: 24px; height: 24px; margin-left: 8px; padding: 0 2px; font-size: 10px; line-height: 1; }
+  .peq-ref { appearance: none; cursor: pointer; min-width: 21px; height: 21px; margin: 0 2px; padding: 0 1px; font-size: 9px; line-height: 1; }
+  .peq-ref:hover, .peq-ref:focus-visible, .peq-ref.peq-ref-active { color: #e8f1ff; border-color: #60a5fa; background: #1b2a40; box-shadow: 0 0 0 2px rgba(59, 130, 246, .22); outline: none; }
+  .peq-ref.peq-ref-pinned { color: #fff3bf; border-color: #facc15; background: #3a2f12; box-shadow: 0 0 0 2px rgba(250, 204, 21, .2); }
+  .proof-ref { appearance: none; cursor: pointer; display: inline; margin: 0 1px; padding: 0 1px; border: 0; border-radius: 3px; background: none; color: #8fc4ff; font: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+  .proof-ref:hover, .proof-ref:focus-visible, .proof-ref.proof-ref-active { color: #d6ebff; text-decoration-style: solid; background: rgba(59, 130, 246, .14); outline: none; }
+  .proof-ref.proof-ref-pinned { color: #fff3bf; text-decoration-color: #facc15; background: rgba(250, 204, 21, .14); }
+  .pstep.proof-linked { outline: 2px solid rgba(59, 130, 246, .65); outline-offset: 2px; }
+  .pstep.proof-pinned { outline: 2px solid #facc15; outline-offset: 2px; box-shadow: 0 0 0 2px rgba(250, 204, 21, .16); }
+  .peq-result { color: #cfe6cf; padding: 1px 2px 0; }
   .pcases { margin: 6px 0 8px; padding-inline-start: 24px; }
   .pcases > li::marker { color: #9ca3af; }
   .pstep.pcase { border-color: #41464d; }
@@ -811,7 +829,7 @@
 <script src="minisat_js.js"></script>
 <script src="ihs.js?v=16"></script>
 <script id="proofShortestScript" src="proof_shortest.js?v=1"></script>
-<script id="proofCompositionScript" src="proof_composition.js?v=23"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=24"></script>
 <script id="proofCostScript" src="proof_cost.js?v=11"></script>
 <script id="proofStateScript" src="proof_state.js?v=4"></script>
 <script id="proofCountCoreScript" src="count_bounds_core.js?v=4"></script>
@@ -827,13 +845,13 @@
 <script id="crossProofScript" src="cross_proof.js?v=1"></script>
 <script id="proofRulesScript" src="proof_rules.js?v=50"></script>
 <script id="proofWallPlanScript" src="wall_card_plan.js?v=2"></script>
-<script id="proofOperatorsScript" src="proof_operators.js?v=35"></script>
+<script id="proofOperatorsScript" src="proof_operators.js?v=36"></script>
 <script id="proofCasesScript" src="proof_cases.js?v=7"></script>
 <script id="proofCertificateScript" src="proof_certificate.js?v=49"></script>
 <script id="proofCountScript" src="count_bounds.js?v=52"></script>
-<script id="proofSearchScript" src="proof_search.js?v=87"></script>
-<script id="proofViewScript" src="proof_view.js?v=74"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=132"></script>
+<script id="proofSearchScript" src="proof_search.js?v=88"></script>
+<script id="proofViewScript" src="proof_view.js?v=75"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=133"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofRenderScript" src="proof_render.js?v=86"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
@@ -841,6 +859,7 @@
 <script src="replay.js?v=12"></script>
 <script src="review_store.js?v=1"></script>
 <script src="review.js?v=9"></script>
+<script src="proof_equations_ui.js?v=1"></script>
 <script>
 (function () {
   'use strict';
@@ -2577,9 +2596,24 @@
     const elapsed = Date.now() - t0, proof = res.proof;
     const proofHtml = p => prover.renderProofHtml(p) +
       `<details class="proof-debug"><summary>调试：旧版纯文字坐标证明（无图）</summary><pre>${escapeHtml(prover.renderProofText(p))}</pre></details>`;
+    const fitProofEquations = root => {
+      root.querySelectorAll('.peq-body').forEach(el => {
+        const box = el.closest('.peq');
+        if (box) box.classList.remove('peq-wrapped');
+        const line = parseFloat(getComputedStyle(el).lineHeight);
+        if (box && line && el.getBoundingClientRect().height > line * 1.5) box.classList.add('peq-wrapped');
+      });
+    };
+    if (!window.__peqFitBound) {
+      window.__peqFitBound = true;
+      window.addEventListener('resize', () => document.querySelectorAll('.phtml').forEach(fitProofEquations));
+      if (document.fonts?.ready) document.fonts.ready.then(() => document.querySelectorAll('.phtml').forEach(fitProofEquations));
+    }
     if (!res.ok) {
       box.innerHTML = `<div class="proof-err">证明生成失败：${escapeHtml(res.error || '未知错误')}</div>` +
         (proof ? proofHtml(proof) : '');
+      fitProofEquations(box);
+      window.ProofEquationsUI?.enhance?.(box);
       return null;
     }
     box.innerHTML = '<div class="proof-status"><span aria-live="polite"></span></div><div class="proof-content"></div>';
@@ -2591,6 +2625,8 @@
       status.textContent = `✓ 已通过形式化校验 · 展开 ${steps} 步 · ${branches} 个显式证明分支 · SAT 预检 ${p.stats?.satCalls || 0} 次` +
         (structureCalls ? ` · 子结构 SAT ${structureCalls} 次` : '') + ` · 耗时 ${elapsed} ms`;
       content.innerHTML = proofHtml(p);
+      fitProofEquations(content);
+      window.ProofEquationsUI?.enhance?.(content);
       const unmet = p.selection?.unmet || [];
       fallback.hidden = !unmet.length;
       fallback.textContent = '';

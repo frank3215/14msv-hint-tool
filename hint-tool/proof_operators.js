@@ -1579,36 +1579,46 @@
     let nextId=baseBound;
     const remap=new Map(),prefix=[],factIds=new Map();
     for(const f of snap.facts.filter(isCount))if(f.kind==='bound'&&f.scope===snap.scope)
-      factIds.set(mathematicalKey(countContent(f)),f.id);
+      factIds.set(mathematicalKey(countContent(f)),{kind:'bound',scope:snap.scope,id:f.id});
     const mapRef=ref=>{
       if(ref?.kind==='bound'&&Number.isInteger(ref.id)&&ref.id>=baseBound){
         const idx=ref.id-baseBound;
-        if(remap.has(idx))return {...ref,id:remap.get(idx)};
+        if(remap.has(idx))return {...remap.get(idx)};
       }
       return ref;
     };
     for(const idx of usedIdx){
       const orig=virtual[idx].steps;
       const lastOrig=orig.filter(s=>s.kind==='bound').at(-1);
-      const lastKey=lastOrig?mathematicalKey(lastOrig.bound):null;
       const candidateSteps=JSON.parse(JSON.stringify(orig));
       const local=new Map();
+      const rewrite=ref=>{
+        if(ref?.kind==='bound'&&local.has(ref.id))return {...local.get(ref.id)};
+        return ref;
+      };
       for(const step of candidateSteps){
         if(step.kind!=='bound')continue;
-        const oldId=step.id,key=mathematicalKey(step.bound);
+        const oldId=step.id;
+        // Elementary clue/triple/capacity restatements are inlined into their
+        // consumers instead of becoming standalone cards.
+        if(step.rule?.type==='source'&&step.rule.from?.length===1&&
+          ['clue','triple','capacity','total'].includes(step.rule.from[0].kind)){
+          local.set(oldId,step.rule.from[0]);continue;
+        }
+        const key=mathematicalKey(step.bound);
         if(factIds.has(key)){local.set(oldId,factIds.get(key));continue;}
-        const newId=nextId++;local.set(oldId,newId);
-        if(step.rule?.from)step.rule.from=step.rule.from.map(r=>r.kind==='bound'&&local.has(r.id)?{...r,id:local.get(r.id)}:r);
+        const newRef={kind:'bound',scope:snap.scope,id:nextId++};
+        if(step.rule?.from)step.rule.from=step.rule.from.map(rewrite);
         if(step.rule?.replacements)for(const rep of step.rule.replacements){
           if(!rep.comparison)continue;
           for(const k of ['lower','upper']){
             const vals=[].concat(rep.comparison[k]||[]);
-            rep.comparison[k]=vals.map(r=>r.kind==='bound'&&local.has(r.id)?{...r,id:local.get(r.id)}:r);
+            rep.comparison[k]=vals.map(rewrite);
           }
         }
-        step.id=newId;factIds.set(key,newId);prefix.push(step);
+        step.id=newRef.id;local.set(oldId,newRef);factIds.set(key,newRef);prefix.push(step);
       }
-      if(lastKey&&factIds.has(lastKey))remap.set(idx,factIds.get(lastKey));
+      if(lastOrig&&local.has(lastOrig.id))remap.set(idx,local.get(lastOrig.id));
     }
     const steps=[...prefix];
     for(const combo of comboSteps){

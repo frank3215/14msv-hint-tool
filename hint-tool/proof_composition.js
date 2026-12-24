@@ -630,7 +630,7 @@
         if(ok){
           const ct=coverage.get(a)||0;
           const totalSlots=m*floor.value,capSum=caps.reduce((n,x)=>n+x.weight*x.fact.value,0);
-          if(kt===(inside(a)?m:0)-ct)return {kind:'double-cover',a,floor,floorIndex:pi,m,caps,totalSlots,capSum,ct,
+          if(kt===(inside(a)?m:0)-ct)return {kind:'double-cover',a,floor,floorIndex:pi,m,caps,totalSlots,capSum,ct,kt,
             extra:ct-(inside(a)?m:0),val:items[0].val};
         }
       }

@@ -11,8 +11,8 @@ function fixture(turn, offset = 0, mirror = false) {
 for (const offset of [0, 1]) for (const mirror of [false, true]) for (let turn = 0; turn < 4; turn++) {
   const result = P.proveHint(fixture(turn, offset, mirror), { alternatives: true, preferences: { avoidRefutation: true, avoidCases: true } });
   assert(result.ok, result.error); const p = result.proof;
-  assert.equal(p.mode, 'direct'); assert(P.verifyProof(p).ok); assert.deepEqual(P.proofComplexity(p), { steps: 4, branches: 0 });
-  assert(P.renderProofHtml(p).includes('计入')); assert(P.renderProofText(p).includes('直接证明'));
+  assert.equal(p.mode, 'direct'); assert(P.verifyProof(p).ok); assert.deepEqual(P.proofComplexity(p), { steps: 3, branches: 0 });
+  assert(P.renderProofHtml(p).includes('式：')); assert(P.renderProofText(p).includes('综上'));
   const c = result.alternatives.find(a => a.method === '格组全雷分类')?.proof;
   assert(c); assert(P.verifyProof(c).ok); assert.deepEqual(P.proofComplexity(c), { steps: 5, branches: 2 });
   const refutation = result.alternatives.find(a => a.method === '反证')?.proof;
@@ -23,7 +23,7 @@ for (const offset of [0, 1]) for (const mirror of [false, true]) for (let turn =
   const inverse = structuredClone(p), r = inverse.root.steps[0].rule.replacements[0]; [r.low, r.high] = [r.high, r.low]; assert(!P.verifyProof(inverse).ok);
   const forged = structuredClone(c); forged.root.steps.find(s => s.rule.type === 'group-switch').rule.routes[0].trace = []; assert(!P.verifyProof(forged).ok);
 }
-console.log('PASS: 16种旋转、镜像、平移；直接4步0分支、分类5步2分支；伪造与反向蕴含拒绝');
+console.log('PASS: 16种旋转、镜像、平移；直接3步0分支、分类5步2分支；伪造与反向蕴含拒绝');
 const screenshot = { N: 7, rows: ['......2', '.......', '...3...', '..F..5.', '..432FF', '?.F?2?4', '?.F21FF'],
   evidence: [{ kind: 'clue', cell: 6, value: 2 }, { kind: 'clue', cell: 26, value: 5 }, { kind: 'triple' }], target: { cell: 11, value: 0 } };
 const result = P.proveHint(screenshot, { preferences: { forceRefutation: true } });

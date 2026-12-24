@@ -90,18 +90,32 @@
         // cell fills every high-side slot, including the other exit.
         const style=Composition.combinationStyle(entry,proof.selection?.preferences,ctx);
         if(style.kind==='double-cover'){
-          const {a,floorIndex,m,caps,totalSlots,capSum,ct,extra,val}=style,floor=info.sources[floorIndex],floorSrc=source(parents[floorIndex].ref);
-          const capText=caps.map(({i,weight,fact})=>`${weight>1?weight+' 份 ':''}${source(parents[i].ref)}（${api.group(fact.cells)}，至多 ${fact.value} 颗雷）`).join('、');
-          return {title:api.conclusionTitle({items}),text:[
-            m>1?`把${floorSrc}的 ${floor.value} 颗雷各算 ${m} 次，共需要 ${totalSlots} 个雷位。`
-              :`由${floorSrc}，未定格中恰有 ${floor.value} 颗雷。`,
-            `下面这些上界${capText}；容量合计至多 ${capSum} 个雷位。除${api.cell(a)}外，其余每格在两边计入的次数相同，逐格抵消。`+
-            (val===1
-              ?`若${api.cell(a)}为空，这些雷位全部落在其余格，需要 ${totalSlots} 个雷位，超过上界容量 ${capSum}，放不下。`
-              :floor.cells.includes(a)
-                ?`若${api.cell(a)}有雷，它已作为其中一颗雷计入 ${m} 次，在上界中却被计 ${ct} 次，还要多占 ${extra} 个雷位；总需求达到 ${totalSlots+extra} 个雷位，超过上界容量 ${capSum}，放不下。`
-                :`若${api.cell(a)}有雷，它本身不在上述区域内，却还会在上界中被计 ${ct} 次，额外占 ${extra} 个雷位；连同上面的 ${totalSlots} 个雷位，共需 ${totalSlots+extra} 个雷位，超过上界容量 ${capSum}，放不下。`),
-            api.concludeCells({items})]};
+          const {a,floorIndex,m,caps,totalSlots,capSum,kt,val,ct}=style,floor=info.sources[floorIndex],floorSrc=source(parents[floorIndex].ref);
+          const equation=api.equations();
+          const clueEq=equation.add(`由${floorSrc}：`,`${api.plus(floor.cells)} = ${floor.value}`);
+          const totalEq=m>1?equation.add(`${equation.ref(clueEq)} × ${m}：`,`${api.scale(m,floor.cells)} = ${m} × ${floor.value} = ${totalSlots}`):clueEq;
+          const capItems=caps.map(({i,weight,fact})=>({weight,fact,src:source(parents[i].ref)}));
+          const capEqs=capItems.map(x=>equation.add(`由${x.src}：`,
+            x.weight>1?`${api.scale(x.weight,x.fact.cells)} ≤ ${x.weight} × ${x.fact.value} = ${x.weight*x.fact.value}`:`${api.plus(x.fact.cells)} ≤ ${x.fact.value}`));
+          const sumTerms=capItems.map(x=>`${x.weight*x.fact.value}`).join(' + ');
+          const perCell=new Map();
+          for(const x of capItems)for(const c of x.fact.cells){
+            const e=perCell.get(c)||{count:0};e.count+=x.weight;perCell.set(c,e);
+          }
+          const byCoeff=new Map();
+          for(const [c,e] of [...perCell].sort((a,b)=>a[0]-b[0])){
+            const cells=byCoeff.get(e.count)||[];cells.push(c);byCoeff.set(e.count,cells);
+          }
+          const lhsTerms=[...byCoeff].sort((a,b)=>a[0]-b[0]).map(([coeff,cells])=>api.scale(coeff,cells)).join(' + ');
+          const sumEq=equation.add(`${equation.refs(capEqs)}：`,`${lhsTerms} ≤ ${sumTerms} = ${capSum}`);
+          const targetTerm=k=>k===1?api.cell(a):`${k} × ${api.cell(a)}`;
+          const subEq=equation.add(`由 ${equation.ref(totalEq)} − ${equation.ref(sumEq)} 式：`,kt>0
+            ?`${targetTerm(kt)} ≥ ${totalSlots} − ${capSum} = ${totalSlots-capSum}`
+            :`${targetTerm(-kt)} ≤ ${capSum} − ${totalSlots} = ${capSum-totalSlots}`);
+          const finish=kt>0
+            ?`由 ${equation.ref(subEq)} 式：若${api.cell(a)}为空，左边为 0，小于 ${totalSlots-capSum}，所以${api.conclusionTitle({items})}。`
+            :`由 ${equation.ref(subEq)} 式：若${api.cell(a)}有雷，左边为 ${-kt}，大于 ${capSum-totalSlots}，所以${api.conclusionTitle({items})}。`;
+          return {title:api.conclusionTitle({items}),text:[equation.render(finish)]};
         }
         if(style.kind==='slot-cover'){
           const {cap,reserved,limit,gate,room,peers,triggers,a,val}=style,slot=val?'雷位':'空位',
@@ -419,7 +433,8 @@
     if(step.kind==='bound'&&rule.type==='remainder'&&result.side==='min'&&result.cells.length<=3&&parents[0]?.ref.kind==='clue')
       return {title:count(result),text:[api.deductCount({source:source(parents[0].ref),whole:facts[0],parts:facts.slice(1),result,
         compact:true,reasons:parents.slice(1).map(p=>source(p.ref))})]};
-    if(!['triple-unit','triple-batch'].includes(rule.type))parents.forEach(cite);
+    const formulaCover=step.kind==='bound'&&rule.type==='source-cover'&&!!rule.replacements?.length;
+    if(!['triple-unit','triple-batch'].includes(rule.type)&&!formulaCover)parents.forEach(cite);
     if (step.kind === 'bound') {
       if (rule.type === 'sum') text.push(api.addBounds({ parts: facts, result, formula: true }));
       else if(rule.type==='project')text.push(`因此，${count(result)}。`);
@@ -441,9 +456,6 @@
       } else if (rule.type === 'clique') text.push(`区域内任意两格都不能同时有雷，因此${count(result)}。`);
       else if (rule.type === 'source-cover') {
         const weights = new Map();
-        resolved.slice(parents.length).forEach(cite);
-        for (const replacement of rule.replacements || []) text.push(`由上述计数比较，${api.cell(replacement.high)}的雷数不少于${api.cell(replacement.low)}，` +
-          `所以在第 ${replacement.index + 1} 个上界中用${api.cell(replacement.low)}替换${api.cell(replacement.high)}。`);
         facts.forEach((p, index) => {
           const terms = new Map(p.cells.map(c => [c, 1]));
           for (const replacement of (rule.replacements || []).filter(x => x.index === index)) {
@@ -452,15 +464,48 @@
           }
           for (const [cell, weight] of terms) weights.set(cell, (weights.get(cell) || 0) + weight);
         });
-        const multiplicities = [...new Set(weights.values())];
-        if (multiplicities.length === 1 && !rule.replacements?.length) {
-          const budget = facts.reduce((n, p) => n + p.value, 0), multiplicity = multiplicities[0];
-          text.push(api.combineUniform({ parts: facts, result }));
-          text.push(api.integerUpper({ cells: result.cells, budget, multiplicity, value: result.value }));
+        if(formulaCover){
+          const cellsExpr=cells=>api.plus(cells);
+          const op=f=>f.side==='exact'?'=':f.side==='max'?'≤':'≥';
+          const equation=api.equations();
+          const capEqs=facts.map((p,i)=>equation.add(`由${source(parents[i].ref)}：`,`${cellsExpr(p.cells)} ≤ ${p.value}`));
+          let extra=parents.length;
+          const relationEqs=[];
+          for(const rep of rule.replacements||[]){
+            const lowPairs=[].concat(rep.comparison?.lower||[]).map(()=>resolved[extra++]);
+            const upPairs=[].concat(rep.comparison?.upper||[]).map(()=>resolved[extra++]);
+            const lowEqs=lowPairs.map(p=>equation.add(`由${source(p.ref)}：`,`${cellsExpr(p.fact.cells)} ${op(p.fact)} ${p.fact.value}`));
+            const upEqs=upPairs.map(p=>equation.add(`由${source(p.ref)}：`,`${cellsExpr(p.fact.cells)} ${op(p.fact)} ${p.fact.value}`));
+            relationEqs.push(equation.add(`由 ${equation.refs(lowEqs)} − ${equation.refs(upEqs)} 式：`,`${api.cell(rep.high)} ≥ ${api.cell(rep.low)}`));
+          }
+          const budget=facts.reduce((n,p)=>n+p.value,0);
+          const expr=[...weights].map(([cell,w])=>w>1?`${w} × ${api.cell(cell)}`:api.cell(cell)).join(' + ');
+          const originalExpr=facts.map(p=>api.plus(p.cells)).join(' + ');
+          const subFormula=rule.replacements?.length
+            ?`${expr} ≤ ${originalExpr} ≤ ${budget}`
+            :`${expr} ≤ ${budget}`;
+          const subEq=equation.add(`由 ${equation.refs([...capEqs,...relationEqs])} 式：`,subFormula);
+          const allUnit=[...weights.values()].every(w=>w===1);
+          const sortedWeights=[...weights.values()].sort((a,b)=>a-b);
+          const neededForNext=sortedWeights.slice(0,result.value+1).reduce((n,w)=>n+w,0);
+          const capacityReason=result.value<sortedWeights.length
+            ?`每格只能为0或1；要放入 ${result.value+1} 颗雷，至少占用计入次数最少的 ${result.value+1} 格，共 ${neededForNext} 个名额，超过 ${budget}。`
+            :`每格只能为0或1，共 ${sortedWeights.length} 格，至多容纳这么多颗雷。`;
+          const conclusion=allUnit
+            ?`由 ${equation.ref(subEq)} 式：${expr} ≤ ${budget}，即${count(result)}。`
+            :`由 ${equation.ref(subEq)} 式：${expr} ≤ ${budget}。${capacityReason}因此${count(result)}。`;
+          text.push(equation.render(conclusion));
         } else {
-          const groups = multiplicities.sort((a, b) => a - b).map(k => `${api.group([...weights].filter(([, v]) => v === k).map(([c]) => c))}各计入 ${k} 次`);
-          text.push(`相加后${groups.join('，')}，总预算为 ${facts.reduce((n, p) => n + p.value, 0)}；` +
-            `按最少计入次数计算可容纳的雷数，得到${count(result)}。`);
+          const multiplicities = [...new Set(weights.values())];
+          if (multiplicities.length === 1 && !rule.replacements?.length) {
+            const budget = facts.reduce((n, p) => n + p.value, 0), multiplicity = multiplicities[0];
+            text.push(api.combineUniform({ parts: facts, result }));
+            text.push(api.integerUpper({ cells: result.cells, budget, multiplicity, value: result.value }));
+          } else {
+            const groups = multiplicities.sort((a, b) => a - b).map(k => `${api.group([...weights].filter(([, v]) => v === k).map(([c]) => c))}各计入 ${k} 次`);
+            text.push(`相加后${groups.join('，')}，总预算为 ${facts.reduce((n, p) => n + p.value, 0)}；` +
+              `按最少计入次数计算可容纳的雷数，得到${count(result)}。`);
+          }
         }
       } else if (['joint-cap','implication-cap'].includes(rule.type))text.push(...legacyCapText(step,before,ctx,api).text);
       else if (rule.type !== 'source') throw new Error('尚未支持的计数图卡：' + rule.type);
@@ -547,7 +592,7 @@
       if (!owner) throw new Error('图卡引用没有可见的生产者：' + scopedFactKey(ref));
       if (owner === descriptor) return '本卡前述结论';
       if (owner.number >= descriptor.number) throw new Error('图卡引用不是此前建立的事实');
-      return `结论 ${owner.number}`;
+      return `<button type="button" class="proof-ref" data-proof-ref="${owner.number}" aria-label="跳转到结论 ${owner.number}">结论 ${owner.number}</button>`;
     };
     const conflictText = (node, api, descriptor) => {
       const cf = node.finish.conflict, before = node.after;

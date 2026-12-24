@@ -37,7 +37,7 @@ for (const target of targets) {
   assert(verified.ok, target.cell + ': ' + verified.errors?.join('；'));
   assert.equal(p.mode, 'direct');
   assert.notEqual(r.method, '局部雷位枚举');
-  assert.deepEqual(p.selection?.unmet || [], []);
+  assert.deepEqual(p.selection?.unmet || [], ['avoidArithmetic']);
   // Evidence boundary: only the listed clues, never cell 5.
   assert.deepEqual(p.clues.map(c => [c.cell, c.value]).sort((a, b) => a[0] - b[0]), [[0, 2], [18, 5]]);
   const usedClues = collectClues(p.root?.steps || p.steps);
@@ -46,13 +46,14 @@ for (const target of targets) {
   const text = P.renderProofText(p), html = P.renderProofHtml(p);
   assert.doesNotMatch(text, /反设|分类讨论|情况\s*\d|枚举/);
   assert.doesNotMatch(html, /undefined|NaN/);
-  assert.match(text, /雷位/);
-  assert.match(text, /容量合计/);
+  assert.match(text, /由 \((?:1|2)\) − \(\d+\) 式：/);
+  assert.match(text, /[≥≤]/);
   proofs.set(target.cell, p);
 }
 
 // Pointer/canonical rendering must point in the right direction.
-assert.match(P.renderProofText(proofs.get(11)), /的雷数不少于/);
+assert.match(P.renderProofText(proofs.get(11)), /式：\s*C ≥ A/);
+assert.doesNotMatch(P.renderProofText(proofs.get(11)), /式：\s*A ≥ C/);
 assert.doesNotMatch(P.renderProofText(proofs.get(11)), /将\s*2\s*×\s*线索/); // combination card uses slot wording
 
 // Rejection tests: tampered certificates must fail verification.

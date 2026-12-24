@@ -219,7 +219,8 @@
 
   function conclusionCard(figure, number, outcome, lines, className, details = '') {
     const text = Array.isArray(lines) ? lines.join('<br>') : lines;
-    return cardHtml(figure, conclusionHeading(number, outcome) + '<br>' + text, className, details);
+    return cardHtml(figure, conclusionHeading(number, outcome) + '<br>' + text, className, details)
+      .replace(/^<div class="pstep/, `<div data-proof-number="${number}" class="pstep`);
   }
 
   function assignmentTitle(conclusions, nameGroup) {
@@ -1225,6 +1226,26 @@
           return token('blocked-edge',pair);},
         count(fact){cells(fact.cells);if(!['min','max','exact'].includes(fact.side)||!Number.isInteger(fact.value))throw new Error('图卡雷数界限无效');return token('count',fact);},
         sum(value){return Array.isArray(value)&&!value.length?'0':token('sum',cells(value));},
+        plus(value){return Array.isArray(value)&&!value.length?'0':token('plus',cells(value));},
+        scale(weight,value){
+          if(!Number.isInteger(weight)||weight<1)throw new Error('图卡倍数无效');
+          return Array.isArray(value)&&!value.length?'0':token('scale',{weight,cells:cells(value)});
+        },
+        equations(){
+          let count=0;const rows=[];
+          const add=(note,formula)=>{
+            const id=++count;
+            rows.push(`<div class="peq-item" data-peq-id="${id}"><div class="peq-src">${note}</div><div class="peq"><span class="peq-body">${formula}</span><span class="peq-no"> (${id})</span></div></div>`);
+            return id;
+          };
+          const ref=id=>`<button type="button" class="peq-ref" data-peq-ref="${id}" aria-label="查看式 (${id})">(${id})</button>`;
+          return {
+            add,
+            ref,
+            refs:ids=>ids.map(ref).join('、'),
+            render:result=>`<div class="peq-list">${rows.join('\n')}${result?`\n<div class="peq-result">${result}</div>`:''}</div>`,
+          };
+        },
         tripleEmpty({line,mines,empty,known=[],nameKnown=false}) {
           const block=cells(line),causes=cells(mines);
           if(block.length!==3||causes.length!==2||!block.includes(empty)||causes.includes(empty)||causes.some(c=>!block.includes(c))||known.some(c=>!causes.includes(c)))throw new Error('三连排空的来源格必须在该连线上');
@@ -1238,7 +1259,8 @@
       const rawText=Array.isArray(content.text)?content.text.join('<br>'):content.text;
       const active=new Set([...String(content.title).concat(rawText).matchAll(/\u0001(\d+)\u0002/g)].map(m=>Number(m[1])));
       for(const id of active){const ref=refs[id];
-        if(ref.type==='group'||ref.type==='sum')groups.push(ref.value);
+        if(ref.type==='group'||ref.type==='sum'||ref.type==='plus')groups.push(ref.value);
+        else if(ref.type==='scale')groups.push(ref.value.cells);
         else if(ref.type==='count')groups.push(ref.value.cells);
         else if(ref.type==='cell'||ref.type==='letter'){
           singles.add(ref.value);
@@ -1268,6 +1290,11 @@
         if(ref.type==='letter')return letter(ref.value);
         if(ref.type==='count')return notation.statement(ref.value);
         if(ref.type==='sum')return ref.value.map(c=>{singles.add(c);return `<b>${escHtml(labels.of(c))}</b>`;}).join(' + ');
+        if(ref.type==='plus')return region.name(ref.value).replace(/、/g,' + ');
+        if(ref.type==='scale'){
+          const name=region.name(ref.value.cells),summed=name.replace(/、/g,' + ');
+          return ref.value.weight===1?summed:`${ref.value.weight} × ${name.includes('、')?`(${summed})`:summed}`;
+        }
         if(ref.type==='clue')return `线索 ${clueIds.get(ref.value)}`;
         if(ref.type==='blocked-edge')return ref.value.map(single).join('–');
         const index=lines.findIndex(l=>l.every((c,k)=>c===ref.value[k])),[name,color]=palette[index%palette.length];
