@@ -22,7 +22,7 @@ const P = require('./wall2_core.js');
 const Eye = require('./eye_core.js');
 
 const DECODED_RULES = Object.freeze([
-  'V', 'C', 'D', 'Q', 'O', 'T', 'W', 'L', 'M', 'N', 'X', 'P', 'E', 'S',
+  'V', 'C', 'D', 'Q', 'O', 'T', 'W', 'L', 'M', 'N', 'X', 'P', 'E', 'S', 'B',
 ]);
 const DECODER_MODIFIERS = Object.freeze(['@c']);
 const SUPPORTED_TAGS = new Set([...DECODED_RULES, ...DECODER_MODIFIERS]);
@@ -30,7 +30,7 @@ const SUPPORTED_TAGS = new Set([...DECODED_RULES, ...DECODER_MODIFIERS]);
 const OPTION_KEYS = Object.freeze([
   'conn', 'outside', 'quad', 'triple', 'domino',
   'multi', 'liar', 'wall', 'cancellation', 'cross', 'p', 'e', 'snake',
-  'coloring', 'reach',
+  'balance', 'coloring', 'reach',
 ]);
 const OPTION_KEY_SET = new Set(OPTION_KEYS);
 
@@ -42,7 +42,9 @@ const OPTION_KEY_SET = new Set(OPTION_KEYS);
  * Keep this list explicit so a runner can skip a level instead of silently
  * interpreting P/E/S (or a rejected mixture) as vanilla.
  */
-const RUNNER_UNSUPPORTED_FLAGS = Object.freeze([]);
+// The decoder recognizes [B], but proof/search/scanner integration is not yet
+// present, so the runner-facing validation must not claim B is supported.
+const RUNNER_UNSUPPORTED_FLAGS = Object.freeze(['balance']);
 // The installed game initializes every Coloring entry to 0 and only fills
 // checker parity for [@c]. The production runner instead hard-codes checker
 // parity for weighted multi and cancellation clues. A decoded board without
@@ -327,6 +329,7 @@ function buildOptions(tags) {
     p: tags.has('P'),
     e: tags.has('E'),
     snake: tags.has('S'),
+    balance: tags.has('B'),
   };
   if (tags.has('@c')) options.coloring = 'checker';
   if (options.cross) options.reach = 2;

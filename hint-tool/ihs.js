@@ -57,6 +57,7 @@ function buildCtx(N, rows, opts) {
   if (opts.triple) cands.push({ kind: 'triple' });
   if (opts.domino) cands.push({ kind: 'domino' });
   if(opts.snake)cands.push({kind:'snake'});
+  if (opts.balance) cands.push({ kind: 'balance' });
   if (Number.isInteger(opts.total)) cands.push({ kind: 'total', value: opts.total });
   return { N, n, facts, cands, M: cands.length };
 }
@@ -92,7 +93,7 @@ function minHittingSet(sets, m) {
 // Exact port of Program.cs CheckCandidate.
 function checkCandidate(cd, model, N) {
   if (cd.kind === 'clue') return E.checkConstraint(cd, model, N);
-  if (cd.kind === 'quad' || cd.kind === 'triple' || cd.kind === 'outside' || cd.kind === 'domino'||cd.kind==='snake') return E.checkConstraint(cd, model, N);
+  if (cd.kind === 'quad' || cd.kind === 'triple' || cd.kind === 'outside' || cd.kind === 'domino'||cd.kind==='snake'||cd.kind==='balance') return E.checkConstraint(cd, model, N);
   const mines = [];
   for (let i = 0; i < N * N; i++) if (model[i]) mines.push(i);
   if (cd.kind === 'total') return mines.length === cd.value;

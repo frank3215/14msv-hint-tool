@@ -4,13 +4,14 @@
  *
  * Contents:
  *   - SatSolver: small CDCL SAT solver (watched literals, 1-UIP learning, restarts)
- *   - CNF encoders for: clue (sum == k), [C] connected mines, [Q] no empty 2x2, [R] total mines
+ *   - CNF encoders for: clue (sum == k), [C] connected mines, [Q] no empty 2x2,
+ *     [R] total mines, [B] equal row and column mine counts
  *   - solveMax(): MaxSAT by descending subset search over the (few) constraints
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./wall2_core.js'),require('./eye_core.js'),require('./snake_core.js'));
-  else root.HintEngine = factory(root.HintWall2Core,root.HintEyeCore,root.HintSnakeCore);
-})(typeof self !== 'undefined' ? self : this, function (Wall2,Eye,Snake) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./wall2_core.js'),require('./eye_core.js'),require('./snake_core.js'),require('./balance_core.js'));
+  else root.HintEngine = factory(root.HintWall2Core,root.HintEyeCore,root.HintSnakeCore,root.HintBalanceCore);
+})(typeof self !== 'undefined' ? self : this, function (Wall2,Eye,Snake,Balance) {
   'use strict';
 
   // ------------------------------------------------------------------
@@ -831,6 +832,9 @@
         addDominoClauses(cls, N);
       } else if(c.kind==='snake'){
         Snake.addClauses(cls,N,newVar,addEqualsKCard,addConnected4);
+      } else if (c.kind === 'balance') {
+        if (!Balance) throw new Error('[B] 均衡核心未加载');
+        Balance.addClauses(cls, N, newVar);
       } else {
         throw new Error('unknown constraint kind ' + c.kind);
       }
@@ -883,6 +887,7 @@
       for (let i = 0; i < n; i++) s += board[i] ? 1 : 0;
       return s === c.value;
     }
+    if (c.kind === 'balance') return Balance.check(board, N);
     if (c.kind === 'conn') {
       const mines = [];
       for (let i = 0; i < n; i++) if (board[i]) mines.push(i);
@@ -975,7 +980,8 @@
   // ------------------------------------------------------------------
   // Auto hint computation (mimics the game's ExplainStep in simplified form)
   // ------------------------------------------------------------------
-  // candidates: [{kind:'clue',cell,value} | {kind:'conn'} | {kind:'total',value}]
+  // candidates: [{kind:'clue',cell,value} | {kind:'conn'} |
+  //              {kind:'balance'} | {kind:'total',value}]
   // Returns { evidence:[candidate indices], targets:[{cell, value}], cost, backbone, stats } or null.
   function computeHint(N, facts, candidates, opts) {
     opts = opts || {};
@@ -986,17 +992,18 @@
 
     function lit(i, v) { return v ? i + 1 : -(i + 1); }
 
-    // Pre-encode each non-total candidate independently (clues share only x vars;
-    // [C] gets its own aux var block). This avoids re-encoding on every SAT call.
+    // Pre-encode each non-global candidate independently (clues share only x
+    // vars; [C]/[B] get their own aux var blocks). This avoids re-encoding on
+    // every SAT call.
     const pre = candidates.map(c => {
-      if (c.kind === 'total') return null;
+      if (c.kind === 'total' || c.kind === 'balance') return null;
       const e = encodeConstraints(N, [c]);
       return { varCount: e.varCount, clauses: e.enc[0] };
     });
 
     function solveWith(cons, extraLit) {
       satCalls++;
-      const useGeneric = cons.some(c => c.kind === 'total');
+      const useGeneric = cons.some(c => c.kind === 'total' || c.kind === 'balance');
       const s = new SatSolver();
       if (useGeneric) {
         const { varCount, enc } = encodeConstraints(N, cons);
@@ -1029,11 +1036,11 @@
       return ok ? s : null;
     }
 
-    // 1) Backbone under all non-total candidates (cheap clues + [C]),
+    // 1) Backbone under all non-global candidates (cheap clues + [C]),
     //    using one incremental solver (learned clauses carry over between flips).
     const cheapIdx = [];
     for (let i = 0; i < candidates.length; i++) {
-      if (candidates[i].kind !== 'total') {
+      if (candidates[i].kind !== 'total' && candidates[i].kind !== 'balance') {
         candidates[i]._ci = i;
         cheapIdx.push(i);
       }
@@ -1158,7 +1165,7 @@
     SatSolver,
     encodeConstraints,
     checkConstraint,
-    ruleFlags: Object.freeze(['conn', 'outside', 'quad', 'triple', 'multi', 'liar', 'wall', 'domino', 'cancellation', 'cross','p','e','snake']),
+    ruleFlags: Object.freeze(['conn', 'outside', 'quad', 'triple', 'multi', 'liar', 'wall', 'domino', 'cancellation', 'cross','p','e','snake','balance']),
     tripleBlocks,
     quadBlock,
     quadBlocks,
