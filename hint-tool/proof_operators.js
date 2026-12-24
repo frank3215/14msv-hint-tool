@@ -2,15 +2,17 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
     module.exports = factory(require('./proof_state.js'), require('./count_bounds_core.js'), require('./engine.js'),
-      require('./proof_rules.js'), require('./weighted_counts.js'), require('./linear_bounds.js'), require('./mine_rules.js'), require('./proof_composition.js'),require('./outside_rules.js'));
+      require('./proof_rules.js'), require('./weighted_counts.js'), require('./linear_bounds.js'), require('./mine_rules.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_quad_group_cover.js'));
   else root.HintProofOperators = factory(root.HintProofState, root.HintCountBoundsCore, root.HintEngine,
-    root.HintProofRules, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules, root.HintProofComposition,root.HintOutside);
-})(typeof self !== 'undefined' ? self : this, function (State, Count, E, Rules, Weighted, Linear, MineRules, Composition,Outside) {
+    root.HintProofRules, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules, root.HintProofComposition,root.HintOutside,root.HintQuadGroupCover);
+})(typeof self !== 'undefined' ? self : this, function (State, Count, E, Rules, Weighted, Linear, MineRules, Composition,Outside,QuadGroupCover) {
   'use strict';
   const {isCount,body:countContent}=Composition;
   const MAX_GROUP = 8, LOWER_INTERSECTION_WORK = 2048, CONN_SEPARATOR_WORK = 512,
     CAPACITY_REMAINDER_WORK = 1024, CONN_SEPARATOR_CANDIDATES = 8,
-    CAPACITY_REMAINDER_CANDIDATES = 4, WORK = Symbol('work');
+    CAPACITY_REMAINDER_CANDIDATES = 4, UPPER_COMPOSITION_WORK = 256,
+    LIAR_COMPOSITION_WORK = 768, LIAR_IMPLICATION_WORK = 512,
+    LIAR_COVER_WORK = 256, WORK = Symbol('work');
   const bounds = ['source', 'source-cover', 'project', 'sum', 'remainder', 'reduce-known', 'tight',
     'partition-tight', 'intersection', 'conn-separator', 'clique'];
   const derivations = ['count-fill', 'case-count-unit', 'clue-unit', 'triple-unit', 'triple-batch'];
@@ -758,6 +760,234 @@
     if(ctx.triple)for(const cells of blocks(ctx)){const origin={kind:'triple',cells},fact=read(origin,ctx,snap);if(fact)entries.push({fact,origin});}
     return entries;
   }
+  // Compose an existing upper count with a published group parity. The only
+  // proposed steps are existing count.project/source/sum operators; neither
+  // an expected group nor a shape is an input. The checker of each proposed
+  // step remains in Composition.registry, with no size cap here.
+  function* upperCompositions(ctx,snap,registry){
+    if(ctx?.liar!==true||!registry?.operators?.['group-parity.tight']||snap.version!==2)return;
+    const counts=snap.facts.filter(f=>f.kind==='prop'&&f.content?.theory==='count'&&
+      countContent(f).side!=='min'&&countContent(f).cells.every(c=>snap.st[c]===-1));
+    if(!counts.length)return;
+    const seen=new Set();
+    let work=UPPER_COMPOSITION_WORK;
+    for(const parity of snap.facts.filter(f=>f.kind==='prop'&&f.scope===snap.scope&&
+      f.content?.theory==='group-parity')){
+      const cells=parity.content.body?.cells;
+      if(!Array.isArray(cells)||!cells.length||cells.some(c=>snap.st[c]!==-1))continue;
+      for(const source of counts){
+        if(work--<=0)return;
+        yield WORK;
+        const b=countContent(source),inside=cells.filter(c=>b.cells.includes(c)),
+          outside=cells.filter(c=>!b.cells.includes(c));
+        if(!inside.length)continue;
+        const upper=Math.min(inside.length,b.value)+outside.length;
+        if(upper>=cells.length)continue;
+        const wanted=Composition.count({cells,side:'max',value:upper});
+        const key=Composition.stable(wanted);
+        if(seen.has(key)||snap.facts.some(f=>f.kind==='prop'&&Composition.stable(f.content)===key))continue;
+        seen.add(key);
+        const steps=[];
+        let id=1+Math.max(0,...snap.facts.filter(f=>f.kind==='prop'&&f.scope===snap.scope).map(f=>f.id));
+        function add(op,premises,prop){
+          const ref={kind:'prop',scope:snap.scope,id};
+          steps.push({kind:'operator',op,args:{},premises,
+            claims:[{id:id++,prop}],children:[]});
+          return ref;
+        }
+        const part=add('count.project',[refOf(source,snap.version)],
+          Composition.count({cells:inside,side:'max',value:Math.min(inside.length,b.value)}));
+        if(outside.length){
+          const rest=add('count.source',[{kind:'capacity',cells:outside}],
+            Composition.count({cells:outside,side:'max',value:outside.length}));
+          add('count.sum',[part,rest],wanted);
+        }
+        yield candidate(steps,'count.project-sum');
+      }
+    }
+  }
+  // Rebase a proposal made from a frozen snapshot onto the growing checked
+  // state. This is the same article of evidence, never a replacement checker:
+  // every committed step still goes through the selected public registry.
+  function adoptComposed(ctx,state,proposal,registry){
+    const inspect=registry===Composition.registry?inspectOperator:createInspector(registry);
+    let next=state;
+    const refs=new Map(),steps=[];
+    for(const original of proposal?.steps||[]){
+      if(!original||original.kind!=='operator'||
+          ['refute','cases','sequence'].includes(original.op))return null;
+      const snap=State.snapshot(next),step=structureCopy(original);
+      step.premises=(step.premises||[]).map(r=>{
+        if(!r||r.scope===undefined||r.id===undefined)return r;
+        return refs.get(refKey({kind:r.kind||'prop',scope:r.scope,id:r.id}))||r;
+      });
+      const first=State.nextId(next,'prop'),claims=[];
+      for(const claim of step.claims||[]){
+        const old={kind:'prop',scope:snap.scope,id:claim.id};
+        const known=snap.facts.find(f=>f.kind==='prop'&&
+          Composition.stable(f.content)===Composition.stable(claim.prop));
+        const ref=known?refOf(known,snap.version):
+          {kind:'prop',scope:snap.scope,id:first+claims.length};
+        refs.set(refKey(old),ref);
+        if(!known)claims.push({...claim,id:ref.id});
+      }
+      if(!claims.length)continue;
+      step.claims=claims;
+      let effect;
+      try{ effect=inspect(ctx,next,step); }catch(_){ return null; }
+      if(!effect)return null;
+      next=State.commitChecked(next,effect);
+      if(!next)return null;
+      steps.push(step);
+    }
+    return {state:next,steps};
+  }
+  function* countImplicationProposals(ctx,snap,target,derivedOnly){
+    if(!target||snap.st[target.cell]!==-1)return;
+    const facts=snap.facts.filter(f=>f.kind==='prop'&&f.content?.theory==='count')
+      .sort((a,b)=>Number(b.step?.op==='group-parity.tight')-Number(a.step?.op==='group-parity.tight'));
+    let work=LIAR_IMPLICATION_WORK;
+    for(const fact of facts){
+      const derived=fact.step?.op==='group-parity.tight';
+      if(derivedOnly!==undefined&&derived!==derivedOnly)continue;
+      const b=countContent(fact);
+      const usable=target.value===0?b.side!=='min'&&b.value<=1:
+        b.side!=='max'&&b.value>=b.cells.length-1;
+      if(!usable||!b.cells.includes(target.cell)||b.cells.some(c=>snap.st[c]!==-1))continue;
+      const props=[];
+      for(const cell of b.cells){
+        if(work--<=0)return;
+        if(cell===target.cell)continue;
+        props.push(Composition.implies(
+          {cell,val:target.value===0?1:0},
+          {cell:target.cell,val:target.value}));
+      }
+      if(!props.length)continue;
+      yield {steps:[{kind:'operator',op:'bool.count-implication',args:{},
+        premises:[refOf(fact,snap.version)],
+        claims:props.map((prop,i)=>({id:1+i,prop})),children:[]}]};
+    }
+  }
+  function* transitiveProposals(snap){
+    const facts=snap.facts.filter(f=>f.kind==='prop'&&f.content?.theory==='implication');
+    const known=new Set(facts.map(f=>Composition.stable(f.content))),seen=new Set();
+    let work=LIAR_IMPLICATION_WORK;
+    for(const a of facts)for(const b of facts){
+      if(work--<=0)return;
+      const x=a.content.body,y=b.content.body;
+      if(!x||!y||Composition.stable(x.then)!==Composition.stable(y.when)||
+          x.when.cell===y.then.cell)continue;
+      const prop=Composition.implies(x.when,y.then),key=Composition.stable(prop);
+      if(known.has(key)||seen.has(key))continue;
+      seen.add(key);
+      yield {steps:[{kind:'operator',op:'bool.transitive',args:{},
+        premises:[refOf(a,snap.version),refOf(b,snap.version)],
+        claims:[{id:1,prop}],children:[]}]};
+    }
+  }
+  function* liarCoverProposals(ctx,snap,target){
+    if(!target||target.value!==0||snap.st[target.cell]!==-1)return;
+    const routes=new Map();
+    for(const fact of snap.facts)if(fact.kind==='prop'&&fact.content?.theory==='implication'){
+      const b=fact.content.body;
+      if(b?.when?.val===1&&b?.then?.cell===target.cell&&b.then.val===0&&
+          !routes.has(b.when.cell))routes.set(b.when.cell,fact);
+    }
+    if(!routes.size)return;
+    let work=LIAR_COVER_WORK;
+    for(const source of snap.facts.filter(f=>f.kind==='prop'&&f.content?.theory==='count')){
+      if(work--<=0)return;
+      const b=countContent(source);
+      if(b.side==='max'||b.value<=0||b.cells.some(c=>snap.st[c]!==-1))continue;
+      const inside=b.cells.filter(c=>routes.has(c)),
+        outside=b.cells.filter(c=>!routes.has(c)),
+        value=b.value-outside.length;
+      if(!inside.length||value<=0)continue;
+      const steps=[];
+      let id=1+Math.max(0,...snap.facts.filter(f=>f.kind==='prop'&&f.scope===snap.scope).map(f=>f.id));
+      function add(op,premises,prop){
+        const ref={kind:'prop',scope:snap.scope,id};
+        steps.push({kind:'operator',op,args:{},premises,
+          claims:[{id:id++,prop}],children:[]});
+        return ref;
+      }
+      let floor=refOf(source,snap.version);
+      if(outside.length){
+        const rest=add('count.source',[{kind:'capacity',cells:outside}],
+          Composition.count({cells:outside,side:'max',value:outside.length}));
+        floor=add('count.remainder',[floor,rest],
+          Composition.count({cells:inside,side:'min',value}));
+      }
+      add('bool.cover',[floor,...inside.map(c=>refOf(routes.get(c),snap.version))],
+        Composition.bool(target.cell,0));
+      yield {steps};
+    }
+  }
+  // One bounded forward closure made only of registered/existing atomic
+  // certificates. It is a search proposal, not a new operator: Cases and the
+  // public verifier independently replay every emitted step.
+  function* liarCompositionCandidates(ctx,state,objective,registry){
+    const names=['l.count-source','group-parity.combine','group-parity.tight',
+      'count.compare','bool.difference-implication'];
+    if(ctx?.liar!==true||!objective?.target||
+        state===undefined||names.some(name=>typeof registry?.operators?.[name]?.generate!=='function'))return;
+    const target=objective.target;
+    let next=state,steps=[],work=LIAR_COMPOSITION_WORK;
+    const hitGoal=()=>State.snapshot(next).st[target.cell]===target.value;
+    const commit=proposal=>{
+      const adopted=adoptComposed(ctx,next,proposal,registry);
+      if(!adopted?.steps.length)return false;
+      next=adopted.state;steps.push(...adopted.steps);return true;
+    };
+    const stages=[
+      (c,s)=>registry.operators[names[0]].generate(c,s),
+      (c,s)=>registry.operators[names[1]].generate(c,s),
+      (c,s)=>upperCompositions(c,s,registry),
+      (c,s)=>registry.operators[names[2]].generate(c,s),
+      (c,s)=>registry.operators[names[3]].generate(c,s),
+      (c,s)=>registry.operators[names[4]].generate(c,s)
+    ];
+    for(let pass=0;pass<3&&!hitGoal();pass++){
+      let changed=false;
+      for(const stage of stages){
+        if(work--<=0)return;
+        yield WORK;
+        for(const proposal of stage(ctx,State.snapshot(next))){
+          if(proposal===WORK){yield WORK;continue;}
+          if(work--<=0)return;
+          changed=commit(proposal)||changed;
+        }
+      }
+      if(!changed)break;
+    }
+    function* publishRoutes(derivedOnly){
+      for(const proposal of countImplicationProposals(
+        ctx,State.snapshot(next),target,derivedOnly)){
+        if(work--<=0)return;
+        yield WORK;
+        commit(proposal);
+      }
+      for(let pass=0;pass<3&&!hitGoal();pass++){
+        let changed=false;
+        for(const proposal of transitiveProposals(State.snapshot(next))){
+          if(work--<=0)return;
+          yield WORK;
+          changed=commit(proposal)||changed;
+        }
+        if(!changed)break;
+      }
+      for(const proposal of liarCoverProposals(ctx,State.snapshot(next),target)){
+        if(work--<=0)return;
+        yield WORK;
+        commit(proposal);
+        if(hitGoal())break;
+      }
+    }
+    yield* publishRoutes(true);
+    if(!hitGoal())yield* publishRoutes(false);
+    if(steps.length)yield {steps,provider:'composition',
+      variant:hitGoal()?'liar-count-composition':'liar-forward'};
+  }
   function* implicationFacts(ctx,snap,objective){
     if(!ordinary(ctx)||snap.version!==2)return;
     const facts=snap.facts.filter(f=>f.kind==='prop'&&f.content.theory==='implication'),
@@ -1496,12 +1726,14 @@
     }
     function* proposals(){
       const open=([,recipe])=>recipe(c,snap,objective?.target);
-      const iterators=[discover(c,snap,objective,onlyPartitions),...(!onlyPartitions&&c.outside?[
+      const iterators=[...(!onlyPartitions&&c?.liar?[liarCompositionCandidates(ctx,state,objective,registry),
+        upperCompositions(c,snap,registry)]:[]),...(!onlyPartitions&&c?.quad?
+        [QuadGroupCover.propose(c,snap,objective?.target)]:[]),discover(c,snap,objective,onlyPartitions),...(!onlyPartitions&&c.outside?[
         ...outsideGoalRecipes.early.map(open),mineEdgeCandidates(c,snap,objective?.target,true),...outsideGoalRecipes.afterEdges.map(open),...outsideGoalRecipes.late.map(open)
       ]:[]),...(!onlyPartitions&&!c.outside&&ordinary(c)?[sameStateCandidates(c,snap,objective?.target)]:[]),
         ...(!onlyPartitions&&c.domino?[dominoCapacityCandidates(c,snap,objective?.target)]:[]),
         ...(!onlyPartitions?[uniqueCandidates(c,snap)]:[]),...(!onlyPartitions&&ordinary(c)&&c.clues.length>=3?
-        [clueCombinations(c,snap,objective?.target)]:[]),...(!onlyPartitions&&(c.outside||snap.facts.some(f=>f.content?.theory==='implication'))?[outsideCandidates(c,snap,true)]:[]),...Object.entries(registry.operators).filter(([,op])=>op.generate&&!onlyPartitions)
+        [clueCombinations(c,snap,objective?.target)]:[]),...(!onlyPartitions&&(c.outside||snap.facts.some(f=>f.content?.theory==='implication'))?[outsideCandidates(c,snap,true)]:[]),...Object.entries(registry.operators).filter(([,op])=>op.generate&&!onlyPartitions&&(!op.liarOnly||c?.liar))
         .map(([name,op])=>op.generate(c,snap,objective))];let cursor=0;
       while(iterators.length){const i=cursor++%iterators.length,r=iterators[i].next();
         if(r.done){iterators.splice(i,1);yield WORK;}else yield r.value===WORK||r.value?.steps?r.value:{steps:[r.value],provider:'composition'};}

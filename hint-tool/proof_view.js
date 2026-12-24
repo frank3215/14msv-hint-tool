@@ -51,6 +51,112 @@
     };
   }
 
+  const SCENARIO_COLORS = [
+    { key: 'red', label: '红', value: '#ff453a' },
+    { key: 'green', label: '绿', value: '#30d158' },
+    { key: 'blue', label: '蓝', value: '#0a84ff' },
+  ];
+
+  function scenarioCellList(value, index) {
+    if (Array.isArray(value)) return value.slice();
+    if (value instanceof Set) return [...value];
+    throw new Error(`第${index + 1}种方案的雷位无效`);
+  }
+
+  function normalizeScenarioMines(value) {
+    if (value === undefined) return [];
+    if (!Array.isArray(value))
+      throw new Error('scenarioMines 必须是逐种方案列出的雷位数组');
+    return value.map((entry, index) => {
+      let cells, label = null;
+      if (Array.isArray(entry) || entry instanceof Set) {
+        cells = scenarioCellList(entry, index);
+      } else if (entry && typeof entry === 'object') {
+        const raw = entry.cells ?? entry.mines;
+        cells = scenarioCellList(raw, index);
+        if (entry.label !== undefined && entry.label !== null)
+          label = String(entry.label);
+      } else {
+        throw new Error(`第${index + 1}种方案的雷位无效`);
+      }
+      if (cells.some(cell => !Number.isInteger(cell)))
+        throw new Error(`第${index + 1}种方案含有无效格号`);
+      const sortedCells = cells.slice().sort((a, b) => a - b);
+      if (new Set(sortedCells).size !== sortedCells.length)
+        throw new Error(`第${index + 1}种方案重复列出同一格`);
+      return { number: index + 1, cells: sortedCells, label };
+    });
+  }
+
+  function scenarioDotsConfig(value) {
+    if (value === undefined || value === null || value === false) return null;
+    if (value === true) return {};
+    if (Array.isArray(value)) return { labels: value };
+    if (typeof value === 'object') {
+      if (value.enabled === false) return null;
+      return value;
+    }
+    throw new Error('scenarioDots 必须是布尔值、标签数组或配置对象');
+  }
+
+  function scenarioDotsPlan(proof, state, opts) {
+    const config = scenarioDotsConfig(opts.scenarioDots);
+    if (!config) return null;
+    const scenarios = normalizeScenarioMines(opts.scenarioMines);
+    if (!scenarios.length) return null;
+    const totalCells = proof.N * proof.N;
+    for (const scenario of scenarios) {
+      for (const cell of scenario.cells) {
+        if (cell < 0 || cell >= totalCells)
+          throw new Error(`第${scenario.number}种方案含越界格 ${cell}`);
+        if (baseChar(proof, cell) === 'F' || state[cell] === MINE) continue;
+        if (baseChar(proof, cell) !== '.' || state[cell] !== UNK)
+          throw new Error(`第${scenario.number}种方案不能把已知格 ${cell} 标成候选雷`);
+      }
+    }
+    if (config.labels !== undefined && !Array.isArray(config.labels))
+      throw new Error('scenarioDots.labels 必须是标签数组');
+    if (Array.isArray(config.labels) && config.labels.length !== scenarios.length)
+      throw new Error('scenarioDots.labels 必须与方案数量一致');
+    const labels = scenarios.map((scenario, index) => {
+      let configured = config.labels?.[index];
+      if (configured && typeof configured === 'object') configured = configured.label;
+      const label = scenario.label ?? (configured === undefined || configured === null
+        ? `第${index + 1}种` : String(configured));
+      if (!label.trim()) throw new Error(`第${index + 1}种方案缺少图例编号`);
+      return label;
+    });
+    const boards = [];
+    for (let offset = 0; offset < scenarios.length; offset += SCENARIO_COLORS.length) {
+      const group = scenarios.slice(offset, offset + SCENARIO_COLORS.length)
+        .map((scenario, index) => ({
+          ...scenario,
+          label: labels[scenario.number - 1],
+          color: SCENARIO_COLORS[index],
+        }));
+      const byCell = new Map();
+      for (const scenario of group) {
+        for (const cell of scenario.cells) {
+          if (baseChar(proof, cell) !== '.' || state[cell] !== UNK) continue;
+          if (!byCell.has(cell)) byCell.set(cell, []);
+          byCell.get(cell).push(scenario);
+        }
+      }
+      boards.push({
+        number: boards.length + 1,
+        indices: group.map(scenario => scenario.number),
+        group,
+        byCell,
+      });
+    }
+    return {
+      total: scenarios.length,
+      boards,
+      caption: config.caption ?? config.title ??
+        '圆点表示该颜色方案在该格有雷；同一格可并列多种颜色。',
+    };
+  }
+
   // Render one miniature board figure of `state`.
   function renderFigure(proof, state, opts) {
     opts = opts || {};
@@ -59,6 +165,7 @@
       for (const [cell,val] of proof.displayFacts) if (state[cell] === -1) state[cell] = val;
     }
     const N = proof.N;
+    const scenarioPlan = scenarioDotsPlan(proof, state, opts);
     const evSet = evidenceSet(proof);
     const letters = opts.letters || new Map();
     const clueBadges = opts.clueBadges || new Map();
@@ -205,7 +312,67 @@
       const x=16.5+12.5*(a%N+b%N),y=16.5+12.5*(Math.floor(a/N)+Math.floor(b/N));
       html+=`<span class="pedge-cut" data-from="${a}" data-to="${b}" aria-hidden="true" style="left:${x}px;top:${y}px">×</span>`;
     }
-    return html + '</div>';
+    const mainFigure = html + '</div>';
+    if (!scenarioPlan) return mainFigure;
+
+    const renderScenarioBoard = board => {
+      let boardHtml = `<div class="pfig" style="grid-template-columns:repeat(${N},1fr)">`;
+      for (let i = 0; i < N * N; i++) {
+        const r = Math.floor(i / N), c = i % N;
+        const ch = baseChar(proof, i);
+        const st = state[i];
+        const clue = E.clueValue(ch, proof.wall);
+        let cls = 'pc', txt = '';
+        if (clue >= 0) {
+          txt = proof.wall ? E.wallLabel(clue, true) : String(clue);
+          cls += evSet.has(i) ? ' hl' : ' known';
+          if (proof.wall && clue >= 11) cls += ' wall-segments' + (txt.includes('\n') ? ' wall-stacked' : '');
+        } else if (ch === '?') {
+          txt = '?'; cls += ' q';
+        } else if (ch === 'F') {
+          txt = '⚑'; cls += ' flag';
+        } else if (st === MINE) {
+          txt = '雷'; cls += ' mine';
+        } else if (st === SAFE) {
+          txt = '空'; cls += ' safe';
+        } else {
+          cls += ' blank';
+        }
+        if (opts.targetCell === i) {
+          cls += ' target';
+          if (st === UNK) txt = '!';
+        }
+        if (clue >= 0 && useCells.has(i)) cls += ' use';
+        if (E.mineWeight(r, c, proof.multi) === 2) cls += ' weight-two';
+        let badges = '';
+        if (clueBadges.has(i))
+          badges += `<span class="pbadge c${opts.insetClueBadges || proof.wall ? ' pinset' : ''}">${escHtml(clueBadges.get(i))}</span>`;
+        const marks = board.byCell.get(i);
+        const dots = marks?.length
+          ? `<span class="pscenario-dots" style="position:absolute;right:1px;bottom:1px;display:flex;gap:1px;align-items:center;line-height:0;pointer-events:none;z-index:7">` +
+            marks.map(scenario => `<span class="pscenario-dot" data-scenario="${scenario.number}" data-cell="${i}" data-scenario-color="${scenario.color.key}" aria-label="${escHtml(scenario.color.label)}点：${escHtml(scenario.label)}在此格有雷" style="display:block;width:4px;height:4px;border-radius:50%;background:${scenario.color.value};box-shadow:0 0 0 1px rgba(0,0,0,.6)"></span>`).join('') +
+            '</span>'
+          : '';
+        boardHtml += `<div class="${cls}" style="grid-row:${r + 1};grid-column:${c + 1}">${badges}${escHtml(txt)}${dots}</div>`;
+      }
+      return boardHtml + '</div>';
+    };
+
+    const boardsHtml = scenarioPlan.boards.map(board => {
+      const legend = board.group.map(scenario =>
+        `<span data-scenario-legend="${scenario.number}" style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap">` +
+        `<span aria-hidden="true" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${scenario.color.value};box-shadow:0 0 0 1px rgba(0,0,0,.6)"></span>` +
+        `<span style="color:${scenario.color.value};font-weight:700">${escHtml(scenario.label)}</span></span>`).join('');
+      return `<div class="pscenario-board" data-scenario-board="${board.number}" data-scenario-indices="${board.indices.join(',')}" style="display:flex;flex-direction:column;gap:5px;align-items:flex-start">` +
+        renderScenarioBoard(board) +
+        `<div class="pscenario-legend" style="display:flex;flex-wrap:wrap;gap:3px 8px;max-width:${N * 25 + 11}px;font:600 10.5px/1.4 ui-sans-serif,system-ui,sans-serif">${legend}</div>` +
+        '</div>';
+    }).join('');
+    return `<div class="pscenario-compare" data-scenario-count="${scenarioPlan.total}" data-scenario-boards="${scenarioPlan.boards.length}" style="display:flex;flex-direction:column;gap:7px;align-items:flex-start">` +
+      `<div class="pscenario-original" data-scenario-role="original">${mainFigure}</div>` +
+      `<div class="pscenario-caption" style="max-width:${N * 25 + 11}px;font:600 10.5px/1.4 ui-sans-serif,system-ui,sans-serif;color:#b8c2cc">${escHtml(scenarioPlan.caption)}</div>` +
+      `<div class="pscenario-boards" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start">${boardsHtml}</div>` +
+      '</div>';
   }
 
   function cardHtml(fig, text, cls, footer = '') {
@@ -699,26 +866,36 @@
         };
       },
       dominoPairClueCap({target, partner, clue, need}) {
+        const clueName = r.clue(clue.cell);
+        const targetName = r.cell(target);
+        const partnerName = r.cell(partner);
+        const determined = clue.value - need;
+        const determinedText = determined === 0 ? '周围没有已确定的雷' : `周围已有 ${determined} 颗确定的雷`;
         return {
-          title: `${r.cell(target)}必为空`,
+          title: `${targetName}必为空`,
           text: [
-            `${r.cell(target)}只有${r.cell(partner)}这一个尚未确定的正交邻格，其余正交邻格都已知安全；若${r.cell(target)}是雷，搭档只能是${r.cell(partner)}，两格会一起成为${r.clue(clue.cell)}看到的雷。`,
-            `${r.clue(clue.cell)}扣除已知雷后只剩 ${need} 个名额，容不下这一对新增的雷，所以${r.cell(target)}必为空。`,
+            `${clueName}读数是 ${clue.value}，${determinedText}；它的未知格还要 ${need} 颗雷。`,
+            `${targetName}和${partnerName}都是${clueName}的未知邻格，因此它们不能同时有雷。`,
+            `[D] 每颗雷必须上下左右紧挨着另一颗雷。${targetName}的上下左右除了${partnerName}都已知为空；${partnerName}又不能与${targetName}同时有雷，所以${targetName}必为空。`,
           ],
         };
       },
-      // [D] 搭档集合容量：候选搭档可有 1–3 个，但全部在线索视野内；成对要占两个名额。
+      // [D] 搭档集合规则：候选搭档全部在线索未知格内，这些未知格还要 0 或 1 颗雷。
       dominoPartnerSetCap({target, partners, clue, need}) {
         const P = Array.isArray(partners) && partners.length ? partners : [];
+        const clueName = r.clue(clue.cell);
+        const targetName = r.cell(target);
         const cand = P.length === 1 ? r.cell(P[0]) : r.group(P);
-        const needLine = need === 0
-          ? `${r.clue(clue.cell)}已经没有剩余雷名额`
-          : `${r.clue(clue.cell)}扣除已知雷后只剩 ${need} 个名额`;
+        const determined = clue.value - need;
+        const determinedText = determined === 0 ? '周围没有已确定的雷' : `周围已有 ${determined} 颗确定的雷`;
+        const candCells = P.length === 1 ? cand : `${cand}中的每一格`;
+        const cannotShare = P.length === 1 ? `${cand}不能` : `${candCells}都不能`;
         return {
-          title: `${r.cell(target)}必为空`,
+          title: `${targetName}必为空`,
           text: [
-            `${r.cell(target)}的未知正交邻格是${cand}，其余正交邻格都已知安全；这些格和${r.cell(target)}都在${r.clue(clue.cell)}的视野内。`,
-            `${needLine}，而${r.cell(target)}若为雷，还必须从${cand}中带一个搭档，一次占两个名额，放不下，所以${r.cell(target)}必为空。`,
+            `${clueName}读数是 ${clue.value}，${determinedText}；它的未知格还要 ${need} 颗雷。`,
+            `${targetName}和${candCells}都是${clueName}的未知邻格，因此${cannotShare}与${targetName}同时有雷。`,
+            `[D] 每颗雷必须上下左右紧挨着另一颗雷。${targetName}的上下左右除了${cand}都已知为空；${cannotShare}与${targetName}同时有雷，所以${targetName}必为空。`,
           ],
         };
       },

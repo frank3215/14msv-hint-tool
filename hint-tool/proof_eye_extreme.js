@@ -38,8 +38,13 @@
   }
 
   // Each ray can see at least its initial known-safe cells, and at most all
-  // cells before its first known mine (or its edge). Rebuild geometry here;
-  // ctx.adj, claimed segments and other displayed numbers are never inputs.
+  // cells before its first known mine (or its edge). Let delta be the reading
+  // beyond the clue itself and all four known-safe prefixes. For a ray whose
+  // first unknown cell is followed by at least delta known-safe cells, passing
+  // that unknown cell would see more than delta cells on this ray alone, so
+  // the sight must stop there and the unknown cell is a mine. The old
+  // minimum-reading case is delta = 0. Rebuild geometry here; ctx.adj,
+  // claimed segments and other displayed numbers are never inputs.
   function analyze(ctx, s, clue) {
     const auth = authorized(ctx, s, clue);
     if (!auth) return null;
@@ -50,17 +55,28 @@
       while (high < ray.length && s.st[ray[high]] !== 1) high++;
       minimum += low;
       maximum += high;
+      const end = low < ray.length ? ray[low] : null;
+      const gapSafe = [];
+      if (end !== null && s.st[end] === -1)
+        for (let i = low + 1; i < ray.length && s.st[ray[i]] === 0; i++) gapSafe.push(ray[i]);
       return {
         ray, knownSafe: ray.slice(0, low), visible: ray.slice(0, high),
-        end: low < ray.length ? ray[low] : null,
+        end,
         flag: high < ray.length ? ray[high] : null,
+        gapSafe,
       };
     });
-    const mineCells = auth.value === minimum ? directions
-      .filter(d => d.end !== null && s.st[d.end] === -1).map(d => d.end) : [];
+    const reading = auth.value >= minimum && auth.value <= maximum;
+    const delta = reading ? auth.value - minimum : -1;
+    for (const d of directions) {
+      d.limit = reading ? d.knownSafe.length + delta : null;
+      d.gapMine = reading && d.end !== null && s.st[d.end] === -1 &&
+        d.gapSafe.length >= delta;
+    }
+    const mineCells = directions.filter(d => d.gapMine).map(d => d.end);
     const safeCells = auth.value === maximum ? directions
       .flatMap(d => d.visible.filter(cell => s.st[cell] === -1)) : [];
-    return { clue: auth, minimum, maximum, directions,
+    return { clue: auth, minimum, maximum, delta, directions,
       mineCells: mineCells.sort((a, b) => a - b),
       safeCells: safeCells.sort((a, b) => a - b) };
   }
@@ -71,6 +87,7 @@
       segment.forEach(cell => cells.add(cell));
       const stop = op === OP_END_MINE ? d.end : d.flag;
       if (stop !== null) cells.add(stop);
+      if (op === OP_END_MINE && d.gapMine) d.gapSafe.forEach(cell => cells.add(cell));
     }
     return [...cells].sort((a, b) => a - b).map(cell => ({ cell, val: s.st[cell] }));
   }

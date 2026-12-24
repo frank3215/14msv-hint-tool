@@ -963,6 +963,21 @@
     const model = satModel(facts, { cell: target.cell, val: target.value });
     if (!model) return { ok: false, error: inconsistentBoard };
 
+    // [L] numeric clues are not ordinary counts. The public unified queue may
+    // publish authorized liar-count sources, group parity and count differences;
+    // keep the legacy tactics as a fallback when it finds no checked proof.
+    if (liar && !oneStepOnly && !alternatives && requested?.forceRefutation !== true) {
+      const unified=unifiedClueCounts(ctx,facts,target,requested);
+      if(unified?.node){
+        const node=pruneCandidate(Certificate.pruneDirect(ctx,unified.node)),proof=certify(node,1);
+        if(proof.verified){
+          proof.stats={...proof.stats,unifiedSearch:{...unified.stats,
+            cardLowerBoundReached:nodeComplexity(ctx,facts,node,true,true).steps===1}};
+          return {ok:true,proof,method:'统一算子推导',alternatives:[]};
+        }
+      }
+    }
+
     const mixed = [conn, outside, quad, triple, multi, liar, wall, total != null].filter(Boolean).length >= 2;
     const roundsCount = rule => rule?.type === 'liar-count-chain' && rule.ops.some(op => op.kind === 'count-cell-bound');
     function preferCaseFree(candidate) {
@@ -1339,7 +1354,7 @@
     let unifiedSearch;
     // Q lower groups may give a direct proof even when an old refutation is
     // reported as one argument. Include it in the normal production choice.
-    const preferQuadDirect=quad&&total!=null&&!root.direct&&!requested?.forceRefutation;
+    const preferQuadDirect=quad&&!root.direct&&!requested?.forceRefutation;
     const preferConnDirect=conn&&target.value===SAFE&&!root.direct&&!requested?.forceRefutation;
     if(!specialClues&&(argumentCost(root)>1||preferQuadDirect||preferConnDirect)){
       const result=discoverUnified(preferConnDirect||preferQuadDirect);

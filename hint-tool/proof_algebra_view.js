@@ -2,12 +2,12 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
-      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'));
+      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'));
   } else {
     root.HintProofAlgebraView = factory(root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules,
-      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView);
+      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView) {
+})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView) {
   'use strict';
   const { MINE, SAFE, cellsName, valText, adjacentClues, sameCells } = Core;
   const {
@@ -1038,6 +1038,15 @@
     const checked = (Certificate.inspectProof || Certificate.verifyProof)(proof);
     const trace = checked.trace;
     if (!checked.ok || !trace) throw new Error('树形图卡必须来自已校验的证书：' + (checked.errors || []).join('；'));
+    if(proof.liar===true&&proof.mode==='direct'){
+      const readable=LiarCountView?.render(proof,trace);
+      if(readable){
+        const records=[readable.analysis.anchor.exact,readable.analysis.comparison.difference,
+          readable.analysis.remainder.result,readable.analysis.finish.result];
+        readable.cards.forEach((card,i)=>{card.scope=records[i].entry.scope;card.role='derive';});
+        return {writer:readable.writer,cards:readable.cards};
+      }
+    }
     return checkedTreeCards(proof, trace, treeCountPlan(trace));
   }
 

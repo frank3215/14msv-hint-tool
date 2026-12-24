@@ -1,0 +1,107 @@
+<!--
+  接入 proof-wiki.html：
+  1. 把下面这条目录链接放进现有 nav；
+  2. 把样式与 article 放进 main。所有自定义样式都限于 .l-parity-wiki。
+-->
+<a href="#l-parity-comparison"><small>[L]</small>　独有的两侧仍然一奇一偶</a>
+
+<style>
+  .l-parity-wiki .mini-board span{border:1px solid transparent;border-radius:4px;line-height:1}
+  .l-parity-wiki .l-blue,.l-parity-wiki .mini-board span.l-blue{background:#d9eaff;border-color:#6c9dd2;color:#173f70}
+  .l-parity-wiki .l-orange,.l-parity-wiki .mini-board span.l-orange{background:#ffe2c7;border-color:#d58a4d;color:#743a16}
+  .l-parity-wiki .l-single,.l-parity-wiki .mini-board span.l-single{background:#fff8dc;border-color:#b59a48;color:#4d4216}
+  .l-parity-wiki .l-safe,.l-parity-wiki .mini-board span.l-safe{background:#eef0e7;border-color:#b4bba9;color:#536257}
+  .l-parity-wiki .l-clue,.l-parity-wiki .mini-board span.l-clue{background:#f3d58a;border-color:#b78324;color:#4c3512;font-size:1.1em}
+  .l-parity-wiki .l-target{box-shadow:inset 0 0 0 2px #175944;color:#123f28}
+  .l-parity-wiki .l-compare{max-width:640px;margin:0 auto;display:grid;gap:.55em}
+  .l-parity-wiki .l-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.45em}
+  .l-parity-wiki .l-chip{display:inline-grid;place-items:center;min-width:3.5em;padding:.16em .65em;border:1px solid transparent;border-radius:4px;font-weight:700}
+  .l-parity-wiki .l-note{color:var(--muted,#536257);font-size:.94rem}
+  .l-parity-wiki .l-change{padding:.38em .7em;border-top:1px dashed var(--edge,#c8cdbd);border-bottom:1px dashed var(--edge,#c8cdbd);color:var(--muted,#536257);text-align:center;font-size:.94rem}
+  .l-parity-wiki table{width:100%;max-width:640px;margin:1em auto;border-collapse:collapse;background:#fffdf5}
+  .l-parity-wiki th,.l-parity-wiki td{border:1px solid var(--edge,#c8cdbd);padding:.55em .65em;text-align:center}
+  .l-parity-wiki th{background:#eef3eb;color:#174a39}
+  .l-parity-wiki .l-odd{color:#174a39;font-weight:700}
+  .l-parity-wiki .l-even{color:#80501d;font-weight:700}
+</style>
+
+<article id="l-parity-comparison" class="l-parity-wiki" aria-labelledby="l-parity-comparison-title">
+  <div class="kicker">[L] 说谎计数</div>
+  <h2 id="l-parity-comparison-title">独有的两侧仍然一奇一偶</h2>
+
+  <p class="lead">在 [L] 规则下，线索显示的数字会比周围实际雷数少 1 颗或多 1 颗。因此显示 0 时，按规则周围恰有 1 颗雷；显示 1 时，按规则周围雷数是偶数。</p>
+  <p>下面的比较以<strong>两边原来一奇一偶</strong>为前提：一条线索数到的是蓝区与橙区，另一条线索数到的是橙区与 B。</p>
+
+  <p>下面是一张完整的 3×4 小盘。蓝区含有目标格 A，橙区是两条线索共同看到的未定格，B 是单独一格。右上和右下两格已经翻开，都是安全格。</p>
+  <p><strong>蓝区与 B 合起来有几颗雷？</strong></p>
+
+  <figure class="figure">
+    <div class="mini-board" style="--n:4" role="img" aria-label="三行四列完整小盘。第一行依次是蓝区目标格 A、两个橙区未定格和一个已知安全格；第二行依次是蓝区未定格、显示 0 的 [L] 线索、显示 1 的 [L] 线索、单格 B；第三行依次是蓝区未定格、两个橙区未定格和一个已知安全格。">
+      <span class="unknown l-blue l-target">A</span>
+      <span class="unknown l-orange">·</span>
+      <span class="unknown l-orange">·</span>
+      <span class="open l-safe">空</span>
+      <span class="unknown l-blue">·</span>
+      <span class="open l-clue">0</span>
+      <span class="open l-clue">1</span>
+      <span class="unknown l-single">B</span>
+      <span class="unknown l-blue">·</span>
+      <span class="unknown l-orange">·</span>
+      <span class="unknown l-orange">·</span>
+      <span class="open l-safe">空</span>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i class="l-blue"></i>蓝区（含目标 A）</span>
+      <span><i class="l-orange"></i>橙区（共同格）</span>
+      <span><i class="l-single"></i>单格 B</span>
+      <span><i class="l-clue"></i>[L] 线索</span>
+      <span><i class="lg-safe"></i>已翻开的安全格</span>
+    </div>
+    <figcaption>蓝区里的 A、· 和其余蓝格都未定；橙区的四个 · 也都未定。0 紧邻的全部未定格正好是蓝区与橙区；1 紧邻的全部未定格正好是橙区与 B。</figcaption>
+  </figure>
+
+  <p>先看显示 0 的线索。按 [L]，它周围恰有 1 颗雷；它看到的未定格只有蓝区和橙区，所以<strong>蓝区与橙区合起来有奇数颗雷</strong>。</p>
+  <p>再看显示 1 的线索。按 [L]，它周围雷数是偶数；它看到的未定格只有橙区和 B，所以<strong>橙区与 B 合起来有偶数颗雷</strong>。</p>
+  <p>这两边的奇偶原本一奇一偶。下面把两边共同含有的橙区去掉。</p>
+
+  <figure class="figure">
+    <div class="l-compare" role="img" aria-label="比较图：蓝区加橙区为奇数，橙区加 B 为偶数；去掉共同的橙区后，两边奇偶变化相同，剩下的蓝区与 B 仍然一奇一偶，合起来是奇数。">
+      <div class="l-row">
+        <span class="l-chip l-blue">蓝区</span><b>＋</b>
+        <span class="l-chip l-orange">橙区</span>
+        <span class="l-note">合起来是奇数</span>
+      </div>
+      <div class="l-row">
+        <span class="l-chip l-orange">橙区</span><b>＋</b>
+        <span class="l-chip l-single">B</span>
+        <span class="l-note">合起来是偶数</span>
+      </div>
+      <div class="l-change">共同橙区的雷一样多：减去奇数时两边一起翻转，减去偶数时两边都不变</div>
+      <div class="l-row">
+        <span class="l-chip l-blue">蓝区</span><b>与</b>
+        <span class="l-chip l-single">B</span>
+        <span class="l-note"><strong>仍然一奇一偶 → 合起来是奇数</strong></span>
+      </div>
+    </div>
+    <figcaption>橙区在两边的雷数是同一个数。去掉橙区时，两边同时减掉这个数：若这个数是奇数，两边奇偶一起翻转；若是偶数，两边都不变。原来一奇一偶，去掉后仍然一奇一偶，所以蓝区与 B 合起来仍是奇数。</figcaption>
+  </figure>
+
+  <p>蓝区与橙区合起来只有 1 颗雷，所以蓝区至多有 1 颗雷；B 只有一格，也至多有 1 颗雷。两者合起来至多 2 颗，又已经知道合起来是奇数颗，因此只能是 1 颗。</p>
+  <p><strong>结论：蓝区与 B 合起来恰有一颗雷。</strong></p>
+
+  <h3>一般规律</h3>
+  <p>两个格组含有同一片共同格时，共同格里的雷在两边是同一个数。去掉它时，两边同时减掉同一个数：减去偶数时，两边奇偶都不变；减去奇数时，两边奇偶都翻转。因此，<strong>两边“同奇偶”或“一奇一偶”的关系不会改变</strong>。</p>
+
+  <table>
+    <thead>
+      <tr><th>原来的两边</th><th>去掉共同格以后</th><th>两边独有部分合起来</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><span class="l-odd">奇数</span> 与 <span class="l-even">偶数</span></td><td>仍然一奇一偶</td><td><strong>奇数</strong></td></tr>
+      <tr><td><span class="l-odd">奇数</span> 与 <span class="l-odd">奇数</span></td><td>仍然同奇偶</td><td><strong>偶数</strong></td></tr>
+      <tr><td><span class="l-even">偶数</span> 与 <span class="l-even">偶数</span></td><td>仍然同奇偶</td><td><strong>偶数</strong></td></tr>
+    </tbody>
+  </table>
+
+  <p class="rule">所以，独有部分如果一奇一偶，合起来就是奇数；如果同为奇数或同为偶数，合起来就是偶数。共同区里的雷数不会改变两边“同奇偶”或“一奇一偶”的关系，因为两边的奇偶总是同时不变或同时翻转。</p>
+</article>

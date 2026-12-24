@@ -842,6 +842,46 @@
     };
   }
 
+  function completeScenarioModels(witness) {
+    const models = [];
+    witness.rows.forEach((row, rowIndex) => {
+      row.matches.forEach((match, matchIndex) => {
+        models.push({
+          row: rowIndex + 1,
+          match: matchIndex + 1,
+          cells: sorted([...new Set([...row.cells, ...match.cells])]),
+        });
+      });
+    });
+    return models;
+  }
+
+  function scenarioDotOptions(base, witness, requested) {
+    if (requested === false ||
+        (requested && typeof requested === 'object' && requested.enabled === false))
+      return null;
+    const enabled = requested === true ||
+      (requested && typeof requested === 'object') ||
+      base.N <= 6;
+    if (!enabled || witness.candidates.length > MAX_LAYOUTS) return null;
+    const models = completeScenarioModels(witness);
+    if (!models.length || models.length > MAX_LAYOUTS) return null;
+    if (models.some(model => model.cells.some(cell => base.before[cell] !== UNK)))
+      return null;
+    const multipleMatches = witness.rows.some(row => row.matches.length > 1);
+    const labels = models.map(model => multipleMatches
+      ? `第${model.row}种·接收${model.match}`
+      : `第${model.row}种`);
+    const dots = requested && typeof requested === 'object' ? { ...requested } : {};
+    if (!Array.isArray(dots.labels)) dots.labels = labels;
+    if (!dots.caption && !dots.title)
+      dots.caption = '圆点表示该颜色方案在该格有雷；同一格可并列多种颜色。';
+    return {
+      mines: models.map(model => model.cells),
+      dots,
+    };
+  }
+
   function renderCards(base, proof, presentation, options) {
     const d = presentation.witness;
     const number = Number.isInteger(options.number) ? options.number :
@@ -1060,6 +1100,11 @@
       },
     });
 
+    const scenario = scenarioDotOptions(base, d, options.scenarioDots);
+    if (scenario) {
+      secondCard.opts.scenarioMines = scenario.mines;
+      secondCard.opts.scenarioDots = scenario.dots;
+    }
     const cards = [firstCard, secondCard];
     const htmlProof = {
       N: base.N,
@@ -1128,6 +1173,7 @@
       refs: actualOptions.refs,
       target: actualOptions.target,
       pairBudget: actualOptions.pairBudget,
+      scenarioDots: actualOptions.scenarioDots,
     });
     return shown;
   }

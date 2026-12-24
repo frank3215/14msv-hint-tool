@@ -830,21 +830,25 @@
 <script id="eyeCoreScript" src="eye_core.js?v=1"></script>
 <script id="snakeProofScript" src="snake_proof.js?v=1"></script>
 <script id="snakeCoreScript" src="snake_core.js?v=1"></script>
-<script id="hintEngineScript" src="engine.js?v=19"></script>
+<script id="balanceCoreScript" src="balance_core.js?v=1"></script>
+<script id="hintEngineScript" src="engine.js?v=20"></script>
 <script id="connTheoryScript" src="theory_conn.js?v=2"></script>
 <script id="proofOutsideScript" src="outside_rules.js?v=11"></script>
 <script id="miniSatScript" src="minisat_js.js"></script>
-<script id="hintIhsScript" src="ihs.js?v=17"></script>
+<script id="hintIhsScript" src="ihs.js?v=18"></script>
 <script id="proofShortestScript" src="proof_shortest.js?v=1"></script>
 <script id="proofDominoImplicationScript" src="proof_domino_implication.js?v=1"></script>
 <script id="proofColorDifferenceScript" src="proof_color_difference.js?v=1"></script>
 <script id="proofCrossCountSourceScript" src="proof_cross_count_source.js?v=1"></script>
-<script id="proofEyeExtremeScript" src="proof_eye_extreme.js?v=1"></script>
+<script id="proofEyeExtremeScript" src="proof_eye_extreme.js?v=2"></script>
 <script id="proofEyePrefixScript" src="proof_eye_prefix.js?v=1"></script>
 <script id="proofWall2SimpleScript" src="proof_wall2_simple.js?v=1"></script>
 <script id="proofSnakeLocalScript" src="proof_snake_local.js?v=1"></script>
 <script id="proofDominoPartnerCoverScript" src="proof_domino_partner_cover.js?v=1"></script>
-<script id="proofCompositionScript" src="proof_composition.js?v=28"></script>
+<script id="proofLiarCountSourceScript" src="proof_liar_count_source.js?v=1"></script>
+<script id="proofGroupParityScript" src="proof_group_parity.js?v=1"></script>
+<script id="proofCountDifferenceScript" src="proof_count_difference.js?v=1"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=29"></script>
 <script id="proofCostScript" src="proof_cost.js?v=11"></script>
 <script id="proofStateScript" src="proof_state.js?v=4"></script>
 <script id="proofCountCoreScript" src="count_bounds_core.js?v=4"></script>
@@ -860,23 +864,25 @@
 <script id="crossProofScript" src="cross_proof.js?v=1"></script>
 <script id="proofRulesScript" src="proof_rules.js?v=57"></script>
 <script id="proofWallPlanScript" src="wall_card_plan.js?v=2"></script>
-<script id="proofViewScript" src="proof_view.js?v=75"></script>
+<script id="proofViewScript" src="proof_view.js?v=76"></script>
 <script id="proofWallReadableScript" src="proof_wall_readable.js?v=1"></script>
 <script id="proofWeightedDifferenceScript" src="proof_weighted_difference_view.js?v=1"></script>
 <script id="proofColorDifferenceViewScript" src="proof_color_difference_view.js?v=1"></script>
 <script id="proofCrossCountViewScript" src="proof_cross_count_view.js?v=1"></script>
-<script id="proofOperatorsScript" src="proof_operators.js?v=38"></script>
+<script id="proofQuadGroupCoverScript" src="proof_quad_group_cover.js?v=1"></script>
+<script id="proofOperatorsScript" src="proof_operators.js?v=40"></script>
 <script id="proofCasesScript" src="proof_cases.js?v=7"></script>
-<script id="wallEnumerationViewScript" src="proof_wall_enumeration_view.js?v=1"></script>
+<script id="wallEnumerationViewScript" src="proof_wall_enumeration_view.js?v=2"></script>
 <script id="proofCertificateScript" src="proof_certificate.js?v=50"></script>
 <script id="proofCountScript" src="count_bounds.js?v=52"></script>
-<script id="proofSearchScript" src="proof_search.js?v=90"></script>
-<script id="proofEyeExtremeViewScript" src="proof_eye_extreme_view.js?v=1"></script>
+<script id="proofSearchScript" src="proof_search.js?v=91"></script>
+<script id="proofEyeExtremeViewScript" src="proof_eye_extreme_view.js?v=3"></script>
 <script id="proofEyePrefixViewScript" src="proof_eye_prefix_view.js?v=1"></script>
 <script id="proofWall2SimpleViewScript" src="proof_wall2_simple_view.js?v=1"></script>
 <script id="proofSnakeLocalViewScript" src="proof_snake_local_view.js?v=1"></script>
 <script id="proofDominoPartnerCoverViewScript" src="proof_domino_partner_cover_view.js?v=2"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=136"></script>
+<script id="proofLiarCountViewScript" src="proof_liar_count_view.js?v=1"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=137"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofRenderScript" src="proof_render.js?v=100"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
@@ -2317,6 +2323,7 @@
     ['eyeCoreScript', () => typeof window.HintEyeCore?.clue === 'function'],
     ['snakeProofScript', () => typeof window.HintSnakeProof?.inspectSnake === 'function'],
     ['snakeCoreScript', () => typeof window.HintSnakeCore?.check === 'function'],
+    ['balanceCoreScript', () => typeof window.HintBalanceCore?.check === 'function'],
     ['hintEngineScript', () => typeof window.HintEngine?.solveMax === 'function'],
     ['connTheoryScript', () => typeof window.HintConnTheory?.makeConnTheory === 'function'],
     ['proofOutsideScript',()=>typeof window.HintOutside?.mineGateRegions==='function'],
@@ -2331,6 +2338,9 @@
     ['proofWall2SimpleScript', () => typeof window.HintProofWall2Simple?.analyze === 'function'],
     ['proofSnakeLocalScript', () => typeof window.HintProofSnakeLocal?.analyze === 'function'],
     ['proofDominoPartnerCoverScript', () => typeof window.HintProofDominoPartnerCover?.inspect === 'function'],
+    ['proofLiarCountSourceScript', () => typeof window.HintProofLiarCountSource?.analyze === 'function'],
+    ['proofGroupParityScript', () => !!window.HintProofGroupParity?.extension],
+    ['proofCountDifferenceScript', () => !!window.HintProofCountDifference?.operators],
     ['proofCompositionScript', () => ['implication.outside-mine-gate', 'bool.wall2-zero-safe', 'bool.eye-visible-prefix-safe', 'bool.snake-degree-safe', 'bool.domino-partner-cover-safe']
       .every(op => !!window.HintProofComposition?.registry?.operators[op])],
     ['proofCostScript', () => typeof window.HintProofCost?.fromTrace === 'function'],
@@ -2352,11 +2362,13 @@
     ['proofColorDifferenceViewScript', () => typeof window.HintProofColorDifferenceView?.inspect === 'function'],
     ['proofCrossCountViewScript', () => typeof window.HintProofCrossCountView?.inspect === 'function'],
     ['wallEnumerationViewScript', () => typeof window.HintWallEnumerationView?.inspect === 'function'],
+    ['proofQuadGroupCoverScript', () => typeof window.HintQuadGroupCover?.propose === 'function'],
     ...['Operators', 'Cases', 'Certificate']
       .map(name => ['proof' + name + 'Script', () => !!window['HintProof' + name]]),
     ['proofCountScript', () => typeof window.HintCountBounds?.read === 'function'],
     ...['EyeExtremeView', 'EyePrefixView', 'Wall2SimpleView', 'SnakeLocalView', 'DominoPartnerCoverView']
       .map(name => ['proof' + name + 'Script', () => typeof window['HintProof' + name]?.inspect === 'function']),
+    ['proofLiarCountViewScript', () => typeof window.HintProofLiarCountView?.render === 'function'],
     ...['Search', 'AlgebraView', 'LiarView', 'Render']
       .map(name => ['proof' + name + 'Script', () => !!window['HintProof' + name]]),
     ['proofPropertiesScript',()=>typeof window.HintProperties?.search==='function'],
@@ -3258,8 +3270,8 @@
           const out = await new Promise((resolve,reject) => {
             // These rules require their cores before engine captures its UMD dependencies.
             const workerUrl = board.p || board.e || board.snake ? URL.createObjectURL(new Blob([
-              'importScripts(' + ['wall2_core.js?v=1', 'eye_core.js?v=1', 'snake_proof.js?v=1', 'snake_core.js?v=1',
-                'engine.js?v=19', 'minisat_js.js', 'theory_conn.js?v=2', 'outside_rules.js?v=11', 'ihs.js?v=17']
+              'importScripts(' + ['wall2_core.js?v=1', 'eye_core.js?v=1', 'snake_proof.js?v=1', 'snake_core.js?v=1', 'balance_core.js?v=1',
+                'engine.js?v=20', 'minisat_js.js', 'theory_conn.js?v=2', 'outside_rules.js?v=11', 'ihs.js?v=18']
                 .map(src => JSON.stringify(new URL(src, location.href).href)).join(',') + ');' +
               'self.onmessage=({data})=>{try{self.postMessage(HintIhs.computeHintsJs(data.N,data.rows,data.options));}' +
               'catch(error){self.postMessage({err:error.message});}};'

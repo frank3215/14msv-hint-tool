@@ -42,6 +42,66 @@
     const group = result.length > 1 ? api.group(result) : letter;
     const clue = api.clue(info.clue.cell);
     const lines = [`[E] 数字含线索格自己，沿上、左、下、右只数第一颗雷之前的连续空格。`];
+    const gapProof = mine && info.clue.value > info.minimum;
+    if (gapProof) {
+      // First show every direction's visible known cells, then state how many
+      // cells the forced direction can see at most, and finally why passing
+      // its first unknown cell would exceed that limit.
+      for (let i = 0; i < info.directions.length; i++) {
+        const d = info.directions[i];
+        if (d.gapMine && result.includes(d.end)) continue;
+        if (d.end === null) {
+          lines.push(`${names[i]}方到盘边共 ${d.knownSafe.length} 格` +
+            (d.knownSafe.length ? '，已知全为空。' : '。'));
+        } else if (info.before[d.end] === 1) {
+          const prefix = d.knownSafe.length
+            ? `${names[i]}方紧接数字的 ${d.knownSafe.length} 格已知为空，`
+            : `${names[i]}方`;
+          lines.push(prefix + (d.knownSafe.length ? '再往前是' : '第一格是') +
+            `已知雷${api.letter(d.end)}。`);
+        } else {
+          const head = d.knownSafe.length
+            ? `${names[i]}方紧接数字的 ${d.knownSafe.length} 格已知为空，`
+            : `${names[i]}方`;
+          const next = d.knownSafe.length ? '下一格未定' : '第一格未定';
+          lines.push(head + next + (d.gapSafe.length
+            ? `，后面紧接 ${d.gapSafe.length} 格已知为空。` : '。'));
+        }
+      }
+      for (let i = 0; i < info.directions.length; i++) {
+        const d = info.directions[i];
+        if (!d.gapMine || !result.includes(d.end)) continue;
+        const x = api.letter(d.end);
+        const others = info.directions
+          .map((o, j) => ({ o, j }))
+          .filter(({ o, j }) => j !== i && o.knownSafe.length);
+        const otherSafe = others.reduce((sum, { o }) => sum + o.knownSafe.length, 0);
+        const seen = 1 + otherSafe;
+        const limit = info.clue.value - seen;
+        const otherText = others.length
+          ? `其余方向紧接数字的已知空格（${others.map(({ o, j }) =>
+            `${names[j]}方 ${o.knownSafe.length} 格`).join('、')}）已经先看到 ${otherSafe} 格`
+          : '其余方向紧接数字都没有已知空格';
+        lines.push(`除${names[i]}方外，${otherText}，加上数字自己共 ${seen} 格；` +
+          `${clue}的读数是 ${info.clue.value}，所以${names[i]}方最多只能看 ${limit} 格。`);
+        const total = d.knownSafe.length + 1 + d.gapSafe.length;
+        const beforeText = d.knownSafe.length
+          ? `紧接数字的 ${d.knownSafe.length} 格已知为空，下一格${x}未定，`
+          : `第一格${x}未定，`;
+        const seenText = d.knownSafe.length
+          ? `前面 ${d.knownSafe.length} 格、${x}和后面 ${d.gapSafe.length} 格`
+          : `${x}和后面 ${d.gapSafe.length} 格`;
+        lines.push(`${names[i]}方${beforeText}${x}后面紧接 ${d.gapSafe.length} 格已知为空；` +
+          `视线越过${x}就会看到${seenText}，共 ${total} 格，超过最多能看的 ${limit} 格。` +
+          `所以视线只能在${x}停下，${x}是雷。`);
+      }
+      if (result.length > 1) {
+        lines.push(`${group}中的各格分别是相应方向必须停下的雷，所以${group}全是雷。`);
+        lines.push(`${letter}在这组里，所以${letter}是雷。`);
+      }
+      lines.push(api.wiki('e-known-empty-gap', '已知空格逼出前面的雷'));
+      return { title: `${group}${result.length > 1 ? '全是雷' : '是雷'}`, text: lines };
+    }
     for (let i = 0; i < info.directions.length; i++) {
       const d = info.directions[i];
       if (mine) {

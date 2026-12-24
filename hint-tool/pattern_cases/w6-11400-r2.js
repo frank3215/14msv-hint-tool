@@ -86,6 +86,11 @@ function checkCardSurface(shown, proof, board, expected) {
   assert.equal(first.opts.newCells.size, 0);
   assert.deepEqual([...second.opts.newCells], [board.target.cell]);
   assert.equal(second.after[board.target.cell], board.target.value);
+  assert.deepEqual(Array.from(proof.facts), before, '生成 RGB 图示不能改写证明记录的盘面状态');
+  second.after.forEach((value, cell) => {
+    if (cell !== board.target.cell)
+      assert.equal(value, before[cell], '候选模型不能写入第二张卡的推导状态');
+  });
 
   assert.equal(first.opts.clueBadges.get(d.anchor.cell), badgeOf(proof, d.anchor.cell));
   assert.equal(second.opts.clueBadges.get(d.anchor.cell), badgeOf(proof, d.anchor.cell));
@@ -169,6 +174,41 @@ function checkCardSurface(shown, proof, board, expected) {
         '第二卡漏列了线索②周围相容排法：' + received);
     }
   });
+
+  const expectedModels = d.rows.flatMap(row => row.matches.map(match =>
+    [...new Set([...row.cells, ...match.cells])].sort((a, b) => a - b)));
+  assert.equal(first.opts.scenarioMines, undefined, '第一卡只列源排法，不提前叠加完整模型');
+  assert.deepEqual(second.opts.scenarioMines, expectedModels,
+    'RGB 圆点必须逐一保留全部相容 source/receiver 模型，不能遗漏、合并或新增');
+  assert.equal(second.opts.scenarioDots.labels.length, expectedModels.length);
+  const comparisonBoards = [...shown.html.matchAll(
+    /data-scenario-board="(\d+)" data-scenario-indices="([^"]+)"/g,
+  )].map(match => [match[1], match[2]]);
+  assert.deepEqual(comparisonBoards, expectedModels.length <= 3
+    ? [['1', expectedModels.map((_, index) => index + 1).join(',')]]
+    : [
+        ['1', '1,2,3'],
+        ['2', expectedModels.slice(3).map((_, index) => index + 4).join(',')],
+      ], '每板至多叠红绿蓝3种，第4种必须另图');
+  assert.equal((shown.html.match(/data-scenario-legend="/g) || []).length, expectedModels.length);
+  second.opts.scenarioDots.labels.forEach(label =>
+    assert(shown.html.includes(`>${label}</span>`), `图例漏掉方案说明：${label}`));
+  const scenarioDots = [...shown.html.matchAll(
+    /class="pscenario-dot" data-scenario="(\d+)" data-cell="(\d+)" data-scenario-color="(red|green|blue)"/g,
+  )];
+  const renderedModels = expectedModels.map(() => []);
+  scenarioDots.forEach(match => {
+    const scenario = Number(match[1]);
+    renderedModels[scenario - 1].push(Number(match[2]));
+    assert.equal(match[3], ['red', 'green', 'blue'][(scenario - 1) % 3],
+      '每种方案必须按板内顺序使用红绿蓝');
+  });
+  assert.deepEqual(renderedModels.map(cells => cells.sort((a, b) => a - b)), expectedModels,
+    '每个圆点只对应所属方案的候选雷位');
+  const markedCells = new Set(scenarioDots.map(match => Number(match[2])));
+  for (let cell = 0; cell < before.length; cell++)
+    if (before[cell] !== -1) assert(!markedCells.has(cell), '已知安全格和已知旗不能被画成候选雷');
+  assert(!markedCells.has(board.target.cell), '目标格不能显示成任何模型的候选雷');
 
   assert.equal(shown.text,
     Suite.render(proof, proof.facts, proof.root.steps[0]).text,
@@ -408,6 +448,11 @@ function checkOriginal() {
   assert.match(w6Last, /还要放1颗互不相邻的单雷/);
   assert.match(w6Last, /还能放雷的格子只有J，所以J是雷，其余格全空/);
   checkEvidenceBoundaries(proof, original, before, step);
+  const fallback = Suite.render(proof, before, step, { scenarioDots: false });
+  assert.equal((fallback.html.match(/data-scenario-board=/g) || []).length, 0,
+    '关闭 RGB 后保留原逐行图，不生成叠色板');
+  assert.equal(fallback.text, shown.text, 'RGB 开关不改变已审核的文字理由');
+  assert.equal(fallback.cards.length, 2, 'RGB 开关不改变两张卡的结构');
   return shown;
 }
 
