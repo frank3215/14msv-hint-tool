@@ -4,13 +4,13 @@
     module.exports = factory(require('./engine.js'), require('./count_bounds_core.js'), require('./weighted_counts.js'),
       require('./linear_bounds.js'), require('./mine_rules.js'), require('./liar_counts.js'),
       require('./proof_core.js'), require('./proof_view.js'), require('./proof_algebra_view.js'),
-      require('./proof_liar_view.js'), require('./proof_certificate.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_wall_readable.js'),require('./proof_weighted_difference_view.js'),require('./proof_wall_enumeration_view.js'));
+      require('./proof_liar_view.js'), require('./proof_certificate.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_wall_readable.js'),require('./proof_weighted_difference_view.js'),require('./proof_wall_enumeration_view.js'),require('./proof_triple_fill_groups_view.js'));
   } else {
     root.HintProofRender = factory(root.HintEngine, root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds,
       root.HintMineRules, root.HintLiarCounts, root.HintProofCore, root.HintProofView,
-      root.HintProofAlgebraView, root.HintProofLiarView, root.HintProofCertificate,root.HintWallPositions,root.HintWallGroupCover,root.HintCancellationProof,root.HintCrossProof,root.HintWallReadable,root.HintProofWeightedDifferenceView,root.HintWallEnumerationView);
+      root.HintProofAlgebraView, root.HintProofLiarView, root.HintProofCertificate,root.HintWallPositions,root.HintWallGroupCover,root.HintCancellationProof,root.HintCrossProof,root.HintWallReadable,root.HintProofWeightedDifferenceView,root.HintWallEnumerationView,root.HintProofTripleFillGroupsView);
   }
-})(typeof self !== 'undefined' ? self : this, function (E, Count, Weighted, Linear, MineRules, Liar, Core, View, AlgebraView, LiarView, Certificate, Positions, GroupCover, Cancellation, Cross, WallReadable, WeightedDifference,WallEnumeration) {
+})(typeof self !== 'undefined' ? self : this, function (E, Count, Weighted, Linear, MineRules, Liar, Core, View, AlgebraView, LiarView, Certificate, Positions, GroupCover, Cancellation, Cross, WallReadable, WeightedDifference,WallEnumeration,TripleFillGroupsView) {
   'use strict';
   const {
     MINE, SAFE, UNK, cellName, cellsName, valText, buildAdj, weightedInfo, totalPartitionInfo, quadPackingInfo,
@@ -2668,6 +2668,8 @@ const {xs,ps,reason} = best;
     if (proof && Object.prototype.hasOwnProperty.call(proof, 'version') && proof.version !== 1) {
       return AlgebraView.renderUnifiedProofHtml(proof);
     }
+    const triple=TripleFillGroupsView.render(proof);
+    if(triple)return triple.html;
     const facts = Int8Array.from(proof.facts);
     const target = proof.target;
     const direct = proof.mode === 'direct' || (proof.root && proof.root.direct);
@@ -2774,6 +2776,8 @@ const {xs,ps,reason} = best;
     if (proof && Object.prototype.hasOwnProperty.call(proof, 'version') && proof.version !== 1) {
       return AlgebraView.renderUnifiedProofText(proof);
     }
+    const triple=TripleFillGroupsView.render(proof);
+    if(triple)return triple.text;
     const N = proof.N;
     const cn = (i) => cellName(N, i);
     const target = proof.target;

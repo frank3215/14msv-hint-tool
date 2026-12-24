@@ -1,8 +1,8 @@
 /* Propositions and proof composition. No search, board mutation or UI here. */
 (function(root,factory){
-  if(typeof module==='object'&&module.exports)module.exports=factory(require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_color_difference.js'),require('./proof_cross_count_source.js'),require('./proof_eye_extreme.js'),require('./proof_wall2_simple.js'),require('./proof_snake_local.js'),require('./proof_domino_partner_cover.js'),require('./proof_eye_prefix.js'),require('./proof_liar_count_source.js'),require('./proof_group_parity.js'),require('./proof_count_difference.js'));
-  else root.HintProofComposition=factory(root.HintOutside,root.HintProofDominoImplication,root.HintProofColorDifference,root.HintProofCrossCountSource,root.HintProofEyeExtreme,root.HintProofWall2Simple,root.HintProofSnakeLocal,root.HintProofDominoPartnerCover,root.HintProofEyePrefix,root.HintProofLiarCountSource,root.HintProofGroupParity,root.HintProofCountDifference);
-})(typeof self!=='undefined'?self:this,function(Outside,DominoImplication,ColorDifference,CrossCountSource,EyeExtreme,Wall2Simple,SnakeLocal,DominoPartnerCover,EyePrefix,LiarCountSource,GroupParity,CountDifference){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_color_difference.js'),require('./proof_cross_count_source.js'),require('./proof_eye_extreme.js'),require('./proof_wall2_simple.js'),require('./proof_snake_local.js'),require('./proof_domino_partner_cover.js'),require('./proof_eye_prefix.js'),require('./proof_liar_count_source.js'),require('./proof_group_parity.js'),require('./proof_count_difference.js'),require('./proof_conn_reach_group.js'),require('./proof_weighted_side_comparison.js'));
+  else root.HintProofComposition=factory(root.HintOutside,root.HintProofDominoImplication,root.HintProofColorDifference,root.HintProofCrossCountSource,root.HintProofEyeExtreme,root.HintProofWall2Simple,root.HintProofSnakeLocal,root.HintProofDominoPartnerCover,root.HintProofEyePrefix,root.HintProofLiarCountSource,root.HintProofGroupParity,root.HintProofCountDifference,root.HintProofConnReachGroup,root.HintProofWeightedSideComparison);
+})(typeof self!=='undefined'?self:this,function(Outside,DominoImplication,ColorDifference,CrossCountSource,EyeExtreme,Wall2Simple,SnakeLocal,DominoPartnerCover,EyePrefix,LiarCountSource,GroupParity,CountDifference,ConnReachGroup,WeightedSideComparison){
   'use strict';
   const copy=x=>JSON.parse(JSON.stringify(x));
   const ordered=x=>x&&typeof x==='object'?(Array.isArray(x)?x.map(ordered):
@@ -622,8 +622,8 @@
   for(const api of [LiarCountSource?.operators,GroupParity?.extension?.operators,CountDifference?.operators])
     for(const [name,operator] of Object.entries(api||{}))lOperators[name]=liarOnly(operator);
   const registry=createRegistry({
-    theories:GroupParity?.extension?.theories,
-    operators:lOperators
+    theories:{...GroupParity?.extension?.theories,...WeightedSideComparison?.extension?.theories},
+    operators:{...lOperators,...ConnReachGroup?.operators,...WeightedSideComparison?.operators}
   });
   function normalize(p,s,ctx,r=registry){
     if(!fields(p,['theory','body'])||typeof p.theory!=='string')return null;

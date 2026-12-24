@@ -191,7 +191,7 @@
     if (positive.length > 1) regions.push('蓝区是浅色未定组');
     if (negative.length > 1) regions.push('橙区是深色未定组');
     return '棋盘格按浅、深两色相间排列。' +
-      (regions.length ? regions.join('，') + '。' : '') + '单格组用字母标出。';
+      (regions.length ? regions.join('，') + '。' : '');
   }
 
   function flagWords(api, cells) {
@@ -358,7 +358,9 @@
       (fixedMines > 0 ? '扣去已经确定的雷后，' : '') + `${premiseWords}。`;
     const otherName = boundedPositive ? negativeName : positiveName;
     const capLine = otherName
-      ? `即使${otherName}的 ${parts.other.length} 个未知格全是雷，${boundedName}也至多有 ${bound.value} 颗雷。`
+      ? (parts.other.length === 1
+        ? `${otherName}最多是一颗雷，所以${boundedName}也至多有 ${bound.value} 颗雷。`
+        : `即使${otherName}这 ${parts.other.length} 格全是雷，${boundedName}也至多有 ${bound.value} 颗雷。`)
       : `另一色已经没有未知格，这条颜色差直接给出${boundedName}至多有 ${bound.value} 颗雷。`;
     const resultLine = bound.value === 0
       ? `所以${bound.cells.length === 1 ? `${boundedName}为空` : `${boundedName}全为空`}。`

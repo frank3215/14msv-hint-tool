@@ -4,13 +4,13 @@
     module.exports = factory(require('./engine.js'), require('./minisat_js.js'), require('./theory_conn.js'),
       require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
       require('./mine_rules.js'), require('./liar_counts.js'), require('./proof_core.js'),
-      require('./proof_certificate.js'), require('./proof_rules.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./proof_shortest.js'),require('./proof_cases.js'),require('./proof_cost.js'),require('./proof_operators.js'),require('./outside_rules.js'),require('./proof_composition.js'),require('./cancellation_proof.js'),require('./cross_proof.js'));
+      require('./proof_certificate.js'), require('./proof_rules.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./proof_shortest.js'),require('./proof_cases.js'),require('./proof_cost.js'),require('./proof_operators.js'),require('./outside_rules.js'),require('./proof_composition.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_triple_fill_groups.js'));
   } else {
     root.HintProofSearch = factory(root.HintEngine, root.HintMiniSat, root.HintConnTheory, root.HintCountBoundsCore,
       root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules, root.HintLiarCounts,
-      root.HintProofCore, root.HintProofCertificate, root.HintProofRules,root.HintWallPositions,root.HintWallGroupCover,root.HintProofShortest,root.HintProofCases,root.HintProofCost,root.HintProofOperators,root.HintOutside,root.HintProofComposition,root.HintCancellationProof,root.HintCrossProof);
+      root.HintProofCore, root.HintProofCertificate, root.HintProofRules,root.HintWallPositions,root.HintWallGroupCover,root.HintProofShortest,root.HintProofCases,root.HintProofCost,root.HintProofOperators,root.HintOutside,root.HintProofComposition,root.HintCancellationProof,root.HintCrossProof,root.HintProofTripleFillGroups);
   }
-})(typeof self !== 'undefined' ? self : this, function (E, MS, CT, Count, Weighted, Linear, MineRules, Liar, Core, Certificate, Rules, Positions, GroupCover, Shortest, Cases, Cost, Operators,Outside,Composition, Cancellation, Cross) {
+})(typeof self !== 'undefined' ? self : this, function (E, MS, CT, Count, Weighted, Linear, MineRules, Liar, Core, Certificate, Rules, Positions, GroupCover, Shortest, Cases, Cost, Operators,Outside,Composition, Cancellation, Cross, TripleFillGroups) {
   'use strict';
   const {
     MINE, SAFE, UNK, PATH_SPLIT_BUDGET, buildAdj, parseRows, validRows, validTarget, clueEvidenceError,
@@ -963,10 +963,20 @@
     const model = satModel(facts, { cell: target.cell, val: target.value });
     if (!model) return { ok: false, error: inconsistentBoard };
 
-    // [L] numeric clues are not ordinary counts. The public unified queue may
+    // Count the visible empty positions before legacy proof search. This
+    // composes checked triple sources and the existing remainder relation.
+    if(triple&&!oneStepOnly&&!alternatives&&requested?.forceRefutation!==true){
+      const filled=TripleFillGroups.prove(ctx,facts,target);
+      if(filled){
+        const proof=certify(filled,1);
+        if(proof.verified)return {ok:true,proof,method:'空格已全部落在这些组中',alternatives:[]};
+      }
+    }
+
+    // [L/M] numeric clues are not ordinary counts. The public unified queue may
     // publish authorized liar-count sources, group parity and count differences;
     // keep the legacy tactics as a fallback when it finds no checked proof.
-    if (liar && !oneStepOnly && !alternatives && requested?.forceRefutation !== true) {
+    if ((liar||multi) && !oneStepOnly && !alternatives && requested?.forceRefutation !== true) {
       const unified=unifiedClueCounts(ctx,facts,target,requested);
       if(unified?.node){
         const node=pruneCandidate(Certificate.pruneDirect(ctx,unified.node)),proof=certify(node,1);

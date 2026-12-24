@@ -1,0 +1,104 @@
+<!--
+  给父代理的独立片段：nav 放入可见目录，style 与 article 放入正文。
+  样式全部限于 .c-single-connector-wiki，不改共享 Wiki 文件。
+-->
+<nav aria-label="新增 C 规则目录">
+  <a href="#c-single-connector"><small>[C]</small>　一格须兼顾全部连接</a>
+</nav>
+
+<style>
+  .c-single-connector-wiki{color:#243d32;line-height:1.7}
+  .c-single-connector-wiki .csc-figures{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;justify-content:center}
+  .c-single-connector-wiki .csc-panel{margin:0;max-width:240px}
+  .c-single-connector-wiki .csc-board{display:grid;grid-template-columns:repeat(4,48px);gap:4px;width:max-content;margin:10px auto}
+  .c-single-connector-wiki .csc-cell{display:grid;place-items:center;width:48px;height:48px;box-sizing:border-box;border:1px solid #c2ccc8;border-radius:5px;font:700 17px/1.2 system-ui,sans-serif}
+  .c-single-connector-wiki .csc-known-safe{background:#edf1ef;color:#66756e;font-size:13px}
+  .c-single-connector-wiki .csc-flag{background:#f0d2c9;color:#703328;border-color:#b37162}
+  .c-single-connector-wiki .csc-unknown{background:#dcecff;color:#244b78;border-color:#80a7d2}
+  .c-single-connector-wiki .csc-both{box-shadow:inset 0 0 0 3px #c17928}
+  .c-single-connector-wiki .csc-neighbor{box-shadow:inset 0 0 0 3px #865cac}
+  .c-single-connector-wiki .csc-target{outline:2px solid #406959;outline-offset:1px}
+  .c-single-connector-wiki .csc-derived-safe{background:#d9edda;color:#235b33;border-color:#588c60}
+  .c-single-connector-wiki .csc-panel figcaption{font-size:14px;line-height:1.6}
+  .c-single-connector-wiki .csc-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;margin:14px 0;font-size:14px}
+  .c-single-connector-wiki .csc-key{display:inline-block;width:14px;height:14px;border:1px solid #c2ccc8;border-radius:3px;vertical-align:-2px;margin-right:5px}
+  .c-single-connector-wiki .csc-key-flag{background:#f0d2c9}
+  .c-single-connector-wiki .csc-key-unknown{background:#dcecff}
+  .c-single-connector-wiki .csc-key-derived{background:#d9edda}
+  .c-single-connector-wiki .csc-comparison{max-width:600px;margin:18px auto;padding:12px 16px;border:1px solid #becdc5;border-radius:8px;background:#f8faf7}
+  .c-single-connector-wiki .csc-comparison p{margin:5px 0}
+  .c-single-connector-wiki .csc-orange{color:#8e5315;font-weight:700}
+  .c-single-connector-wiki .csc-purple{color:#70438f;font-weight:700}
+  .c-single-connector-wiki .csc-rule{border-left:4px solid #527763;padding:10px 16px;background:#eef5ee}
+</style>
+
+<article id="c-single-connector" class="c-single-connector-wiki" aria-labelledby="c-single-connector-title">
+  <div class="kicker">[C] 雷的八连通</div>
+  <h2 id="c-single-connector-title">一格须兼顾全部连接</h2>
+  <p>[C] 要求所有雷连成一片：横、竖、斜着相邻都能接上。下面是完整的 4×4 小盘。两面旗是已知雷，灰格全是已知空，只有蓝色的 A、B、C 未确定。<strong>此前已知这三个蓝格合起来至多有两颗雷。</strong>哪个蓝格一定为空？</p>
+
+  <div class="csc-legend" aria-label="图例">
+    <span><i class="csc-key csc-key-flag"></i>已知雷</span>
+    <span><i class="csc-key csc-key-unknown"></i>仍未确定</span>
+    <span><i class="csc-key csc-key-derived"></i>本步推出为空</span>
+  </div>
+  <div class="csc-figures">
+    <figure class="csc-panel">
+      <div class="csc-board" role="img" aria-label="四乘四完整棋盘。格0、2为已知旗；格5为蓝色B、8为蓝色C、12为蓝色A，三格至多两雷；其余十一格已知空。B橙边表示同时邻接两面旗，C紫边表示A的唯一蓝格邻格。">
+        <span class="csc-cell csc-flag" data-cell="0">⚑</span>
+        <span class="csc-cell csc-known-safe" data-cell="1">空</span>
+        <span class="csc-cell csc-flag" data-cell="2">⚑</span>
+        <span class="csc-cell csc-known-safe" data-cell="3">空</span>
+        <span class="csc-cell csc-known-safe" data-cell="4">空</span>
+        <span class="csc-cell csc-unknown csc-both" data-cell="5">B ?</span>
+        <span class="csc-cell csc-known-safe" data-cell="6">空</span>
+        <span class="csc-cell csc-known-safe" data-cell="7">空</span>
+        <span class="csc-cell csc-unknown csc-neighbor" data-cell="8">C ?</span>
+        <span class="csc-cell csc-known-safe" data-cell="9">空</span>
+        <span class="csc-cell csc-known-safe" data-cell="10">空</span>
+        <span class="csc-cell csc-known-safe" data-cell="11">空</span>
+        <span class="csc-cell csc-unknown csc-target" data-cell="12">A ?</span>
+        <span class="csc-cell csc-known-safe" data-cell="13">空</span>
+        <span class="csc-cell csc-known-safe" data-cell="14">空</span>
+        <span class="csc-cell csc-known-safe" data-cell="15">空</span>
+      </div>
+      <figcaption>蓝组至多两雷。橙边 B 同时挨着两面旗；紫边 C 是 A 唯一的蓝格邻格。B、C 仍未定。</figcaption>
+    </figure>
+    <figure class="csc-panel">
+      <div class="csc-board" role="img" aria-label="同一四乘四棋盘的结论图。两面旗及全部已知空不变，B、C仍未确定；格12的A由问号变为绿色空，是本步唯一结论。">
+        <span class="csc-cell csc-flag" data-cell="0">⚑</span>
+        <span class="csc-cell csc-known-safe" data-cell="1">空</span>
+        <span class="csc-cell csc-flag" data-cell="2">⚑</span>
+        <span class="csc-cell csc-known-safe" data-cell="3">空</span>
+        <span class="csc-cell csc-known-safe" data-cell="4">空</span>
+        <span class="csc-cell csc-unknown csc-both" data-cell="5">B ?</span>
+        <span class="csc-cell csc-known-safe" data-cell="6">空</span>
+        <span class="csc-cell csc-known-safe" data-cell="7">空</span>
+        <span class="csc-cell csc-unknown csc-neighbor" data-cell="8">C ?</span>
+        <span class="csc-cell csc-known-safe" data-cell="9">空</span>
+        <span class="csc-cell csc-known-safe" data-cell="10">空</span>
+        <span class="csc-cell csc-known-safe" data-cell="11">空</span>
+        <span class="csc-cell csc-derived-safe csc-target" data-cell="12">A 空</span>
+        <span class="csc-cell csc-known-safe" data-cell="13">空</span>
+        <span class="csc-cell csc-known-safe" data-cell="14">空</span>
+        <span class="csc-cell csc-known-safe" data-cell="15">空</span>
+      </div>
+      <figcaption>没有一格能同时接住 A 和两面旗，因此 A 为空；本图只标出这一步的结论。</figcaption>
+    </figure>
+  </div>
+
+  <p>A 周围没有蓝组以外能经过的格。蓝组至多两雷，A 要连到两面旗，除 A 外最多只有一个蓝格能作连接。这一格必须同时挨着 A 和两面旗。</p>
+  <div class="csc-comparison" aria-label="两个必要邻接集合的比较">
+    <p>蓝组中挨着 A 的格：<span class="csc-purple">C</span>。</p>
+    <p>蓝组中同时挨着两面旗的格：<span class="csc-orange">B</span>。</p>
+    <p>B 与 C 是不同格，两组没有共同格。<strong>A 为空。</strong></p>
+  </div>
+  <p>也可以沿图数必要的连接格：从 A 出去先要经过 C，C 接到两面旗还要经过 B。A、C、B 一共三格，蓝组却至多两颗雷，A 到不了这片雷区。图上的灰格把其他绕路都挡住了。</p>
+
+  <h3>组外有未知格时，同样比较必要的连接</h3>
+  <p>把已知至多两颗未知雷的格组称为 G。暂时允许组外未知格都能经过，让雷路有尽量多的选择；这些未知格仍未确定为雷，也没有被翻开。已知空格始终挡路，全部已知雷始终保留。只移除 G 中尚未确定的格，可以得到若干片可经过的区域。</p>
+  <p>留下其中包含已知雷的区域。每一片中的已知雷都必须连接；这些片在组外已经没有路相接，连接就得借助 G 中的雷。目标 A 位于 G，且没有可经过的组外邻格。</p>
+  <p>G 至多两颗未知雷，所以 A 要接入全部已知雷，除 A 外最多只有一个 G 雷格。A 不能直接挨着组外区域，因此这个剩余格必须同时挨着 A 和每一片含已知雷的区域。逐片找出邻接它们的 G 格，再与 A 的 G 邻格比较，就是所有必要条件的共同格。</p>
+  <p class="csc-rule"><strong>通用结论：</strong>G 至多两颗未知雷，A 在 G 内且没有可经过的组外邻格。若 G 中没有一格同时挨着 A 和每一片含已知雷的区域，则 A 为空。G 可以任意大，含已知雷的区域也可以多于两片。</p>
+  <p>“两颗”在这里有具体作用：A 之外只剩一个格承担连接。三颗雷时，两个格可以分别接住 A 和不同区域，单格没有共同邻接就不足以推出 A 为空。同样，“同时邻接各片的格”只是这一步的单格条件；在其他局面里，两颗不同雷也能接起各片，不能据此把那些单格候选当成已知雷。</p>
+</article>

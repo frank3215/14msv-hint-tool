@@ -2,12 +2,12 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
-      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'));
+      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'),require('./proof_conn_reach_group_view.js'),require('./proof_cancellation_zero_fill_view.js'),require('./proof_outside_neighbor_cover_view.js'),require('./proof_weighted_side_comparison_view.js'));
   } else {
     root.HintProofAlgebraView = factory(root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules,
-      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView);
+      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView,root.HintProofConnReachGroupView,root.HintProofCancellationZeroFillView,root.HintProofOutsideNeighborCoverView,root.HintProofWeightedSideComparisonView);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView) {
+})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView,ConnReachGroupView,CancellationZeroFillView,OutsideNeighborCoverView,WeightedSideComparisonView) {
   'use strict';
   const { MINE, SAFE, cellsName, valText, adjacentClues, sameCells } = Core;
   const {
@@ -1019,7 +1019,13 @@
       const snake=colorEntry&&SnakeLocalView?.handles(colorEntry.step.op)?SnakeLocalView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
       const domino=colorEntry&&DominoPartnerCoverView?.handles(colorEntry.step.op)?
         DominoPartnerCoverView.card(proof,colorEntry,{number:descriptor.number,writer,reference:ref=>reference(ref,descriptor)}):null;
-      const card = domino?.card||snake?.card||prefix?.card||eye?.card||wall2?.card||cross?.card||finish?.card||color?.card||writer.card({ number: descriptor.number, before: descriptor.before, conclusions: descriptor.conclusions,
+      const outside=colorEntry&&OutsideNeighborCoverView?.handles(colorEntry.step.op)?
+        OutsideNeighborCoverView.card(proof,colorEntry,{number:descriptor.number,writer,reference:ref=>reference(ref,descriptor)}):null;
+      const connector=colorEntry&&ConnReachGroupView?.handles(colorEntry.step.op)?
+        ConnReachGroupView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
+      const weightedSide=colorEntry&&WeightedSideComparisonView?.handles(colorEntry.step.op)?
+        WeightedSideComparisonView.render(proof,[colorEntry],{number:descriptor.number,writer}):null;
+      const card = weightedSide?.cards[0]||connector?.card||outside?.card||domino?.card||snake?.card||prefix?.card||eye?.card||wall2?.card||cross?.card||finish?.card||color?.card||writer.card({ number: descriptor.number, before: descriptor.before, conclusions: descriptor.conclusions,
         css: 'punified-card ' + (descriptor.role === 'conflict' || descriptor.role === 'cases-refuted' ? 'pconflict' :
           descriptor.role === 'assumption' ? 'passumption' : descriptor.role === 'lemma' ? 'plemma' : 'pcount-card'),
         describe: api => {
@@ -1051,6 +1057,30 @@
         return {writer:readable.writer,cards:readable.cards};
       }
     }
+    if(proof.mode==='direct'&&trace.steps.every(entry=>!entry.children?.length)){
+      const names=trace.steps.map(entry=>entry.step.op||entry.step.rule?.type);
+      if(proof.multi===true&&names.every(name=>WeightedSideComparisonView.handles(name))){
+        const readable=WeightedSideComparisonView.render(proof,trace);
+        if(readable)return {writer:readable.writer,cards:readable.cards};
+      }
+      // These views consume only the complete checked dependency chain they explain.
+      if(proof.conn===true&&names.at(-1)==='bool.conn-single-connector-safe'&&
+          names.every(name=>['source','count.source','remainder','count.remainder',
+            'clue-unit','bool.conn-single-connector-safe'].includes(name))&&
+          names.filter(name=>name==='bool.conn-single-connector-safe').length===1){
+        const readable=ConnReachGroupView.render(proof,trace);
+        if(readable?.cards.length){
+          readable.items.forEach(item=>{item.card.scope=item.entry.scope;item.card.role='derive';});
+          return {writer:readable.writer,cards:readable.cards};
+        }
+      }
+      if(proof.cancellation===true&&names.length===3&&
+          names[0]==='n.color-balance'&&names[1]==='n.difference-upper-bound'&&names[2]==='remainder'){
+        const readable=CancellationZeroFillView.render(proof,trace);
+        readable.items.forEach(item=>{item.card.scope=item.scope;item.card.role='derive';});
+        return {writer:readable.writer,cards:readable.cards};
+      }
+    }
     return checkedTreeCards(proof, trace, treeCountPlan(trace));
   }
 
@@ -1058,7 +1088,7 @@
     return cards.map(card => {
       const attrs = ` data-proof-scope="${escHtml(card.scope)}" data-proof-title="${escHtml(card.title.replace(/<[^>]*>/g, ''))}"` +
         ` data-proof-tone="${card.role === 'conflict' || card.role === 'cases-refuted' ? 'conflict' : card.role.endsWith('-end') ? 'result' : ''}"`;
-      return writer.html(proof, [card], assumedCells).replace(/^(<div class="[^"]+")/, '$1' + attrs);
+      return writer.html(proof, [card], assumedCells).replace(/^<div\b/, '$&' + attrs);
     }).join('');
   }
 

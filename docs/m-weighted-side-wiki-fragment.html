@@ -1,0 +1,151 @@
+<meta charset="utf-8">
+<!-- 目录链接与 article 一起接入 proof-wiki.html；样式仅作用于本条目。 -->
+<style>
+  .m-side-wiki{color:#24332b;font:16px/1.8 system-ui,sans-serif;max-width:820px;margin:2em auto;padding:0 1em}
+  .m-side-wiki h2{font-size:1.6em;line-height:1.4}.m-side-wiki h3{font-size:1.15em;margin-top:1.7em}
+  .m-side-wiki a{color:#175944}.m-side-wiki .m-kicker{color:#536257;font-size:.9em}
+  .m-side-wiki .m-figures{display:flex;flex-wrap:wrap;gap:1.5em;justify-content:center}
+  .m-side-wiki figure{margin:1em 0;max-width:310px}.m-side-wiki figcaption{font-size:.9em;margin-top:.65em}
+  .m-side-wiki .m-board{border-collapse:separate;border-spacing:4px;margin:auto}
+  .m-side-wiki .m-board td{position:relative;min-width:58px;height:58px;padding:0;text-align:center;vertical-align:middle;border:1px solid #a0a9a2;border-radius:4px;font-size:1.25em;font-weight:650}
+  .m-side-wiki .m-unknown{background:#f3f5f4;color:#24332b}
+  .m-side-wiki .m-double{background:repeating-linear-gradient(135deg,#eef0ec 0,#eef0ec 6px,#cdd2cc 6px,#cdd2cc 9px)}
+  .m-side-wiki .m-shared{outline:2px dashed #68766c;outline-offset:-3px}
+  .m-side-wiki .m-ordinary{box-shadow:inset 0 0 0 3px #2868a1}
+  .m-side-wiki .m-low{box-shadow:inset 0 0 0 3px #b56c18}
+  .m-side-wiki .m-high{box-shadow:inset 0 0 0 3px #805ca7}
+  .m-side-wiki .m-target{outline:3px solid #175944}
+  .m-side-wiki .m-open{background:#e5e9e3;color:#24332b}
+  .m-side-wiki .m-clue{background:#fff5d9;border:2px solid #956018!important}
+  .m-side-wiki .m-safe{background:#f3faf5;color:#175944}
+  .m-side-wiki .m-mine{background:#44382d;color:white}
+  .m-side-wiki .m-board small{position:absolute;right:4px;bottom:1px;font-size:11px}
+  .m-side-wiki .m-legend{font-size:.9em;padding:.6em;background:#f3f5f0}
+  .m-side-wiki .m-rule{border-left:4px solid #175944;background:#f1f5ed;padding:.7em 1em}
+</style>
+<nav class="m-side-wiki" aria-label="M 条目目录">
+  <a href="#m-weighted-side-comparison">[M] 两侧染色格，一边全雷、一边全空</a>
+</nav>
+<article class="m-side-wiki" id="m-weighted-side-comparison" aria-labelledby="m-weighted-side-title">
+  <div class="m-kicker">[M] 多雷计数</div>
+  <h2 id="m-weighted-side-title">两侧染色格，一边全雷、一边全空</h2>
+  <p>在 [M] 规则下，数字看周围八格：普通格里的雷计 1，棋盘上染色格里的雷计 2。
+    <strong>染色格里实际仍只有一颗雷</strong>，只是在线索读数中计两次。空格始终计零。
+    下图用灰斜纹表示游戏里的染色格；彩色边框只强调这次比较的格组，不改变雷的计法。</p>
+
+  <h3>A 是空，D 是雷</h3>
+  <p>这是相邻两条线索周围完整的三行四列局部盘面，左边已到盘边。
+    金框的 ① 读数是 2，② 读数是 4，只有这两条读数参与推导。
+    右下的浅底格是已知安全格；两条线索自己的格子也已知安全。
+    图外的格子都不在这两条线索的八邻范围内。
+    <strong>绿框 A 是雷还是空？紫框 D 呢？</strong></p>
+  <div class="m-figures">
+    <figure>
+      <table class="m-board" data-m-example="before" data-n="6" data-origin-row="1" data-origin-col="0"
+        aria-label="推导前的三行四列盘面：中间一行第二格是线索2，第三格是线索4；左上A和左下问号为橙框染色格，右中D为紫框染色格；左中B与右上C是蓝框普通未知格；中间两列的上下四格是共同未知格">
+        <tbody>
+          <tr>
+            <td data-cell="6" data-state="unknown" class="m-unknown m-double m-low m-target">A</td>
+            <td data-cell="7" data-state="unknown" class="m-unknown m-shared">?</td>
+            <td data-cell="8" data-state="unknown" class="m-unknown m-double m-shared">?</td>
+            <td data-cell="9" data-state="unknown" class="m-unknown m-ordinary">C</td>
+          </tr>
+          <tr>
+            <td data-cell="12" data-state="unknown" class="m-unknown m-ordinary">B</td>
+            <td data-cell="13" data-state="known-safe" class="m-clue">2<small>①</small></td>
+            <td data-cell="14" data-state="known-safe" class="m-clue">4<small>②</small></td>
+            <td data-cell="15" data-state="unknown" class="m-unknown m-double m-high">D</td>
+          </tr>
+          <tr>
+            <td data-cell="18" data-state="unknown" class="m-unknown m-double m-low">?</td>
+            <td data-cell="19" data-state="unknown" class="m-unknown m-shared">?</td>
+            <td data-cell="20" data-state="unknown" class="m-unknown m-double m-shared">?</td>
+            <td data-cell="21" data-state="known-safe" class="m-open">空</td>
+          </tr>
+        </tbody>
+      </table>
+      <figcaption>推导前：问号和 A、B、C、D 都未定。灰虚线的四格由两条线索共同看到；
+        ① 独有左边一列，② 独有右边的 C、D。</figcaption>
+    </figure>
+    <figure>
+      <table class="m-board" data-m-example="after" data-n="6" data-origin-row="1" data-origin-col="0"
+        aria-label="推导后的同一局部盘面：A和左下橙框格已推出为空，D已推出为雷；B和C仍未定但同空同雷；四个共同未知格仍为问号">
+        <tbody>
+          <tr>
+            <td data-cell="6" data-state="derived-safe" class="m-safe m-low m-target">空<small>A</small></td>
+            <td data-cell="7" data-state="unknown" class="m-unknown m-shared">?</td>
+            <td data-cell="8" data-state="unknown" class="m-unknown m-double m-shared">?</td>
+            <td data-cell="9" data-state="unknown" class="m-unknown m-ordinary">?<small>C</small></td>
+          </tr>
+          <tr>
+            <td data-cell="12" data-state="unknown" class="m-unknown m-ordinary">?<small>B</small></td>
+            <td data-cell="13" data-state="known-safe" class="m-clue">2<small>①</small></td>
+            <td data-cell="14" data-state="known-safe" class="m-clue">4<small>②</small></td>
+            <td data-cell="15" data-state="derived-mine" class="m-mine m-high">雷<small>D</small></td>
+          </tr>
+          <tr>
+            <td data-cell="18" data-state="derived-safe" class="m-safe m-low">空</td>
+            <td data-cell="19" data-state="unknown" class="m-unknown m-shared">?</td>
+            <td data-cell="20" data-state="unknown" class="m-unknown m-double m-shared">?</td>
+            <td data-cell="21" data-state="known-safe" class="m-open">空</td>
+          </tr>
+        </tbody>
+      </table>
+      <figcaption>推导后：橙框两格都空，紫框 D 是雷。蓝框 B、C 同为空或同为雷，
+        尚未分别定格；共同的四格也仍未定。这里只显示已推出的事实。</figcaption>
+    </figure>
+  </div>
+  <p class="m-legend">灰斜纹：游戏里的染色未知格，雷计 2。无斜纹未知格：普通格，雷计 1。
+    灰虚线：共同未知格。蓝框：独有普通格。橙框、紫框：两侧独有染色格。
+    浅底“空”：原有安全事实；绿字“空”、深底“雷”：新推出的事实。绿外框标目标 A。</p>
+
+  <h3>B、C 同为空或同为雷</h3>
+  <p>① 和 ② 的读数都是偶数。染色格每颗雷都计 2，染色雷合起来总计偶数；
+    因此两条线索各自看到的<strong>普通雷也都必须是偶数颗</strong>。
+    两条线索共同看到的普通未知格，就是图中上下各一个无斜纹的灰虚线格。
+    每一颗共同普通雷在两条线索里都算一次，对两边雷数奇偶的影响完全相同。
+    略去共同普通格后，左右独有普通格的雷数奇偶仍相同。</p>
+  <p>左边独有普通格只有 B，右边只有 C。单格的雷数为偶数就表示空，为奇数就表示雷。
+    所以相同的奇偶直接说明：<strong>B、C 同为空或同为雷</strong>。
+    这是一条关于两格的关系，已经足够让它们在后续比较中相消，
+    不需要先判断它们各自是雷还是空。</p>
+
+  <h3>D 必须是雷，橙框两格必须为空</h3>
+  <p>两条线索共同看到的四个灰虚线格，每格在两边的计法一样，
+    因而可以一起略去。B、C 都是普通格，又已知同空同雷，对两边的计分也相同，可以一起略去。
+    眼前只剩橙框两格与紫框 D：② 的读数是 4，① 是 2，
+    <strong>右边比左边多计 2。</strong></p>
+  <p>橙框的空格计零，雷只会增加点数，所以左边至少计零。
+    右边比它多计 2，因此 <strong>D 至少要计 2</strong>。
+    右边只有这一格染色格，放一颗雷也最多计 2；
+    至少要计的点数与放雷能计的点数一样多，<strong>D 必须是雷</strong>。
+    D 已经恰好给出两条线索多出来的 2，左边只能计零；
+    两个橙框格里的雷都会计 2，所以<strong>橙框两格全为空，A 为空</strong>。</p>
+
+  <h3>通用前提与结论</h3>
+  <p>两条线索都按 [M] 的八邻计数读取。旁边有已知雷时，先数这些已知雷在线索里计了多少，
+    再看线索还要从未知邻格取得多少点数；已知安全格都计零。
+    两条线索共同看到的同一格，在两边必须按同一个权重计数。
+    以下比较只使用这两条读数、游戏规则和当前作用域内已经确认的雷空事实。</p>
+  <p>共同普通未知格在两边各出现一次，可以略去它们对奇偶的共同影响。
+    染色雷总计偶数，所以两边剩余点数的奇偶关系，就是两侧独有普通格的雷数奇偶关系。
+    若每侧至多一个独有普通格，剩余点数奇偶相同意味着两格同空同雷；
+    奇偶不同则意味着两格一雷一空。
+    <strong>这里用于继续相消的是“同空同雷”这一方向</strong>。</p>
+  <p>有两种更短的情况：两侧都没有独有普通未知格时，直接比较染色格；
+    合起来只剩一个独有普通未知格且雷数为偶数时，这一格已是空，计零，也可以略去。
+    每侧至多一个的限制有数学理由：普通格更多时，相同奇偶不能保证两边雷数相同，
+    因而不能只凭奇偶继续相消。</p>
+  <p class="m-rule">略去共同未知格及贡献相同的普通格后，
+    将剩余点数较大的一边称为高侧，另一边称为低侧。
+    若高侧比低侧多要的点数，恰好等于高侧独有染色格全放雷时能计的点数，
+    则低侧至少计零，逼得高侧至少计这么多；高侧全放雷也最多计这么多，
+    所以<strong>高侧独有染色格全是雷</strong>。
+    高侧已经恰好给出两边多出的点数，低侧计零，
+    所以<strong>低侧独有染色格全为空</strong>。</p>
+  <p>线索位置、棋盘大小、共同格数量、两侧染色格数量与读数都可以变化。
+    高侧可以有多格：例如两格染色格全放雷计 4，而两侧恰好多计 4，
+    同一上下界说明高侧两格都必须放雷，低侧全空。
+    图中 D 为雷与橙框全空，正是这一条结论在两个方向上的同时呈现；
+    不需要额外数字读数或全盘总雷数。</p>
+</article>

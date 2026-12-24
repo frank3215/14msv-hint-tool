@@ -14,10 +14,14 @@ const Certificate = require('./proof_certificate.js');
 const { inspectWeightedCapacity } = require('./proof_algebra_view.js');
 const WeightedDifference = require('./proof_weighted_difference_view.js');
 const WallEnumeration = require('./proof_wall_enumeration_view.js');
+const ConnReachGroupView = require('./proof_conn_reach_group_view.js');
+const CancellationZeroFillView = require('./proof_cancellation_zero_fill_view.js');
+const OutsideNeighborCoverView = require('./proof_outside_neighbor_cover_view.js');
+const WeightedSideComparisonView = require('./proof_weighted_side_comparison_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 2;
+const CARD_METRIC_RENDERER_VERSION = 3;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -990,6 +994,26 @@ function auditProof(input, result) {
     inspectWeightedCapacity(proof,record.traceEntry.before,record.step)));
   const differenceRecords=new Set(records.filter(record=>
     WeightedDifference.inspect(proof,record.traceEntry.before,record.step)));
+  // Approve only the checked relation that has a matching readable view.
+  // No operator name alone exempts a proof from the evidence/text audit.
+  const readableRecords=new Set();
+  const readableViews=[ConnReachGroupView,OutsideNeighborCoverView];
+  for(const record of records){
+    for(const view of readableViews){
+      if(!view.handles(record.name))continue;
+      try{if(view.inspect(proof,record.traceEntry))readableRecords.add(record);}catch(_){}
+    }
+    if(WeightedSideComparisonView.handles(record.name)){
+      try{if(WeightedSideComparisonView.inspect(proof,[record.traceEntry]))readableRecords.add(record);}catch(_){}
+    }
+  }
+  if(proof.mode==='direct'&&proof.cancellation===true&&records.length===3&&
+      records[0].name==='n.color-balance'&&records[1].name==='n.difference-upper-bound'&&records[2].name==='remainder'){
+    try{
+      const shown=CancellationZeroFillView.render(proof,records.map(record=>record.traceEntry));
+      if(shown?.cards.length===3)records.forEach(record=>readableRecords.add(record));
+    }catch(_){}
+  }
   const usedOperators = uniq(records.map(record => record.name));
   const assumptions = [];
   const flags = ['formal-verified', 'evidence-boundary-verified'];
@@ -1099,6 +1123,10 @@ function auditProof(input, result) {
 
   for (const record of records) {
     const { name, step, rule, traceEntry } = record;
+    if(readableRecords.has(record)){
+      flags.push('checked-readable-relation:'+name);
+      continue;
+    }
     if(capacityRecords.has(record)){
       flags.push('weighted-capacity-direct');
       continue;
@@ -1282,7 +1310,7 @@ function auditProof(input, result) {
     });
   }
 
-  const nonSimple = records.filter(record => !SIMPLE_OPERATORS.has(record.name)&&!capacityRecords.has(record)&&!differenceRecords.has(record));
+  const nonSimple = records.filter(record => !SIMPLE_OPERATORS.has(record.name)&&!capacityRecords.has(record)&&!differenceRecords.has(record)&&!readableRecords.has(record));
   const nestedChildren = records.some(record =>
     Array.isArray(record.traceEntry.children) && record.traceEntry.children.length > 0);
   if (nestedChildren || nonSimple.length || textAudit.enumeration) {

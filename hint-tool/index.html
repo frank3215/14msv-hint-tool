@@ -848,7 +848,9 @@
 <script id="proofLiarCountSourceScript" src="proof_liar_count_source.js?v=1"></script>
 <script id="proofGroupParityScript" src="proof_group_parity.js?v=1"></script>
 <script id="proofCountDifferenceScript" src="proof_count_difference.js?v=1"></script>
-<script id="proofCompositionScript" src="proof_composition.js?v=29"></script>
+<script id="proofConnReachGroupScript" src="proof_conn_reach_group.js?v=1"></script>
+<script id="proofWeightedSideComparisonScript" src="proof_weighted_side_comparison.js?v=1"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=31"></script>
 <script id="proofCostScript" src="proof_cost.js?v=11"></script>
 <script id="proofStateScript" src="proof_state.js?v=4"></script>
 <script id="proofCountCoreScript" src="count_bounds_core.js?v=4"></script>
@@ -867,24 +869,31 @@
 <script id="proofViewScript" src="proof_view.js?v=77"></script>
 <script id="proofWallReadableScript" src="proof_wall_readable.js?v=1"></script>
 <script id="proofWeightedDifferenceScript" src="proof_weighted_difference_view.js?v=1"></script>
-<script id="proofColorDifferenceViewScript" src="proof_color_difference_view.js?v=1"></script>
+<script id="proofColorDifferenceViewScript" src="proof_color_difference_view.js?v=2"></script>
 <script id="proofCrossCountViewScript" src="proof_cross_count_view.js?v=1"></script>
 <script id="proofQuadGroupCoverScript" src="proof_quad_group_cover.js?v=1"></script>
-<script id="proofOperatorsScript" src="proof_operators.js?v=40"></script>
+<script id="proofCancellationZeroFillScript" src="proof_cancellation_zero_fill.js?v=1"></script>
+<script id="proofOperatorsScript" src="proof_operators.js?v=41"></script>
 <script id="proofCasesScript" src="proof_cases.js?v=7"></script>
 <script id="wallEnumerationViewScript" src="proof_wall_enumeration_view.js?v=2"></script>
 <script id="proofCertificateScript" src="proof_certificate.js?v=50"></script>
 <script id="proofCountScript" src="count_bounds.js?v=52"></script>
-<script id="proofSearchScript" src="proof_search.js?v=91"></script>
+<script id="proofTripleFillGroupsScript" src="proof_triple_fill_groups.js?v=1"></script>
+<script id="proofSearchScript" src="proof_search.js?v=93"></script>
 <script id="proofEyeExtremeViewScript" src="proof_eye_extreme_view.js?v=3"></script>
 <script id="proofEyePrefixViewScript" src="proof_eye_prefix_view.js?v=1"></script>
 <script id="proofWall2SimpleViewScript" src="proof_wall2_simple_view.js?v=1"></script>
 <script id="proofSnakeLocalViewScript" src="proof_snake_local_view.js?v=1"></script>
 <script id="proofDominoPartnerCoverViewScript" src="proof_domino_partner_cover_view.js?v=2"></script>
 <script id="proofLiarCountViewScript" src="proof_liar_count_view.js?v=1"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=138"></script>
+<script id="proofConnReachGroupViewScript" src="proof_conn_reach_group_view.js?v=1"></script>
+<script id="proofCancellationZeroFillViewScript" src="proof_cancellation_zero_fill_view.js?v=1"></script>
+<script id="proofOutsideNeighborCoverViewScript" src="proof_outside_neighbor_cover_view.js?v=2"></script>
+<script id="proofWeightedSideComparisonViewScript" src="proof_weighted_side_comparison_view.js?v=3"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=141"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
-<script id="proofRenderScript" src="proof_render.js?v=100"></script>
+<script id="proofTripleFillGroupsViewScript" src="proof_triple_fill_groups_view.js?v=1"></script>
+<script id="proofRenderScript" src="proof_render.js?v=101"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
 <script id="proofMainScript" src="prover.js?v=76"></script>
 <script src="replay.js?v=12"></script>
@@ -2339,6 +2348,15 @@
     ['proofSnakeLocalScript', () => typeof window.HintProofSnakeLocal?.analyze === 'function'],
     ['proofDominoPartnerCoverScript', () => typeof window.HintProofDominoPartnerCover?.inspect === 'function'],
     ['proofLiarCountSourceScript', () => typeof window.HintProofLiarCountSource?.analyze === 'function'],
+    ['proofConnReachGroupScript', () => !!window.HintProofConnReachGroup?.operators],
+    ['proofCancellationZeroFillScript', () => typeof window.HintProofCancellationZeroFill?.propose === 'function'],
+    ['proofTripleFillGroupsScript', () => typeof window.HintProofTripleFillGroups?.prove === 'function'],
+    ['proofConnReachGroupViewScript', () => typeof window.HintProofConnReachGroupView?.render === 'function'],
+    ['proofCancellationZeroFillViewScript', () => typeof window.HintProofCancellationZeroFillView?.render === 'function'],
+    ['proofOutsideNeighborCoverViewScript', () => typeof window.HintProofOutsideNeighborCoverView?.card === 'function'],
+    ['proofTripleFillGroupsViewScript', () => typeof window.HintProofTripleFillGroupsView?.render === 'function'],
+    ['proofWeightedSideComparisonScript', () => !!window.HintProofWeightedSideComparison?.operators],
+    ['proofWeightedSideComparisonViewScript', () => typeof window.HintProofWeightedSideComparisonView?.render === 'function'],
     ['proofGroupParityScript', () => !!window.HintProofGroupParity?.extension],
     ['proofCountDifferenceScript', () => !!window.HintProofCountDifference?.operators],
     ['proofCompositionScript', () => ['implication.outside-mine-gate', 'bool.wall2-zero-safe', 'bool.eye-visible-prefix-safe', 'bool.snake-degree-safe', 'bool.domino-partner-cover-safe']
