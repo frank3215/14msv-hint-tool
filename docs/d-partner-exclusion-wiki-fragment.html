@@ -1,0 +1,57 @@
+<nav aria-label="D 搭档关系目录项">
+  <a href="#domino-known-mine-contact"><small>[D]</small>　贴着已知雷的两格不能同为雷</a>
+  <a href="#domino-partner-exclusion"><small>[D]</small>　A 的搭档只能是 B，旁格不能与 A 同为雷</a>
+</nav>
+<style>
+  .dpe-example{display:flex;flex-wrap:wrap;justify-content:center;gap:1.5em;margin:1em 0}
+  .dpe-example figure{margin:0;max-width:20em;text-align:center}
+  .dpe-board{display:grid;grid-template-columns:repeat(3,3em);gap:3px;background:transparent;padding:3px;width:max-content;margin:.8em auto}
+  .dpe-board span{display:grid;place-items:center;height:3em;background:#e6ebee;font-weight:700}
+  .dpe-board .dpe-mine{background:#58452e;color:#fff}
+  .dpe-board .dpe-pair{background:#fde7cb;box-shadow:inset 0 0 0 2px #b47435}
+  .dpe-board .dpe-partner{background:#d7e7f9;box-shadow:inset 0 0 0 2px #557da9}
+  .dpe-board .dpe-gap{visibility:hidden}
+  .dpe-relation{padding:.4em .7em;background:#edf3e8;border-left:3px solid #51775d}
+  .dpe-caption{font-size:.9em;color:#53665b}
+</style>
+<article id="domino-known-mine-contact" aria-labelledby="domino-known-mine-contact-title">
+  <div class="kicker">[D] 多米诺 · 已知雷旁的相邻格</div>
+  <h2 id="domino-known-mine-contact-title">贴着已知雷的两格不能同为雷</h2>
+  <p>[D] 要求每颗雷恰好有一个上下左右相邻的雷搭档，斜着相邻不算。下面只截出三个横向相邻的格子；深色“雷”已经插旗，A、B 都还未翻开。为什么橙框两格不能同为雷？</p>
+  <div class="dpe-example">
+    <figure>
+      <div class="dpe-board" role="img" aria-label="三个横向相邻的局部格：已知雷、未定 A、未定 B。A 与已知雷相邻；A、B 用同一橙框强调。">
+        <span class="dpe-mine">雷</span><span class="dpe-pair">A</span><span class="dpe-pair">B</span>
+      </div>
+      <figcaption class="dpe-caption">橙框两格合起来至多有一颗雷；没有把其中哪格单独定为雷或空。</figcaption>
+    </figure>
+  </div>
+  <p>A 是雷时，它身旁这颗已知雷就是它的唯一搭档。B 也与 A 相邻，不能再成为第二个雷搭档。因此 A 是雷时 B 必为空，<strong>A、B 不能同为雷</strong>。</p>
+  <p>这条结论不要求先确定 A。A 仍然可能为空，所以不能把“它是雷时的搭档”写成“A 已经有了搭档”。图外还有哪些格、已知雷最终与谁配对，都不影响这一步。</p>
+  <p class="rule">两个未定格上下左右相邻，其中一个还上下左右贴着另一颗已知雷，这两个未定格就至多有一颗雷。横排、竖排或转弯都一样；只有斜着相邻时，这条关系不成立。</p>
+</article>
+<article id="domino-partner-exclusion" aria-labelledby="domino-partner-exclusion-title">
+  <div class="kicker">[D] 多米诺 · 已经推出的搭档关系</div>
+  <h2 id="domino-partner-exclusion-title">A 的搭档只能是 B，旁格不能与 A 同为雷</h2>
+  <p>[D] 中每颗雷只有一个上下左右相邻的雷搭档。这里的已知条件是：A、B 上下左右相邻，而且前面的推导已经说明，<strong>A 是雷时，B 也一定是雷</strong>。A、B 本身都还未定，不能给它们直接插旗。</p>
+  <p>下面只画与这条关系有关的局部格。橙框 A、C 为什么不能同为雷？两图的已知条件相同，C 分别挨着搭档两端。</p>
+  <div class="dpe-example">
+    <figure>
+      <div class="dpe-board" style="grid-template-columns:repeat(2,3em)" role="img" aria-label="局部上排为未定 A、未定 B。未定 C 在 A 正下方。A、C 共用橙色强调，B 为蓝色。已知关系是 A 为雷时 B 也为雷。">
+        <span class="dpe-pair">A</span><span class="dpe-partner">B</span>
+        <span class="dpe-pair">C</span><span class="dpe-gap"></span>
+      </div>
+      <figcaption class="dpe-caption">C 挨着 A。橙框两格不能同为雷。</figcaption>
+    </figure>
+    <figure>
+      <div class="dpe-board" role="img" aria-label="三个横向相邻的未定格 A、B、C。A、C 共用橙色强调，B 为蓝色。已知关系是 A 为雷时 B 也为雷。">
+        <span class="dpe-pair">A</span><span class="dpe-partner">B</span><span class="dpe-pair">C</span>
+      </div>
+      <figcaption class="dpe-caption">C 挨着 B。橙框两格同样不能同为雷。</figcaption>
+    </figure>
+  </div>
+  <p class="dpe-relation">两图共有的已知关系：A 是雷时，B 也是雷。图中的字母只标未定格，不表示已经插旗。</p>
+  <p>A 是雷时，B 也有雷；两格互相成为唯一搭档。挨着 A 或 B 的 C 都不能再有雷，否则会多出一个搭档。因此 <strong>A 是雷时 C 必为空，A、C 合起来至多有一颗雷</strong>。</p>
+  <p>B 是雷时却不一定要与 A 配对：A 可能为空，B 可能有别的搭档。因此这一步只排除 A、C 同为雷，不能照搬成“B、C 也不能同为雷”。</p>
+  <p class="rule">A 是雷就带出相邻的 B 为雷，这一条件关系可以来自数字、已证明的格组雷数或前面的推导。只要关系已经成立，A、B 两端其余任意正交邻格 C 都不能与 A 同为雷；C 的位置和条件关系的来源不必固定。图外的格子不必先定值。</p>
+</article>

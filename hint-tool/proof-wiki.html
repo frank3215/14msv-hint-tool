@@ -70,7 +70,8 @@
     <a href="#conn-gate-quota"><small>[C]</small>　窄口与重叠通道</a>
     <a href="#c-single-connector"><small>[C]</small>　一格须兼顾全部连接</a>
     <a href="#domino-partner-capacity"><small>[D]</small>　搭档唯一与三格块至多两雷</a>
-    <a href="#domino-partner-starvation" style="margin-inline-start:1.5em;font-size:.9em">贴着一颗已知雷的相邻两格，不能同为雷</a>
+    <a href="#domino-known-mine-contact"><small>[D]</small>　贴着已知雷的两格不能同为雷</a>
+    <a href="#domino-partner-exclusion"><small>[D]</small>　A 的搭档只能是 B，旁格不能与 A 同为雷</a>
     <a href="#domino-only-partner"><small>[D]</small>　金格 X 是雷时，右邻 Y 也是雷</a>
     <a href="#domino-shared-partner"><small>[D]</small>　共享搭档候选：T 必为空</a>
     <a href="#domino-path-shield"><small>[D]</small>　路径护盾（待数学审核）</a>
@@ -87,6 +88,7 @@
     <a href="#n-color-network"><small>[N]</small>　多出的同色格必为空</a>
     <a href="#p-zero"><small>[P]</small>　零组线索周围全为空</a>
     <a href="#p-odd-open-arc"><small>[P]</small>　开弧上的雷空交替</a>
+    <a href="#p-arc-max-saturation"><small>[P]</small>　奇数段形成最多雷组时雷空交替</a>
     <a href="#s-degree-safe"><small>[S]</small>　两个雷邻旁的其余格为空</a>
     <a href="#s-only-partner"><small>[S]</small>　唯一的正交搭档是雷</a>
     <a href="#x-cross-line"><small>[X]</small>　十字线零、满额与共有臂段</a>
@@ -660,7 +662,61 @@
       <p class="rule">三种直接关系分别见 <a href="#domino-only-partner">金格 X 是雷时，右邻 Y 也是雷</a>、<a href="#domino-shared-partner">共享搭档候选：T 必为空</a> 和 <a href="#domino-quota-overflow">两条线索共有的格不够时，出口必为雷</a>。</p>
     </article>
 
-<article id="domino-only-partner" aria-labelledby="domino-only-partner-title">
+<style>
+  .dpe-example{display:flex;flex-wrap:wrap;justify-content:center;gap:1.5em;margin:1em 0}
+  .dpe-example figure{margin:0;max-width:20em;text-align:center}
+  .dpe-board{display:grid;grid-template-columns:repeat(3,3em);gap:3px;background:transparent;padding:3px;width:max-content;margin:.8em auto}
+  .dpe-board span{display:grid;place-items:center;height:3em;background:#e6ebee;font-weight:700}
+  .dpe-board .dpe-mine{background:#58452e;color:#fff}
+  .dpe-board .dpe-pair{background:#fde7cb;box-shadow:inset 0 0 0 2px #b47435}
+  .dpe-board .dpe-partner{background:#d7e7f9;box-shadow:inset 0 0 0 2px #557da9}
+  .dpe-board .dpe-gap{visibility:hidden}
+  .dpe-relation{padding:.4em .7em;background:#edf3e8;border-left:3px solid #51775d}
+  .dpe-caption{font-size:.9em;color:#53665b}
+</style>
+<article id="domino-known-mine-contact" aria-labelledby="domino-known-mine-contact-title">
+  <div class="kicker">[D] 多米诺 · 已知雷旁的相邻格</div>
+  <h2 id="domino-known-mine-contact-title">贴着已知雷的两格不能同为雷</h2>
+  <p>[D] 要求每颗雷恰好有一个上下左右相邻的雷搭档，斜着相邻不算。下面只截出三个横向相邻的格子；深色“雷”已经插旗，A、B 都还未翻开。为什么橙框两格不能同为雷？</p>
+  <div class="dpe-example">
+    <figure>
+      <div class="dpe-board" role="img" aria-label="三个横向相邻的局部格：已知雷、未定 A、未定 B。A 与已知雷相邻；A、B 用同一橙框强调。">
+        <span class="dpe-mine">雷</span><span class="dpe-pair">A</span><span class="dpe-pair">B</span>
+      </div>
+      <figcaption class="dpe-caption">橙框两格合起来至多有一颗雷；没有把其中哪格单独定为雷或空。</figcaption>
+    </figure>
+  </div>
+  <p>A 是雷时，它身旁这颗已知雷就是它的唯一搭档。B 也与 A 相邻，不能再成为第二个雷搭档。因此 A 是雷时 B 必为空，<strong>A、B 不能同为雷</strong>。</p>
+  <p>这条结论不要求先确定 A。A 仍然可能为空，所以不能把“它是雷时的搭档”写成“A 已经有了搭档”。图外还有哪些格、已知雷最终与谁配对，都不影响这一步。</p>
+  <p class="rule">两个未定格上下左右相邻，其中一个还上下左右贴着另一颗已知雷，这两个未定格就至多有一颗雷。横排、竖排或转弯都一样；只有斜着相邻时，这条关系不成立。</p>
+</article>
+<article id="domino-partner-exclusion" aria-labelledby="domino-partner-exclusion-title">
+  <div class="kicker">[D] 多米诺 · 已经推出的搭档关系</div>
+  <h2 id="domino-partner-exclusion-title">A 的搭档只能是 B，旁格不能与 A 同为雷</h2>
+  <p>[D] 中每颗雷只有一个上下左右相邻的雷搭档。这里的已知条件是：A、B 上下左右相邻，而且前面的推导已经说明，<strong>A 是雷时，B 也一定是雷</strong>。A、B 本身都还未定，不能给它们直接插旗。</p>
+  <p>下面只画与这条关系有关的局部格。橙框 A、C 为什么不能同为雷？两图的已知条件相同，C 分别挨着搭档两端。</p>
+  <div class="dpe-example">
+    <figure>
+      <div class="dpe-board" style="grid-template-columns:repeat(2,3em)" role="img" aria-label="局部上排为未定 A、未定 B。未定 C 在 A 正下方。A、C 共用橙色强调，B 为蓝色。已知关系是 A 为雷时 B 也为雷。">
+        <span class="dpe-pair">A</span><span class="dpe-partner">B</span>
+        <span class="dpe-pair">C</span><span class="dpe-gap"></span>
+      </div>
+      <figcaption class="dpe-caption">C 挨着 A。橙框两格不能同为雷。</figcaption>
+    </figure>
+    <figure>
+      <div class="dpe-board" role="img" aria-label="三个横向相邻的未定格 A、B、C。A、C 共用橙色强调，B 为蓝色。已知关系是 A 为雷时 B 也为雷。">
+        <span class="dpe-pair">A</span><span class="dpe-partner">B</span><span class="dpe-pair">C</span>
+      </div>
+      <figcaption class="dpe-caption">C 挨着 B。橙框两格同样不能同为雷。</figcaption>
+    </figure>
+  </div>
+  <p class="dpe-relation">两图共有的已知关系：A 是雷时，B 也是雷。图中的字母只标未定格，不表示已经插旗。</p>
+  <p>A 是雷时，B 也有雷；两格互相成为唯一搭档。挨着 A 或 B 的 C 都不能再有雷，否则会多出一个搭档。因此 <strong>A 是雷时 C 必为空，A、C 合起来至多有一颗雷</strong>。</p>
+  <p>B 是雷时却不一定要与 A 配对：A 可能为空，B 可能有别的搭档。因此这一步只排除 A、C 同为雷，不能照搬成“B、C 也不能同为雷”。</p>
+  <p class="rule">A 是雷就带出相邻的 B 为雷，这一条件关系可以来自数字、已证明的格组雷数或前面的推导。只要关系已经成立，A、B 两端其余任意正交邻格 C 都不能与 A 同为雷；C 的位置和条件关系的来源不必固定。图外的格子不必先定值。</p>
+</article>
+
+    <article id="domino-only-partner" aria-labelledby="domino-only-partner-title">
       <div class="kicker">[D] 多米诺变体</div>
       <h2 id="domino-only-partner-title">金格 X 是雷时，右邻 Y 也是雷</h2>
       <p class="lead">每颗雷必须在上下左右四个邻格中恰有一颗雷作搭档。下图问的是：<strong>金格 X 是雷时，它能与哪一格配对？</strong></p>
@@ -1331,6 +1387,72 @@
       <p class="rule">一般地，圈上全部可能放雷的位置恰好组成一条开弧，其余邻位都已知为空；若数字为 k，弧恰好有 2k−1 格，那么 k 组各有一颗雷，相邻两组之间恰有一个空格，弧两端都是雷。沿弧从一端走到另一端，雷、空交替。这里 k 表示数字要求的雷组数。</p>
       <p>弧的两端被空位置隔开，是这条结论的关键。未被切开的整圈会首尾相接，不能直接照此判断。</p>
     </article>
+
+<style>
+  .p-arc-sat-wiki .mini-board span { min-width: 2.65em; }
+  .p-arc-sat-wiki .ps-known { background: #eef0e7; color: #334155; }
+  .p-arc-sat-wiki .ps-clue { background: #fff; box-shadow: inset 0 0 0 2px #956018; color: #573c1c; }
+  .p-arc-sat-wiki .ps-arc-a { background: #f5d6a6 !important; color: #58350b; }
+  .p-arc-sat-wiki .ps-arc-b { background: #cfe2f3 !important; color: #163d5c; }
+  .p-arc-sat-wiki .ps-arc-c { background: #dfd2f4 !important; color: #3d285e; }
+  .p-arc-sat-wiki .ps-target { outline: 3px solid #20845e; outline-offset: -3px; }
+  .p-arc-sat-wiki .ps-derived-mine { background: #f4e4be !important; box-shadow: inset 0 0 0 3px #574524; color: #3b2a12; }
+  .p-arc-sat-wiki .ps-derived-safe { background: #e8f3e4 !important; box-shadow: inset 0 0 0 3px #175944; color: #123f28; }
+  .p-arc-sat-wiki table { border-collapse:collapse; margin:1.2em auto; width:100%; font-size:.94em; }
+  .p-arc-sat-wiki th, .p-arc-sat-wiki td { border-bottom:1px solid #d7dfd3; padding:.55em .8em; text-align:left; }
+  .p-arc-sat-wiki th { background:#edf2e9; font-weight:650; }
+  .p-arc-sat-wiki tbody tr:nth-child(odd) { background:#fafbf6; }
+</style>
+<article id="p-arc-max-saturation" aria-labelledby="p-arc-max-saturation-title" class="p-arc-sat-wiki">
+  <div class="kicker">[P] 墙 2</div>
+  <h2 id="p-arc-max-saturation-title">奇数段形成最多雷组时雷空交替</h2>
+  <p class="lead">在 [P] 中，每个数字表示它周围八格围成的圈上有几组连续雷。沿圈挨在一起的雷合为一组，两组之间至少隔一个空格，整圈全雷也只算一组。盘外位置为空，同样会把圈截开。</p>
+  <p>下面是一张完整的三乘三小盘。<strong>中心线索 4 周围，标着 A 的未定格能否确定？</strong>盘上其他问号都没有读数，只表示尚未翻开的格。</p>
+  <figure class="figure">
+    <div class="example" style="flex-wrap:wrap;justify-content:center;align-items:flex-start">
+      <div><p><strong>推理前</strong></p>
+        <div id="p-arc-sat-before" class="mini-board" style="--n:3" role="img"
+          aria-label="三乘三完整盘。中心是线索4。左上角单独一格为橙色；右上、右、右下三格为蓝色，其中右格标着目标A；左下角单独一格为紫色。上、左、下三个邻格已知为空。">
+          <span class="ps-arc-a">?</span><span class="ps-known">空</span><span class="ps-arc-b">?</span>
+          <span class="ps-known">空</span><span class="ps-clue">4</span><span class="ps-arc-b ps-target">A</span>
+          <span class="ps-arc-c">?</span><span class="ps-known">空</span><span class="ps-arc-b">?</span>
+        </div>
+      </div>
+      <div><p><strong>推出后</strong></p>
+        <div id="p-arc-sat-after" class="mini-board" style="--n:3" role="img"
+          aria-label="相同三乘三盘。左上、右上、中间右侧的目标A、右下、左下分别确定为雷、雷、空、雷、雷；原先上、左、下三个已知空格不变。">
+          <span class="ps-derived-mine">雷</span><span class="ps-known">空</span><span class="ps-derived-mine">雷</span>
+          <span class="ps-known">空</span><span class="ps-clue">4</span><span class="ps-derived-safe ps-target">空A</span>
+          <span class="ps-derived-mine">雷</span><span class="ps-known">空</span><span class="ps-derived-mine">雷</span>
+        </div>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#eef0e7;border-color:#718075" aria-hidden="true"></i>已知空格</span>
+      <span><i style="background:#cfe2f3;border-color:#718075" aria-hidden="true"></i>未定格</span>
+      <span><i style="background:#f4e4be;border-color:#574524" aria-hidden="true"></i>推出为雷</span>
+      <span><i style="background:#e8f3e4;border-color:#175944" aria-hidden="true"></i>推出为空</span>
+    </div>
+    <figcaption>同一种底色的未定格连成环上的一段：橙、紫各一格，蓝格三格。上、左、下三个已知空格把三段彼此隔开。</figcaption>
+  </figure>
+
+  <p>沿中心线索的八邻环按顺时针看，已知空格把未知格切成三段互不相接的开弧，也就是一段段首尾都被空格截开的连续未知格。</p>
+  <table>
+    <thead><tr><th>未知段</th><th>格数</th><th>最多能形成的雷组</th><th>达到最多时的排法</th></tr></thead>
+    <tbody>
+      <tr><td>橙色</td><td>1</td><td>1 组</td><td>雷</td></tr>
+      <tr><td>蓝色</td><td>3</td><td>2 组</td><td>雷、空、雷</td></tr>
+      <tr><td>紫色</td><td>1</td><td>1 组</td><td>雷</td></tr>
+    </tbody>
+  </table>
+  <p>每两组雷之间至少要隔一个空格，所以一段连续未知格不可能任意多地形成雷组。单格最多成为一组；三格若要成为两组，只能在两端各放一颗雷、中间留空，排成<strong>雷、空、雷</strong>。</p>
+  <p>三段之间隔着已知空格，各段的雷组不能接在一起。它们最多分别贡献 1 组、2 组、1 组雷，而中心线索读到的正是 4 组。只要任何一段少形成一组，总数就不够，所以三段都必须达到自己的最大值。</p>
+  <p>于是橙色和紫色单格都是雷；蓝色三格必须按<strong>雷、空、雷</strong>排列。<strong>蓝色中间、标着 A 的目标格必为空。</strong></p>
+
+  <p class="rule">一般地，环上没有已知雷时，一个 [P] 线索周围所有未定格会被已知空位和盘外位置切成若干条互不相接的开弧。每组至少有一颗雷，相邻两组之间至少有一个空格，因此每段最多能形成的雷组数，就是从一端起每隔一格放一颗雷时的组数。若线索读数正好等于各段最多雷组数之和，每段都必须达到自己的最大值；其中每条奇数长度段都只能从雷开始，按雷、空、雷……交替，并以雷结束。</p>
+  <p>偶数长度段即使达到最大雷组数，通常也不能逐格判断雷空。例如两格最多形成一组雷，可以是“雷、空”，也可以是“空、雷”或“雷、雷”。因此这条规则只为达到最大值的奇数长度段逐格定格。整圈没有被任何空位切开的局面也不属于开弧，没有这里的首尾判断。</p>
+  <p>这条关系只用这一条线索的读数、圈上的已知雷空和盘外位置。圈上有旗子时，不满足这里“没有已知雷”的前提。其他数字格虽然已经翻开，它们的读数不参与。线索位置、盘面大小、未知段条数和每段长度都可以改变。</p>
+</article>
     <article id="s-degree-safe" aria-labelledby="s-degree-safe-title">
       <div class="kicker">[S] 蛇</div>
       <h2 id="s-degree-safe-title">两个雷邻旁的其余格为空</h2>

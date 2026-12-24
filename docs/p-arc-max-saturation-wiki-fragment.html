@@ -1,0 +1,70 @@
+<!--
+  [P] Wiki fragment: paste the directory link after p-odd-open-arc and the
+  article after that entry in hint-tool/proof-wiki.html.
+-->
+<style>
+  .p-arc-sat-wiki .mini-board span { min-width: 2.65em; }
+  .p-arc-sat-wiki .ps-known { background: #eef0e7; color: #334155; }
+  .p-arc-sat-wiki .ps-clue { background: #fff; box-shadow: inset 0 0 0 2px #956018; color: #573c1c; }
+  .p-arc-sat-wiki .ps-arc-a { background: #f5d6a6 !important; color: #58350b; }
+  .p-arc-sat-wiki .ps-arc-b { background: #cfe2f3 !important; color: #163d5c; }
+  .p-arc-sat-wiki .ps-arc-c { background: #dfd2f4 !important; color: #3d285e; }
+  .p-arc-sat-wiki .ps-target { outline: 3px solid #20845e; outline-offset: -3px; }
+  .p-arc-sat-wiki .ps-derived-mine { background: #f4e4be !important; box-shadow: inset 0 0 0 3px #574524; color: #3b2a12; }
+  .p-arc-sat-wiki .ps-derived-safe { background: #e8f3e4 !important; box-shadow: inset 0 0 0 3px #175944; color: #123f28; }
+</style>
+
+<!-- Wiki visible directory entry -->
+<a href="#p-arc-max-saturation"><small>[P]</small>　奇数段形成最多雷组时雷空交替</a>
+
+<!-- Wiki article body -->
+<article id="p-arc-max-saturation" aria-labelledby="p-arc-max-saturation-title" class="p-arc-sat-wiki">
+  <div class="kicker">[P] 墙 2</div>
+  <h2 id="p-arc-max-saturation-title">奇数段形成最多雷组时雷空交替</h2>
+  <p class="lead">在 [P] 中，每个数字表示它周围八个位置围成的环上有几组连续雷；盘外位置恒为空，所以盘外的空位也会把环截开。</p>
+  <p>下面是一张完整的三乘三小盘。<strong>中心线索 4 周围，标着 A 的未定格能否确定？</strong>盘上其他问号都没有读数，只表示尚未翻开的格。</p>
+  <figure class="figure">
+    <div class="example" style="flex-wrap:wrap;justify-content:center;align-items:flex-start">
+      <div><p><strong>推理前</strong></p>
+        <div id="p-arc-sat-before" class="mini-board" style="--n:3" role="img"
+          aria-label="三乘三完整盘。中心是线索4。左上角单独一格为橙色；右上、右、右下三格为蓝色，其中右格标着目标A；左下角单独一格为紫色。上、左、下三个邻格已知为空。">
+          <span class="ps-arc-a">?</span><span class="ps-known">空</span><span class="ps-arc-b">?</span>
+          <span class="ps-known">空</span><span class="ps-clue">4</span><span class="ps-arc-b ps-target">A</span>
+          <span class="ps-arc-c">?</span><span class="ps-known">空</span><span class="ps-arc-b">?</span>
+        </div>
+      </div>
+      <div><p><strong>推出后</strong></p>
+        <div id="p-arc-sat-after" class="mini-board" style="--n:3" role="img"
+          aria-label="相同三乘三盘。左上、右上、中间右侧的目标A、右下、左下分别确定为雷、雷、空、雷、雷；原先上、左、下三个已知空格不变。">
+          <span class="ps-derived-mine">雷</span><span class="ps-known">空</span><span class="ps-derived-mine">雷</span>
+          <span class="ps-known">空</span><span class="ps-clue">4</span><span class="ps-derived-safe ps-target">空A</span>
+          <span class="ps-derived-mine">雷</span><span class="ps-known">空</span><span class="ps-derived-mine">雷</span>
+        </div>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#eef0e7;border-color:#718075" aria-hidden="true"></i>已知空格</span>
+      <span><i style="background:#cfe2f3;border-color:#718075" aria-hidden="true"></i>未定格</span>
+      <span><i style="background:#f4e4be;border-color:#574524" aria-hidden="true"></i>推出为雷</span>
+      <span><i style="background:#e8f3e4;border-color:#175944" aria-hidden="true"></i>推出为空</span>
+    </div>
+    <figcaption>同一种底色的未定格连成环上的一段：橙、紫各一格，蓝格三格。上、左、下三个已知空格把三段彼此隔开。</figcaption>
+  </figure>
+
+  <p>沿中心线索的八邻环按顺时针看，已知空格把未知格切成三段互不相接的开弧，也就是一段段首尾都被空格截开的连续未知格。</p>
+  <table>
+    <thead><tr><th>未知段</th><th>格数</th><th>最多能形成的雷组</th><th>达到最多时的排法</th></tr></thead>
+    <tbody>
+      <tr><td>橙色</td><td>1</td><td>1 组</td><td>雷</td></tr>
+      <tr><td>蓝色</td><td>3</td><td>2 组</td><td>雷、空、雷</td></tr>
+      <tr><td>紫色</td><td>1</td><td>1 组</td><td>雷</td></tr>
+    </tbody>
+  </table>
+  <p>每两组雷之间至少要隔一个空格，所以一段连续未知格不可能任意多地形成雷组。单格最多成为一组；三格若要成为两组，只能在两端各放一颗雷、中间留空，排成<strong>雷、空、雷</strong>。</p>
+  <p>三段之间隔着已知空格，各段的雷组不能接在一起。它们最多分别贡献 1 组、2 组、1 组雷，而中心线索读到的正是 4 组。只要任何一段少形成一组，总数就不够，所以三段都必须达到自己的最大值。</p>
+  <p>于是橙色和紫色单格都是雷；蓝色三格必须按<strong>雷、空、雷</strong>排列。<strong>蓝色中间、标着 A 的目标格必为空。</strong></p>
+
+  <p class="rule">一般地，环上没有已知雷时，一个 [P] 线索周围所有未定格会被已知空位和盘外位置切成若干条互不相接的开弧。长度为 L 的未知段最多贡献 ⌈L/2⌉ 组雷。若线索读数正好等于各段最多雷组数之和，每段都必须达到自己的最大值；其中每条奇数长度段都只能从雷开始，按雷、空、雷……交替，并以雷结束。</p>
+  <p>偶数长度段即使达到最大雷组数，通常也不能逐格判断雷空。例如两格最多形成一组雷，可以是“雷、空”，也可以是“空、雷”或“雷、雷”。因此这条规则只为达到最大值的奇数长度段逐格定格。整圈没有被任何空位切开的局面也不属于开弧，不能直接套用这里的首尾判断。</p>
+  <p>这一步核对授权线索的读数、环上的已知空格或旗子，以及盘外位置；其他数字格虽然已经翻开，它们的读数不参与。线索位置、盘面大小、未知段条数和每段长度都可以改变。</p>
+</article>

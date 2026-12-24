@@ -1379,14 +1379,15 @@
     // reported as one argument. Include it in the normal production choice.
     const preferQuadDirect=quad&&!root.direct&&!requested?.forceRefutation;
     const preferConnDirect=conn&&target.value===SAFE&&!root.direct&&!requested?.forceRefutation;
-    if(!specialClues&&(argumentCost(root)>1||preferQuadDirect||preferConnDirect)){
-      const result=discoverUnified(preferConnDirect||preferQuadDirect);
+    const preferDominoDirect=domino&&!root.direct&&!requested?.forceRefutation;
+    if(!specialClues&&(argumentCost(root)>1||preferQuadDirect||preferConnDirect||preferDominoDirect)){
+      const result=discoverUnified(preferConnDirect||preferQuadDirect||preferDominoDirect);
       unifiedSearch=result.stats;
       if(result.node&&certify(result.node,1).verified){
         const a=methodTraits(result.node),b=methodTraits(root);
         const rank=compareMethods(a,b);
         if(rank<0||preferQuadDirect&&result.node.direct||
-          preferConnDirect&&result.node.direct&&!a.cost.branches){considered.push(root);root=result.node;}else considered.push(result.node);
+          (preferConnDirect||preferDominoDirect)&&result.node.direct&&!a.cost.branches){considered.push(root);root=result.node;}else considered.push(result.node);
       }
     }
     const proof = certify(root, stats.nodes);

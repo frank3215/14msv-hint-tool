@@ -2,12 +2,12 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
-      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'),require('./proof_conn_reach_group_view.js'),require('./proof_cancellation_zero_fill_view.js'),require('./proof_outside_neighbor_cover_view.js'),require('./proof_weighted_side_comparison_view.js'),require('./proof_balance_count_view.js'),require('./proof_conn_capacity_partition_view.js'),require('./proof_balance_line_fill_view.js'),require('./proof_x_overlap_tight_view.js'),require('./proof_balance_parity_view.js'),require('./proof_n_zero_pairs_view.js'),require('./proof_balance_equal_line_floor_view.js'),require('./proof_balance_difference_fill_view.js'));
+      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'),require('./proof_conn_reach_group_view.js'),require('./proof_cancellation_zero_fill_view.js'),require('./proof_outside_neighbor_cover_view.js'),require('./proof_weighted_side_comparison_view.js'),require('./proof_balance_count_view.js'),require('./proof_conn_capacity_partition_view.js'),require('./proof_balance_line_fill_view.js'),require('./proof_x_overlap_tight_view.js'),require('./proof_balance_parity_view.js'),require('./proof_domino_partner_exclusion_view.js'),require('./proof_domino_known_mine_contact_view.js'),require('./proof_n_zero_pairs_view.js'),require('./proof_balance_equal_line_floor_view.js'),require('./proof_balance_difference_fill_view.js'),require('./proof_p_arc_saturation_view.js'),require('./proof_domino_partner_exclusion_chain_view.js'));
   } else {
     root.HintProofAlgebraView = factory(root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules,
-      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView,root.HintProofConnReachGroupView,root.HintProofCancellationZeroFillView,root.HintProofOutsideNeighborCoverView,root.HintProofWeightedSideComparisonView,root.HintProofBalanceCountView,root.HintConnCapacityPartitionView,root.HintProofBalanceLineFillView,root.HintProofXOverlapTightView,root.HintProofBalanceParityView,root.HintProofNZeroPairsView,root.HintProofBalanceEqualLineFloorView,root.HintProofBalanceDifferenceFillView);
+      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView,root.HintProofConnReachGroupView,root.HintProofCancellationZeroFillView,root.HintProofOutsideNeighborCoverView,root.HintProofWeightedSideComparisonView,root.HintProofBalanceCountView,root.HintConnCapacityPartitionView,root.HintProofBalanceLineFillView,root.HintProofXOverlapTightView,root.HintProofBalanceParityView,root.HintProofDominoPartnerExclusionView,root.HintProofDominoKnownMineContactView,root.HintProofNZeroPairsView,root.HintProofBalanceEqualLineFloorView,root.HintProofBalanceDifferenceFillView,root.HintProofPArcSaturationView,root.HintProofDominoPartnerExclusionChainView);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView,ConnReachGroupView,CancellationZeroFillView,OutsideNeighborCoverView,WeightedSideComparisonView,BalanceCountView,ConnCapacityPartitionView,BalanceLineFillView,XOverlapTightView,BalanceParityView,NZeroPairsView,BalanceEqualLineFloorView,BalanceDifferenceFillView) {
+})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView,ConnReachGroupView,CancellationZeroFillView,OutsideNeighborCoverView,WeightedSideComparisonView,BalanceCountView,ConnCapacityPartitionView,BalanceLineFillView,XOverlapTightView,BalanceParityView,DominoPartnerExclusionView,DominoKnownMineContactView,NZeroPairsView,BalanceEqualLineFloorView,BalanceDifferenceFillView,PArcSaturationView,DominoPartnerExclusionChainView) {
   'use strict';
   const { MINE, SAFE, cellsName, valText, adjacentClues, sameCells } = Core;
   const {
@@ -1077,13 +1077,17 @@
       const snake=colorEntry&&SnakeLocalView?.handles(colorEntry.step.op)?SnakeLocalView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
       const domino=colorEntry&&DominoPartnerCoverView?.handles(colorEntry.step.op)?
         DominoPartnerCoverView.card(proof,colorEntry,{number:descriptor.number,writer,reference:ref=>reference(ref,descriptor)}):null;
+      const partnerExclusion=colorEntry&&DominoPartnerExclusionView?.handles(colorEntry.step.op)?
+        DominoPartnerExclusionView.card(proof,colorEntry,{number:descriptor.number,writer,reference:ref=>reference(ref,descriptor)}):null;
+      const mineContact=colorEntry&&DominoKnownMineContactView?.handles(colorEntry.step.op)?
+        DominoKnownMineContactView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
       const outside=colorEntry&&OutsideNeighborCoverView?.handles(colorEntry.step.op)?
         OutsideNeighborCoverView.card(proof,colorEntry,{number:descriptor.number,writer,reference:ref=>reference(ref,descriptor)}):null;
       const connector=colorEntry&&ConnReachGroupView?.handles(colorEntry.step.op)?
         ConnReachGroupView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
       const weightedSide=colorEntry&&WeightedSideComparisonView?.handles(colorEntry.step.op)?
         WeightedSideComparisonView.render(proof,[colorEntry],{number:descriptor.number,writer}):null;
-      const card = weightedSide?.cards[0]||connector?.card||outside?.card||domino?.card||snake?.card||prefix?.card||eye?.card||wall2?.card||cross?.card||finish?.card||color?.card||writer.card({ number: descriptor.number, before: descriptor.before, conclusions: descriptor.conclusions,
+      const card = weightedSide?.cards[0]||connector?.card||outside?.card||partnerExclusion?.card||mineContact?.card||domino?.card||snake?.card||prefix?.card||eye?.card||wall2?.card||cross?.card||finish?.card||color?.card||writer.card({ number: descriptor.number, before: descriptor.before, conclusions: descriptor.conclusions,
         css: 'punified-card ' + (descriptor.role === 'conflict' || descriptor.role === 'cases-refuted' ? 'pconflict' :
           descriptor.role === 'assumption' ? 'passumption' : descriptor.role === 'lemma' ? 'plemma' : 'pcount-card'),
         describe: api => {
@@ -1116,6 +1120,18 @@
       }
     }
     if(proof.mode==='direct'&&trace.steps.every(entry=>!entry.children?.length)){
+      if(proof.domino===true){
+        try{
+          const readable=DominoPartnerExclusionChainView?.render(proof,trace);
+          if(readable)return {writer:readable.writer,cards:readable.cards};
+        }catch(_){}
+      }
+      if(proof.p===true){
+        try{
+          const readable=PArcSaturationView?.render(proof,trace);
+          if(readable)return {writer:readable.writer,cards:readable.cards};
+        }catch(_){}
+      }
       if(proof.cancellation===true){
         try{
           const readable=NZeroPairsView?.render(proof,trace);

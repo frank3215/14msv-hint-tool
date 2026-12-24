@@ -1,0 +1,168 @@
+/* [P] open-arc maximum saturation from one authorized numeric clue.
+ * Import only clockwise ring geometry. No domain, SAT, total or other clue
+ * reader is consulted.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports)
+    module.exports = factory(require('./wall2_core.js'));
+  else root.HintProofPArcSaturation = factory(root.HintWall2Core);
+})(typeof self !== 'undefined' ? self : this, function (Wall2) {
+  'use strict';
+
+  const OP = 'bool.wall2-open-arc-max-fill';
+  const SOURCE_WORK = 256; // Discovery budget only, not a geometry limit.
+
+  const fields = (x, keys) => !!x && typeof x === 'object' && !Array.isArray(x) &&
+    Object.keys(x).every(key => keys.includes(key));
+  const handles = op => op === OP;
+
+  function valid(ctx, s) {
+    return ctx?.p === true && !ctx.e && !ctx.multi && !ctx.liar && !ctx.wall &&
+      !ctx.cancellation && !ctx.cross && Number.isSafeInteger(ctx.N) && ctx.N > 0 &&
+      Number.isSafeInteger(ctx.N * ctx.N) && s?.version === 2 &&
+      s.st?.length === ctx.N * ctx.N &&
+      Array.from(s.st).every(val => val === -1 || val === 0 || val === 1);
+  }
+
+  function authorized(ctx, s, clue) {
+    if (!valid(ctx, s) || !fields(clue, ['cell', 'value']) ||
+        !Number.isSafeInteger(clue.cell) || clue.cell < 0 || clue.cell >= s.st.length ||
+        s.st[clue.cell] !== 0 || !Number.isInteger(clue.value) ||
+        clue.value < 0 || clue.value > 4 || !Array.isArray(ctx.clues)) return null;
+    const matches = ctx.clues.filter(c => c?.cell === clue.cell);
+    if (matches.length !== 1 || matches[0].value !== clue.value) return null;
+    // Read the authorized clue's digit only. Rows establish its identity.
+    if (!Array.isArray(ctx.rows) || ctx.rows.length !== ctx.N ||
+        ctx.rows.some(row => typeof row !== 'string' || row.length !== ctx.N)) return null;
+    const digit = ctx.rows[Math.floor(clue.cell / ctx.N)][clue.cell % ctx.N];
+    if (!/^[0-4]$/.test(digit) || Number(digit) !== clue.value) return null;
+    return { cell: clue.cell, value: clue.value };
+  }
+
+  /*
+   * Known-safe in-board cells and off-board positions cut the eight-slot ring
+   * into maximal unknown open arcs. An arc of length L is bounded by safe
+   * positions on both sides, so it contributes at most ceil(L / 2) mine runs.
+   * If the clue reading equals the sum of these individual maxima, every arc
+   * must attain its maximum. For an odd-length arc at maximum, every cell is
+   * forced in the order mine, safe, mine, ..., mine. An even-length arc at
+   * maximum does not in general force individual cells and yields no claim.
+   */
+  function analyze(ctx, s, clue) {
+    const auth = authorized(ctx, s, clue);
+    if (!auth) return null;
+    const ring = Wall2.ring(ctx.N, auth.cell);
+    if (ring.some(cell => cell >= 0 && s.st[cell] === 1)) return null;
+
+    const unknownAt = k => ring[k] >= 0 && s.st[ring[k]] === -1;
+    const unknown = ring.filter(cell => cell >= 0 && s.st[cell] === -1);
+    const starts = [];
+    for (let k = 0; k < 8; k++)
+      if (unknownAt(k) && !unknownAt((k + 7) % 8)) starts.push(k);
+
+    const arcs = [];
+    for (const start of starts) {
+      const slots = [];
+      for (let step = 0; step < 8 && unknownAt((start + step) % 8); step++)
+        slots.push((start + step) % 8);
+      const cells = slots.map(k => ring[k]);
+      const length = cells.length;
+      const maxGroups = Math.ceil(length / 2);
+      arcs.push({ start, slots, cells, length, maxGroups });
+    }
+
+    const totalMax = arcs.reduce((sum, arc) => sum + arc.maxGroups, 0);
+    const saturated = arcs.length > 0 && auth.value === totalMax;
+    const claims = [];
+    if (saturated) {
+      for (const arc of arcs) {
+        if (arc.length % 2 === 0) continue;
+        arc.cells.forEach((cell, index) =>
+          claims.push({ cell, val: index % 2 === 0 ? 1 : 0 }));
+      }
+      claims.sort((a, b) => a.cell - b.cell);
+    }
+
+    const reads = [...new Set([auth.cell, ...unknown, ...ring.filter(cell => cell >= 0)])]
+      .sort((a, b) => a - b).map(cell => ({ cell, val: s.st[cell] }));
+    return { clue: auth, ring, unknown, arcs, totalMax, saturated, claims, reads };
+  }
+
+  function boolBody(claim) {
+    const prop = claim?.prop, body = prop?.body;
+    return fields(prop, ['theory', 'body']) && prop.theory === 'bool' &&
+      fields(body, ['cell', 'val']) && Number.isSafeInteger(body.cell) &&
+      (body.val === 0 || body.val === 1) ? body : null;
+  }
+
+  function check(ctx, s, request) {
+    const { step, claims, premises } = request || {};
+    if (!valid(ctx, s) || step?.kind !== 'operator' || !handles(step.op) ||
+        !fields(step.args, ['clue']) || !Array.isArray(step.children) ||
+        step.children.length || !Array.isArray(step.premises) || step.premises.length ||
+        !Array.isArray(premises) || premises.length || !Array.isArray(step.claims) ||
+        !step.claims.length || !Array.isArray(claims) ||
+        claims.length !== step.claims.length) return false;
+    const info = analyze(ctx, s, step.args.clue);
+    if (!info || !info.claims.length) return false;
+    const allowed = new Set(info.claims.map(claim => claim.cell * 2 + claim.val));
+    const seenCells = new Set(), seenIds = new Set();
+    for (let i = 0; i < claims.length; i++) {
+      const raw = boolBody(step.claims[i]), body = boolBody(claims[i]);
+      if (!raw || !body || raw.cell !== body.cell || raw.val !== body.val ||
+          step.claims[i].id !== claims[i].id || !Number.isSafeInteger(claims[i].id) ||
+          claims[i].id < 1 || seenIds.has(claims[i].id) || seenCells.has(body.cell) ||
+          s.st[body.cell] !== -1 || !allowed.has(body.cell * 2 + body.val)) return false;
+      seenIds.add(claims[i].id);
+      seenCells.add(body.cell);
+    }
+    return { reads: info.reads };
+  }
+
+  function* generate(ctx, s) {
+    if (!valid(ctx, s) || !Array.isArray(ctx.clues) || !Array.isArray(s.facts)) return;
+    const first = 1 + Math.max(0, ...s.facts.filter(f =>
+      f.kind === 'prop' && f.scope === s.scope).map(f => f.id));
+    let work = SOURCE_WORK;
+    for (const source of ctx.clues) {
+      if (work-- <= 0) return;
+      const info = analyze(ctx, s, { cell: source?.cell, value: source?.value });
+      // A single open arc already has the production odd-arc recipe. Keep
+      // this generator for multiple arcs; the checker remains general.
+      if (!info?.claims.length || info.arcs.length < 2) continue;
+      const sorted = info.claims.slice().sort((a, b) => a.cell - b.cell);
+      yield {
+        kind: 'operator',
+        op: OP,
+        args: { clue: info.clue },
+        premises: [],
+        claims: sorted.map((body, i) => ({
+          id: first + i,
+          prop: { theory: 'bool', body },
+        })),
+        children: [],
+      };
+    }
+  }
+
+  const operator = Object.freeze({
+    check,
+    generate(ctx, state) {
+      return (function* () {
+        yield* generate(ctx, state);
+      })();
+    },
+  });
+  const operators = Object.freeze({ [OP]: operator });
+
+  return Object.freeze({
+    OP,
+    handles,
+    analyze,
+    check,
+    generate,
+    operators,
+    extension: Object.freeze({ operators }),
+    budgets: Object.freeze({ sources: SOURCE_WORK }),
+  });
+});

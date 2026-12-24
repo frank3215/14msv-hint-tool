@@ -1,8 +1,8 @@
 /* Propositions and proof composition. No search, board mutation or UI here. */
 (function(root,factory){
-  if(typeof module==='object'&&module.exports)module.exports=factory(require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_color_difference.js'),require('./proof_cross_count_source.js'),require('./proof_eye_extreme.js'),require('./proof_wall2_simple.js'),require('./proof_snake_local.js'),require('./proof_domino_partner_cover.js'),require('./proof_eye_prefix.js'),require('./proof_liar_count_source.js'),require('./proof_group_parity.js'),require('./proof_count_difference.js'),require('./proof_conn_reach_group.js'),require('./proof_weighted_side_comparison.js'),require('./proof_balance_count_source.js'),require('./proof_balance_equal_line_floor.js'));
-  else root.HintProofComposition=factory(root.HintOutside,root.HintProofDominoImplication,root.HintProofColorDifference,root.HintProofCrossCountSource,root.HintProofEyeExtreme,root.HintProofWall2Simple,root.HintProofSnakeLocal,root.HintProofDominoPartnerCover,root.HintProofEyePrefix,root.HintProofLiarCountSource,root.HintProofGroupParity,root.HintProofCountDifference,root.HintProofConnReachGroup,root.HintProofWeightedSideComparison,root.HintProofBalanceCountSource,root.HintProofBalanceEqualLineFloor);
-})(typeof self!=='undefined'?self:this,function(Outside,DominoImplication,ColorDifference,CrossCountSource,EyeExtreme,Wall2Simple,SnakeLocal,DominoPartnerCover,EyePrefix,LiarCountSource,GroupParity,CountDifference,ConnReachGroup,WeightedSideComparison,BalanceCountSource,BalanceEqualLineFloor){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_color_difference.js'),require('./proof_cross_count_source.js'),require('./proof_eye_extreme.js'),require('./proof_wall2_simple.js'),require('./proof_snake_local.js'),require('./proof_domino_partner_cover.js'),require('./proof_eye_prefix.js'),require('./proof_liar_count_source.js'),require('./proof_group_parity.js'),require('./proof_count_difference.js'),require('./proof_conn_reach_group.js'),require('./proof_weighted_side_comparison.js'),require('./proof_balance_count_source.js'),require('./proof_domino_partner_exclusion.js'),require('./proof_domino_known_mine_contact.js'),require('./proof_balance_equal_line_floor.js'),require('./proof_p_arc_saturation.js'));
+  else root.HintProofComposition=factory(root.HintOutside,root.HintProofDominoImplication,root.HintProofColorDifference,root.HintProofCrossCountSource,root.HintProofEyeExtreme,root.HintProofWall2Simple,root.HintProofSnakeLocal,root.HintProofDominoPartnerCover,root.HintProofEyePrefix,root.HintProofLiarCountSource,root.HintProofGroupParity,root.HintProofCountDifference,root.HintProofConnReachGroup,root.HintProofWeightedSideComparison,root.HintProofBalanceCountSource,root.HintProofDominoPartnerExclusion,root.HintProofDominoKnownMineContact,root.HintProofBalanceEqualLineFloor,root.HintProofPArcSaturation);
+})(typeof self!=='undefined'?self:this,function(Outside,DominoImplication,ColorDifference,CrossCountSource,EyeExtreme,Wall2Simple,SnakeLocal,DominoPartnerCover,EyePrefix,LiarCountSource,GroupParity,CountDifference,ConnReachGroup,WeightedSideComparison,BalanceCountSource,DominoPartnerExclusion,DominoKnownMineContact,BalanceEqualLineFloor,PArcSaturation){
   'use strict';
   const copy=x=>JSON.parse(JSON.stringify(x));
   const ordered=x=>x&&typeof x==='object'?(Array.isArray(x)?x.map(ordered):
@@ -286,9 +286,10 @@
     Object.assign(operators,Wall2Simple?.operators||{});
     Object.assign(operators,SnakeLocal?.operators||{});
     Object.assign(operators,DominoPartnerCover?.operators||{});
-    Object.assign(operators?.operators||{});
-    Object.assign(operators?.operators||{});
+    Object.assign(operators,DominoPartnerExclusion?.operators||{});
+    Object.assign(operators,DominoKnownMineContact?.operators||{});
     Object.assign(operators,BalanceEqualLineFloor?.operators||{});
+    Object.assign(operators,PArcSaturation?.operators||{});
     operators['bool.count-combination']={check:checkCombination};
     operators['bool.one-mine-layouts']={check(ctx,s,{step,premises,claims}){
       if(!noArgs(step)||premises.length!==1||premises[0].ref.kind!=='clue')return false;

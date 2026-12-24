@@ -25,13 +25,17 @@ const BalanceLineFillView = require('./proof_balance_line_fill_view.js');
 const ConnGateSingleView = require('./proof_conn_gate_single_view.js');
 const XOverlapTightView = require('./proof_x_overlap_tight_view.js');
 const BalanceParityView = require('./proof_balance_parity_view.js');
+const DominoPartnerExclusionView = require('./proof_domino_partner_exclusion_view.js');
+const DominoKnownMineContactView = require('./proof_domino_known_mine_contact_view.js');
 const NZeroPairsView = require('./proof_n_zero_pairs_view.js');
 const BalanceEqualLineFloorView = require('./proof_balance_equal_line_floor_view.js');
 const BalanceDifferenceFillView = require('./proof_balance_difference_fill_view.js');
+const PArcSaturationView = require('./proof_p_arc_saturation_view.js');
+const DominoPartnerExclusionChainView = require('./proof_domino_partner_exclusion_chain_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 13;
+const CARD_METRIC_RENDERER_VERSION = 15;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -1028,7 +1032,7 @@ function auditProof(input, result) {
       if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
     }catch(_){}
   }
-  const readableViews=[ConnReachGroupView,OutsideNeighborCoverView];
+  const readableViews=[ConnReachGroupView,OutsideNeighborCoverView,DominoPartnerExclusionView,DominoKnownMineContactView];
   for(const record of records){
     for(const view of readableViews){
       if(!view.handles(record.name))continue;
@@ -1043,6 +1047,18 @@ function auditProof(input, result) {
     try{
       const shown=CancellationZeroFillView.render(proof,records.map(record=>record.traceEntry));
       if(shown?.cards.length===3)records.forEach(record=>readableRecords.add(record));
+    }catch(_){}
+  }
+  if(proof.mode==='direct'&&proof.domino===true){
+    try{
+      const shown=DominoPartnerExclusionChainView.render(proof,trace);
+      if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
+    }catch(_){}
+  }
+  if(proof.mode==='direct'&&proof.p===true){
+    try{
+      const shown=PArcSaturationView.render(proof,trace);
+      if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
     }catch(_){}
   }
   if(proof.mode==='direct'&&proof.balance===true&&

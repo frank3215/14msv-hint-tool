@@ -380,7 +380,8 @@
       cells: lineCells(replay.N, rawLine),
     };
     const unknown = sorted(outputLine.cells.filter(cell => info.before[cell] === UNK));
-    const flags = outputLine.cells.filter(cell => info.before[cell] === MINE).length;
+    const flagCells = sorted(outputLine.cells.filter(cell => info.before[cell] === MINE));
+    const flags = flagCells.length;
     const floor = Math.ceil(published.value / cover.length);
     const value = floor - flags;
     if (floor < 1 || !unknown.length || value < 1 || value > unknown.length ||
@@ -409,6 +410,7 @@
       extra,
       claim,
       unknown,
+      flagCells,
       flags,
     };
   }
@@ -482,7 +484,7 @@
           !['count.source', 'count.sum'].includes(partRecord.entry.step.op))
         return null;
       const partTree = readExact(partRecord, proof, replay);
-      if (!partTree || floor.floor - partTree.value !== 1 ||
+      if (!partTree || floor.claim.value - partTree.value !== 1 ||
           partTree.cells.some(cell => !floor.claim.cells.includes(cell)))
         return null;
       const remainder = floor.claim.cells.filter(cell => !partTree.cells.includes(cell));
@@ -637,14 +639,21 @@
     const A = api.letter(a.target);
     const part = partDescribe(api, a);
     if (!part) return null;
-    const lineWord = a.floor.outputLine.kind === 'row' ? '横行' : '竖列';
+    const f = a.floor;
+    const lineWord = f.outputLine.kind === 'row' ? '横行' : '竖列';
+    const remaining = f.claim.value - a.partTree.value;
+    const flags = f.flagCells.map(cell => api.cell(cell)).join('、');
+    const flagText = f.flags
+      ? `这条${lineWord}已有 ${f.flags} 面旗（${flags}），都是已知雷。`
+      : `这条${lineWord}还没有插旗。`;
     return {
       title: `${A}是雷`,
       text: [
-        part.text,
-        `前一步说明含${A}的${lineWord}至少 ${a.floor.floor} 颗雷；` +
-          `这条${lineWord}的其余未知格只有${part.group}，` +
-          `而${part.group}恰有 ${a.partTree.value} 颗雷，因此${A}是雷。`,
+        `前一步说明含${A}的${lineWord}至少 ${f.floor} 颗雷。` +
+          flagText +
+          `因此未知格至少还要放 ${f.claim.value} 颗雷。`,
+        `${part.text}这条${lineWord}未翻开的格只有${A}和${part.group}；` +
+          `所以余下的 ${remaining} 颗雷只能在${A}，因此${A}是雷。`,
       ],
     };
   }
@@ -759,6 +768,19 @@
           !cards[1].figureCaption ||
           !cards[2].opts.letters.has(a.target) ||
           cards[2].opts.letters.get(a.target) !== 'A') return null;
+      const finalText = stripHtml(cards[2].text);
+      const lineWord = a.floor.outputLine.kind === 'row' ? '横行' : '竖列';
+      const flagText = a.floor.flags
+        ? `这条${lineWord}已有 ${a.floor.flags} 面旗`
+        : `这条${lineWord}还没有插旗`;
+      const remaining = a.floor.claim.value - a.partTree.value;
+      if (!finalText.includes(`至少 ${a.floor.floor} 颗雷`) ||
+          !finalText.includes(flagText) ||
+          !finalText.includes(`未知格至少还要放 ${a.floor.claim.value} 颗雷`) ||
+          !finalText.includes(`余下的 ${remaining} 颗雷只能在`) ||
+          a.floor.flagCells.some(cell =>
+            !cards[2].opts.letters.has(cell) ||
+            cards[2].opts.letters.get(cell) === 'A')) return null;
 
       const html = writer.html(proof, cards, options.assumedCells || []);
       const text = writer.text(cards);
