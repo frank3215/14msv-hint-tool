@@ -17,7 +17,7 @@ const WallEnumeration = require('./proof_wall_enumeration_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 1;
+const CARD_METRIC_RENDERER_VERSION = 2;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',

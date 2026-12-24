@@ -60,7 +60,7 @@
     const result=step.bound,[whole,...groups]=parents;
     if(step.rule?.type!=='remainder'||step.presentation||step.args?.formula===true||step.rule.formula===true||
       result?.side!=='max'||result.value!==0||
-      !result.cells.length||groups.length<2||whole?.side!=='exact'||whole.value!==groups.length||
+      !result.cells.length||groups.length<1||!['exact','max'].includes(whole?.side)||whole.value!==groups.length||
       groups.some(g=>!['min','exact'].includes(g.side)||g.value!==1))return null;
     const cells=[...result.cells,...groups.flatMap(g=>g.cells)];
     return new Set(cells).size===cells.length&&new Set(whole.cells).size===whole.cells.length&&
@@ -665,7 +665,11 @@
     if (step.kind === 'bound') {
       if (rule.type === 'sum') text.push(api.addBounds({ parts: facts, result, formula: true }));
       else if(rule.type==='project')text.push(`因此，${count(result)}。`);
-      else if (rule.type === 'remainder') text.push(`从整体中扣除上述子区域，得到${count(result)}。`);
+      else if (rule.type === 'remainder') text.push(total
+        ? `${total.groups.map(g=>api.group(g.cells)).join('、')}互不重叠，各至少有一颗雷；`+
+          `这 ${total.groups.length} 组已经需要 ${total.whole.value} 颗不同的雷。`+
+          `这里${total.whole.side==='max'?'至多':'恰好'}有 ${total.whole.value} 颗雷，所以${count(result)}。`
+        : `从整体中扣除上述子区域，得到${count(result)}。`);
       else if (rule.type === 'reduce-known') {
         const known = facts[0].cells.filter(c => before[c] === 1);
         const empty = facts[0].cells.filter(c => before[c] === 0);

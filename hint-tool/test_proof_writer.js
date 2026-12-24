@@ -16,6 +16,13 @@ assert.deepEqual([...second.opts.clueBadges],[[4,'②']]);assert.equal(second.op
 const letter=second.opts.letters.get(8);
 const third=writer.card({number:3,before,describe:r=>({title:r.cell(8)+'为空',text:'当前结论。'})});
 assert.equal(third.opts.letters.get(8),letter);assert.equal(third.opts.letters.size,1);assert.equal(third.opts.clueBadges.size,0);
+const delayed=View.createProofWriter({N,clues,target});
+const preparation=delayed.card({number:1,before,describe:r=>({title:r.letter(8)+'为空',text:'已得到的中间结论。'})});
+const goal=delayed.card({number:2,before,describe:r=>({title:r.letter(target.cell)+'是雷',text:r.letter(8)+'的字母保持一致。'})});
+assert.equal(preparation.opts.letters.get(8),'B');
+assert(!preparation.opts.letters.has(target.cell));
+assert.equal(goal.opts.letters.get(target.cell),'A');
+assert.equal(goal.opts.letters.get(8),'B');
 assert.equal(before[target.cell],-1);assert.equal(first.after[target.cell],-1);assert.equal(second.after[target.cell],1);assert.equal(first.after[24],1);
 const proof={N,rows:['2...1','.....','.....','.....','.....'],facts:before,clues,target,displayFacts:new Map([[target.cell,1]])};
 const html=writer.html(proof,[first,second,third]),text=writer.text([first,second,third]);

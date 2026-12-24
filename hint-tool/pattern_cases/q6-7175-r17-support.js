@@ -353,7 +353,7 @@ function validateDerivedProof(ctx, proof, found, checked) {
   assert(badge, '图卡应给授权线索编号');
   assert(text.includes(`线索 ${badge}读数为 ${clue.value}`));
   assert(text.includes('[Q]'));
-  assert(text.includes('得到绿框 A为空。'));
+  assert(text.includes('绿框 A为空。'));
   assert(card.opts.useCells.has(clue.cell), '图卡应标出线索用途');
   assert([...card.opts.newCells].includes(ctx.target.cell), '图卡应标出推出的空目标');
 

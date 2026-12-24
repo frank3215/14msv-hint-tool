@@ -1403,7 +1403,9 @@
 
   // Resolve references only after the complete card has registered all sets.
   function createProofWriter({ N, clues, target }) {
-    const labels=labeler([]),clueIds=new Map(clues.map((c,i)=>[c.cell,caseBadge(i)]));
+    // Reserve A for the goal even when earlier cards only name other cells.
+    // Each figure still labels only the cells actually mentioned in that card.
+    const labels=labeler([target.cell]),clueIds=new Map(clues.map((c,i)=>[c.cell,caseBadge(i)]));
     function card({number,before,conclusions=[],reserved=[],describe,css='pcount-card'}) {
       const refs=[],groups=[],singles=new Set(),usedClues=new Set(),lines=[],blockedEdges=[];
       const token=(type,value)=>{const id=refs.length;refs.push({type,value});return `\u0001${id}\u0002`;};
