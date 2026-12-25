@@ -273,8 +273,9 @@ function checkOrdinaryRemainder(ctx, verified) {
 }
 
 function checkCountCardDoesNotLeak(ctx, verified) {
-  // Add a later safe fact after count creation. The geometric step still
-  // holds, but that fact must not appear in the earlier count card.
+  // A locally valid geometric step cannot authorize extra facts in a supplied
+  // whole-proof trace. Reject the changed trace, then check the real count
+  // card against the canonical source state.
   const trace = structuredClone(verified.checked.trace);
   const link = trace.steps.find(entry => entry.step.op === Reach.OPERATOR);
   const later = verified.fact.cells.find(cell => cell !== ctx.target.cell);
@@ -285,7 +286,10 @@ function checkCountCardDoesNotLeak(ctx, verified) {
   });
   assert(checked);
   link.reads = checked.reads;
-  const rendered = View.renderTrace(verified.proof, trace);
+  assert.throws(() => View.renderTrace(verified.proof, trace),
+    /传入轨迹不是公共完整重放/,
+    '未经整条证书推出的后置空格不能加入 supplied trace');
+  const rendered = View.renderTrace(verified.proof, verified.checked.trace);
   const count = rendered.items.find(item => item.kind === 'count');
   assert.equal(count.card.before[later], -1);
   assert.equal(count.card.after[later], -1);

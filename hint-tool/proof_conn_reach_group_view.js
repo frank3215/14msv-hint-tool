@@ -1,20 +1,56 @@
 /*
- * Checked single-connector cards for a two-mine-limited group.
+ * Strict reader and cards for a single-connector safe conclusion.
  *
  * The view independently recomputes the relaxed graph, its known-mine
  * components, and the intersection of the target's G-neighbours with every
- * component's G-boundary. The card shows those sets directly and never lists
- * mine pairs or runs a search per candidate partner.
+ * component's G-boundary. It consumes the complete checked trace and accepts
+ * only ordinary clue/total sources, a clearly explained total-minus-clue
+ * remainder, and prerequisite clue-unit assignments that directly feed those
+ * sources. Every step on the trace must belong to the target dependency chain.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
-    module.exports = factory(require('./proof_conn_reach_group.js'), require('./proof_view.js'));
-  else root.HintProofConnReachGroupView = factory(root.HintProofConnReachGroup, root.HintProofView);
-})(typeof self !== 'undefined' ? self : this, function (Reach, View) {
+    module.exports = factory(
+      require('./proof_core.js'),
+      require('./proof_certificate.js'),
+      require('./proof_conn_reach_group.js'),
+      require('./proof_view.js'));
+  else
+    root.HintProofConnReachGroupView = factory(
+      root.HintProofCore,
+      root.HintProofCertificate,
+      root.HintProofConnReachGroup,
+      root.HintProofView);
+})(typeof self !== 'undefined' ? self : this, function (Core, Certificate, Reach, View) {
   'use strict';
 
-  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const { UNK, SAFE, MINE } = Core;
+  const OP = Reach.OPERATOR;
   const fail = text => { throw new Error('单格连接者上界图卡：' + text); };
+  const plain = value => !!value && typeof value === 'object' && !Array.isArray(value);
+  const empty = value => Array.isArray(value) && value.length === 0;
+  const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
+  const exactKeys = (value, keys) => plain(value) &&
+    Object.keys(value).length === keys.length && keys.every(key => own(value, key));
+  const sorted = cells => Array.from(cells).sort((a, b) => a - b);
+  const sameCells = (a, b) => Array.isArray(a) && Array.isArray(b) &&
+    a.length === b.length && a.every((cell, index) => cell === b[index]);
+
+  function normalize(value) {
+    if (value === null || typeof value !== 'object') return value;
+    if (ArrayBuffer.isView(value)) return Array.from(value);
+    if (Array.isArray(value)) return value.map(normalize);
+    const out = {};
+    for (const key of Object.keys(value).sort()) {
+      if (value[key] === undefined) continue;
+      out[key] = normalize(value[key]);
+    }
+    return out;
+  }
+
+  const stable = value => JSON.stringify(normalize(value)) ?? 'undefined';
+  const same = (a, b) => stable(a) === stable(b);
+  const word = value => value === 1 ? '一' : value === 2 ? '两' : String(value);
   const adjacent = (N, a, b) => Math.max(
     Math.abs(Math.floor(a / N) - Math.floor(b / N)),
     Math.abs(a % N - b % N)) === 1;
@@ -28,12 +64,36 @@
       const next = r * N + c;
       if (next >= 0 && next < n) out.push(next);
     }
-    return out;
+    return out.sort((a, b) => a - b);
   }
 
-  function handles(op) {
-    return op === Reach.OPERATOR;
+  function validState(value, n) {
+    return Array.isArray(value) && value.length === n &&
+      value.every(cell => cell === UNK || cell === SAFE || cell === MINE);
   }
+
+  function normalizeBound(value, n) {
+    if (!exactKeys(value, ['cells', 'side', 'value']) ||
+        !Array.isArray(value.cells) || !value.cells.length ||
+        value.cells.some(cell => !Number.isInteger(cell) || cell < 0 || cell >= n) ||
+        value.side !== 'exact' ||
+        !Number.isInteger(value.value) || value.value < 0 || value.value > value.cells.length)
+      return null;
+    const cells = sorted(value.cells);
+    return new Set(cells).size === cells.length
+      ? { cells, side: 'exact', value: value.value } : null;
+  }
+
+  function canonicalRef(value) {
+    if (!exactKeys(value, ['kind', 'scope', 'id']) ||
+        (value.kind !== 'bound' && value.kind !== 'prop') ||
+        value.scope !== 'root' || !Number.isSafeInteger(value.id) || value.id < 1)
+      return null;
+    return { kind: value.kind, scope: 'root', id: value.id };
+  }
+
+  const refKey = ref => `${ref.kind}:${ref.scope}:${ref.id}`;
+  const handles = op => op === OP;
 
   function relaxedComponents(N, open) {
     const seen = new Set(), result = [];
@@ -59,31 +119,30 @@
     const N = proof?.N;
     if (!Number.isSafeInteger(N) || N < 1 || !Array.isArray(proof.rows) ||
         proof.rows.length !== N || proof.rows.some(row => typeof row !== 'string' || row.length !== N) ||
-        !Array.isArray(before) || before.length !== N * N ||
-        before.some(value => value !== -1 && value !== 0 && value !== 1))
+        !validState(before, N * N))
       fail('缺少盘面或重放前状态');
     for (let cell = 0; cell < before.length; cell++) {
       const ch = proof.rows[Math.floor(cell / N)][cell % N];
       if (ch !== '.' && ch !== 'F' && ch !== '?' && !/^[0-9A-Z]$/.test(ch)) fail('盘面字符无效');
-      const known = ch === 'F' ? 1 : ch === '?' || /^[0-9A-Z]$/.test(ch) ? 0 : null;
+      const known = ch === 'F' ? MINE : ch === '?' || /^[0-9A-Z]$/.test(ch) ? SAFE : null;
       if (known !== null && before[cell] !== known) fail('重放前状态改变了盘面已知事实');
     }
   }
 
   function analyze(proof, before, fact, target) {
     const N = proof.N;
-    const knownInGroup = fact.cells.filter(cell => before[cell] === 1).length;
-    const group = fact.cells.filter(cell => before[cell] === -1).sort((a, b) => a - b);
+    const knownInGroup = fact.cells.filter(cell => before[cell] === MINE).length;
+    const group = fact.cells.filter(cell => before[cell] === UNK).sort((a, b) => a - b);
     const groupSet = new Set(group);
     const budget = fact.value - knownInGroup;
     const upper = fact.side === 'max' ? Math.min(budget, group.length) : budget;
     const otherAllowance = upper - 1;
-    const knownMines = before.flatMap((value, cell) => value === 1 ? [cell] : []);
+    const knownMines = before.flatMap((value, cell) => value === MINE ? [cell] : []);
     const open = new Set(before.flatMap((value, cell) =>
-      value === 1 || value === -1 && !groupSet.has(cell) ? [cell] : []));
+      value === MINE || value === UNK && !groupSet.has(cell) ? [cell] : []));
     const openNeighbors = neighbors(N, target).filter(cell => open.has(cell));
     const blocks = relaxedComponents(N, open)
-      .filter(part => part.some(cell => before[cell] === 1));
+      .filter(part => part.some(cell => before[cell] === MINE));
     const near = group.filter(cell => cell !== target && adjacent(N, target, cell));
     const touchesAll = new Set(group.filter(cell => cell !== target));
     for (const block of blocks) {
@@ -114,135 +173,572 @@
     };
   }
 
-  function inspect(proof, entry) {
+  function proofShape(proof) {
+    if (!plain(proof) || proof.version !== 2 || proof.mode !== 'direct')
+      fail('只支持通过公共重放的 v2 直接证明');
+    if (proof.conn !== true) fail('证明没有启用 [C]');
+    for (const key of [
+      'outside', 'quad', 'triple', 'multi', 'liar', 'wall', 'cancellation',
+      'cross', 'domino', 'p', 'e', 'snake', 'balance',
+    ]) {
+      if (proof[key] === true) fail('不接受同时启用其他规则：' + key);
+    }
+
+    const N = proof.N, n = N * N;
+    if (!Number.isInteger(N) || N < 1 || !Core.validRows(N, proof.rows))
+      fail('盘面行无效');
+    if (proof.rows.some(row => /[^.?F0-8]/.test(row)))
+      fail('只支持普通数字线索盘面');
+    if (!exactKeys(proof.target, ['cell', 'value']) ||
+        !Core.validTarget(proof.target, n) || proof.target.value !== SAFE)
+      fail('目标格无效，或目标结论不是为空');
+
+    const initial = Array.from(Core.parseRows(N, proof.rows));
+    if (!validState(Array.from(proof.facts || []), n) || !same(proof.facts, initial))
+      fail('证明初始事实与盘面不符');
+    if (initial[proof.target.cell] !== UNK)
+      fail('目标格在盘面中不是未知格');
+
+    const cluesByCell = new Map();
+    if (!Array.isArray(proof.clues) || !proof.clues.length)
+      fail('证明没有授权线索');
+    for (const clue of proof.clues) {
+      if (!exactKeys(clue, ['cell', 'value']) ||
+          !Number.isInteger(clue.cell) || clue.cell < 0 || clue.cell >= n ||
+          !Number.isInteger(clue.value) || clue.value < 0 || clue.value > 8 ||
+          cluesByCell.has(clue.cell))
+        fail('授权线索格式无效或重复');
+      const ch = proof.rows[Math.floor(clue.cell / N)][clue.cell % N];
+      if (!/^[0-8]$/.test(ch) || Number(ch) !== clue.value || initial[clue.cell] !== SAFE)
+        fail('授权线索与盘面数字不符');
+      cluesByCell.set(clue.cell, { cell: clue.cell, value: clue.value });
+    }
+
+    const total = proof.total == null ? null : proof.total;
+    if (total !== null && (!Number.isInteger(total) || total < 0 || total > n))
+      fail('证明的总雷数无效');
+
+    const root = proof.root;
+    if (!plain(root) || root.scope !== 'root' || root.direct !== true)
+      fail('需要根作用域的直接证明');
+    if (!empty(root.imports) || !empty(root.assumptions) ||
+        root.children !== undefined && !empty(root.children))
+      fail('完整轨迹不接受导入、假设或子分支');
+    if (!exactKeys(root.finish, ['type']) || root.finish.type !== 'goal')
+      fail('证明终点不是目标结论');
+    if (!Array.isArray(root.steps) || root.steps.length < 2)
+      fail('证明缺少来源计数或末步连接结论');
+
+    return { proof, N, n, initial, cluesByCell, total, root };
+  }
+
+  function expectedAfter(initial, target) {
+    const after = initial.slice();
+    after[target] = SAFE;
+    return after;
+  }
+
+  function inspectConnector(proof, entry) {
     if (!handles(entry?.step?.op)) return null;
-    validateBoard(proof, entry.before);
+    const before = Array.from(entry.before || []);
+    validateBoard(proof, before);
+    if (!validState(Array.from(entry.after || []), before.length))
+      fail('连接步骤后的状态无效');
+    if (!exactKeys(entry.step, ['op', 'premises', 'args', 'kind', 'children', 'claims']) ||
+        entry.step.kind !== 'operator' ||
+        !plain(entry.step.args) || !same(entry.step.args, {}) ||
+        !empty(entry.step.children) ||
+        !Array.isArray(entry.step.premises) || entry.step.premises.length !== 1 ||
+        !Array.isArray(entry.step.claims) || entry.step.claims.length !== 1 ||
+        !Array.isArray(entry.premises) || entry.premises.length !== 1)
+      fail('末步不是标准的单格连接步骤');
+
     const ctx = { ...proof, conn: proof.conn === true };
-    const snapshot = { st: entry.before.slice(), facts: [], scope: entry.scope, version: 2 };
+    const snapshot = { st: before.slice(), facts: [], scope: entry.scope, version: 2 };
     const checked = Reach.check(ctx, snapshot, {
       step: entry.step,
       claims: entry.step.claims,
-      premises: entry.premises || [],
+      premises: entry.premises,
     });
     if (!checked) fail('前提、单格连接交集或逐格结论未通过独立重算');
+    if (!same(entry.step.premises, entry.refs) ||
+        !same(entry.step.premises[0], entry.premises[0].ref))
+      fail('连接步骤没有逐条引用唯一计数前提');
     if (entry.reads !== undefined) {
-      const expected = checked.reads.slice().sort((a, b) => a.cell - b.cell);
-      const actual = entry.reads.slice().sort((a, b) => a.cell - b.cell);
-      if (!same(actual, expected)) fail('读取记录与独立重算不一致');
+      const actual = Array.isArray(entry.reads) ? entry.reads.slice().sort((a, b) => a.cell - b.cell) : null;
+      if (!actual || !same(actual, checked.reads.slice().sort((a, b) => a.cell - b.cell)))
+        fail('连接步骤读取记录与独立重算不一致');
     }
-    const fact = entry.premises?.[0]?.fact;
-    const conclusion = entry.step.claims?.[0]?.prop?.body;
-    if (!fact || !conclusion || conclusion.val !== 0) fail('缺少格组上界或空结论');
+    const fact = entry.premises[0].fact;
+    const conclusion = entry.step.claims[0].prop?.body;
+    if (!fact || !conclusion || conclusion.val !== SAFE) fail('缺少格组上界或空结论');
     const target = conclusion.cell;
-    const after = entry.before.slice();
-    after[target] = 0;
-    if (!Array.isArray(entry.after) || !same(Array.from(entry.after), after))
-      fail('重放后状态与目标为空不一致');
-    const analysis = analyze(proof, entry.before, fact, target);
+    const after = before.slice();
+    after[target] = SAFE;
+    if (!same(Array.from(entry.after), after)) fail('重放后状态与目标为空不一致');
+
+    const factEntry = {
+      kind: 'prop', id: entry.step.claims[0].id, scope: 'root',
+      content: { theory: 'bool', body: { cell: target, val: SAFE } },
+    };
+    if (!Array.isArray(entry.facts) || entry.facts.length !== 1 ||
+        !same(entry.facts[0], factEntry))
+      fail('连接步骤没有发表唯一的逐格空结论');
+
+    const analysis = analyze(proof, before, fact, target);
     if (analysis.openNeighbors.length || !analysis.blocks.length ||
         analysis.upper < 1 || analysis.upper > 2 || analysis.connectors.length)
       fail('单格连接交集重算与独立结论不一致');
     return {
       fact,
       target,
-      before: entry.before.slice(),
+      before: before.slice(),
       after,
       conclusions: [conclusion],
       ...analysis,
     };
   }
 
-  function rawCount(entry) {
-    const step = entry?.step;
-    if (step?.bound) return step.bound;
-    const body = step?.claims?.[0]?.prop?.body;
-    return step?.claims?.[0]?.prop?.theory === 'count' ? body : null;
-  }
+  function validateTrace(proof, shape, supplied) {
+    const checked = Certificate.verifyProof(structuredClone(proof));
+    if (!checked.ok) fail('公共完整重放失败：' + (checked.errors || []).join('；'));
+    const trace = checked.trace;
+    if (!plain(trace) || trace.scope !== 'root' || trace.version !== 2 ||
+        trace.status !== 'proved')
+      fail('公共重放不是完成的 v2 根直接证明');
+    if (!empty(trace.imports) || !empty(trace.assumptions) ||
+        trace.children !== undefined && !empty(trace.children))
+      fail('公共重放带有导入、假设或子分支');
+    if (!exactKeys(trace.finish, ['type']) || trace.finish.type !== 'goal' ||
+        !same(trace.target, proof.target))
+      fail('公共重放终点或目标不符');
+    if (!validState(Array.from(trace.before || []), shape.n) ||
+        !validState(Array.from(trace.assumed || []), shape.n) ||
+        !validState(Array.from(trace.after || []), shape.n) ||
+        !same(trace.before, shape.initial) ||
+        !same(trace.assumed, shape.initial))
+      fail('公共重放初始或最终状态不符');
+    if (!Array.isArray(trace.steps) || trace.steps.length !== shape.root.steps.length)
+      fail('公共重放步骤数与证明不符');
+    const indices = trace.steps.map(entry => entry?.index);
+    if (!same(indices, [...Array(trace.steps.length).keys()]))
+      fail('公共重放记录没有按顺序覆盖整条证明');
 
-  function clueNeighbors(proof, before, clueCell) {
-    const cells = [], flags = [];
-    for (let cell = 0; cell < before.length; cell++) {
-      if (!adjacent(proof.N, clueCell, cell)) continue;
-      if (before[cell] === -1) cells.push(cell);
-      else if (before[cell] === 1) flags.push(cell);
+    if (supplied === undefined) return trace;
+    if (Array.isArray(supplied)) {
+      if (!same(supplied, trace.steps))
+        fail('传入步骤不是公共完整重放的全部步骤');
+      return trace;
     }
-    return { cells: cells.sort((a, b) => a - b), flags: flags.sort((a, b) => a - b) };
+    if (!plain(supplied) || !same(supplied, trace))
+      fail('传入轨迹不是公共完整重放');
+    return trace;
   }
 
-  function countPremises(proof, entries, linkEntry) {
-    const targetFact = linkEntry.premises?.[0]?.fact;
-    const ref = linkEntry.premises?.[0]?.ref;
-    const creator = entries.find(entry => entry.scope === (ref?.scope ?? linkEntry.scope) &&
-      entry.index < linkEntry.index &&
-      (entry.facts || []).some(fact => fact.kind === ref?.kind && fact.id === ref.id));
-    if (!creator || !same(rawCount(creator), targetFact))
-      fail('找不到当前作用域中生成该格组的实际步骤');
-    const before = creator.before;
-    validateBoard(proof, before);
-    const flags = before.flatMap((value, cell) => value === 1 ? [cell] : []);
-    const type = creator.step?.rule?.type || creator.step?.op;
-    const premises = creator.premises || [];
-    if ((type === 'source' || type === 'count.source') &&
-        premises.length === 1 && premises[0].ref.kind === 'total' &&
-        same(premises[0].fact, targetFact) && Number.isInteger(proof.total) &&
-        targetFact.value === proof.total - flags.length &&
-        same(targetFact.cells, before.flatMap((value, cell) => value === -1 ? [cell] : [])))
-      return { creator, before, outer: targetFact, flags, totalOnly: true };
-    if (type !== 'remainder' && type !== 'count.remainder')
-      fail('当前计数来源不属于本视图可解释的总雷数或余组');
-    const base = premises.find(entry => {
-      const fact = entry.fact;
-      return fact?.side === 'exact' && Number.isInteger(proof.total) &&
-        fact.cells.length === before.filter(value => value === -1).length &&
-        fact.cells.every(cell => before[cell] === -1) &&
-        fact.value === proof.total - flags.length;
-    });
-    if (!base) fail('找不到全盘未知格的来源计数');
-    let clueInfo = null;
-    for (const part of premises) {
-      const fact = part.fact;
-      if (!fact || fact.side !== 'exact' || same(fact, base.fact)) continue;
-      for (const clue of proof.clues || []) {
-        const near = clueNeighbors(proof, before, clue.cell);
-        if (same(near.cells, fact.cells) && clue.value - near.flags.length === fact.value) {
-          clueInfo = { clue, part: fact, near };
-          break;
-        }
+  function validateEnvelope(entry, index, previous, shape) {
+    if (!plain(entry) || entry.index !== index || entry.scope !== 'root' ||
+        entry.version !== 2 || !empty(entry.children) ||
+        !same(entry.step, shape.root.steps[index]))
+      fail('重放记录的作用域、序号、步骤或分支不一致：第 ' + (index + 1) + ' 步');
+    if (!validState(Array.from(entry.before || []), shape.n) ||
+        !validState(Array.from(entry.after || []), shape.n) ||
+        !same(entry.before, previous))
+      fail('重放步骤前后的盘面状态不连续：第 ' + (index + 1) + ' 步');
+  }
+
+  function validatePublishedFact(entry, expected, label) {
+    if (!Array.isArray(entry.facts) || entry.facts.length !== 1 ||
+        !same(entry.facts[0], expected))
+      fail(label + '没有准确发表唯一计数事实');
+  }
+
+  function assertReads(entry, before, expectedCells, label) {
+    const wanted = sorted([...new Set(expectedCells)]);
+    if (!Array.isArray(entry.reads) || entry.reads.length !== wanted.length)
+      fail(label + '读取记录不完整');
+    const seen = new Set();
+    for (const read of entry.reads) {
+      if (!exactKeys(read, ['cell', 'val']) ||
+          !Number.isInteger(read.cell) || read.cell < 0 || read.cell >= before.length ||
+          seen.has(read.cell) || read.val !== before[read.cell])
+        fail(label + '读取记录含非法、重复或与重放前状态不符的格子');
+      seen.add(read.cell);
+    }
+    if (!same(sorted([...seen]), wanted)) fail(label + '读取了计数之外或遗漏了必要格子');
+  }
+
+  function sourceExpected(shape, before, raw, withValue) {
+    if (raw?.kind === 'clue') {
+      const keys = withValue ? ['kind', 'cell', 'value'] : ['kind', 'cell'];
+      if (!exactKeys(raw, keys) || !Number.isInteger(raw.cell) ||
+          withValue && !Number.isInteger(raw.value))
+        fail('线索来源引用格式无效');
+      const clue = shape.cluesByCell.get(raw.cell);
+      if (!clue || withValue && raw.value !== clue.value)
+        fail('来源引用了证据之外的线索');
+      const all = neighbors(shape.N, clue.cell);
+      const cells = all.filter(cell => before[cell] === UNK).sort((a, b) => a - b);
+      const knownCells = all.filter(cell => before[cell] === MINE);
+      const value = clue.value - knownCells.length;
+      if (!cells.length || value < 0 || value > cells.length)
+        fail('线索周围的未知邻格与剩余雷数不成立');
+      return { sourceKind: 'clue', clue, cells, value, knownCells, all };
+    }
+    if (raw?.kind === 'total') {
+      if (!exactKeys(raw, ['kind']) || shape.total === null)
+        fail('来源引用了未授权或不存在的总雷数');
+      const cells = before.flatMap((value, cell) => value === UNK ? [cell] : []);
+      const knownCells = before.flatMap((value, cell) => value === MINE ? [cell] : []);
+      const value = shape.total - knownCells.length;
+      if (!cells.length || value < 0 || value > cells.length)
+        fail('总雷数与当前已知雷、未知格不符');
+      return {
+        sourceKind: 'total', clue: null, cells, value, knownCells,
+        all: cells,
+      };
+    }
+    fail('来源只能是普通线索或总雷数');
+  }
+
+  function inspectSource(shape, step, entry, index) {
+    const before = Array.from(entry.before);
+    if (!same(entry.after, before)) fail('来源计数不能改变盘面格值');
+    let style, outputRef, bound, raw, expected;
+
+    if (step.kind === 'bound') {
+      style = 'bound';
+      if (!exactKeys(step, ['kind', 'id', 'bound', 'rule']) ||
+          !Number.isSafeInteger(step.id) || step.id < 1 ||
+          !exactKeys(step.rule, ['type', 'from']) || step.rule.type !== 'source' ||
+          !Array.isArray(step.rule.from) || step.rule.from.length !== 1)
+        fail('来源步骤不是标准的 v2 source bound');
+      raw = step.rule.from[0];
+      expected = sourceExpected(shape, before, raw, true);
+      bound = normalizeBound(step.bound, shape.n);
+      if (!bound) fail('source bound 的计数内容无效');
+      const wanted = { cells: expected.cells, side: 'exact', value: expected.value };
+      if (!same(bound, wanted))
+        fail('source bound 与当前线索、总雷数或旗子重算不一致');
+      outputRef = { kind: 'bound', scope: 'root', id: step.id };
+      validatePublishedFact(entry, {
+        kind: 'bound', id: step.id, scope: 'root', content: bound,
+      }, '来源计数');
+      if (!same(entry.refs, [raw]) || !Array.isArray(entry.premises) ||
+          entry.premises.length !== 1 || !same(entry.premises[0].ref, raw) ||
+          !same(entry.premises[0].fact, bound))
+        fail('来源步骤的引用、前提或事实与独立重算不一致');
+      if (expected.sourceKind === 'clue') {
+        const source = {
+          cells: bound.cells.slice(), side: 'exact', value: bound.value,
+          known: expected.knownCells.length,
+          clue: { cell: expected.clue.cell, value: expected.clue.value },
+          all: expected.all.slice(),
+        };
+        if (!same(entry.premises[0].source, source))
+          fail('source bound 的线索明细与盘面重算不一致');
       }
-      if (clueInfo) break;
+    } else if (step.kind === 'operator' && step.op === 'count.source') {
+      style = 'prop';
+      if (!exactKeys(step, ['op', 'premises', 'args', 'kind', 'children', 'claims']) ||
+          !plain(step.args) || !same(step.args, {}) || !empty(step.children) ||
+          !Array.isArray(step.premises) || step.premises.length !== 1 ||
+          !Array.isArray(step.claims) || step.claims.length !== 1)
+        fail('count.source 步骤格式无效');
+      raw = step.premises[0];
+      expected = sourceExpected(shape, before, raw, false);
+      const claim = step.claims[0];
+      if (!exactKeys(claim, ['id', 'prop']) || !Number.isSafeInteger(claim.id) ||
+          claim.id < 1 || !exactKeys(claim.prop, ['theory', 'body']) ||
+          claim.prop.theory !== 'count')
+        fail('count.source 的计数结论格式无效');
+      bound = normalizeBound(claim.prop.body, shape.n);
+      const wanted = { cells: expected.cells, side: 'exact', value: expected.value };
+      if (!bound || !same(bound, wanted))
+        fail('count.source 的计数结论与当前盘面重算不一致');
+      outputRef = { kind: 'prop', scope: 'root', id: claim.id };
+      validatePublishedFact(entry, {
+        kind: 'prop', id: claim.id, scope: 'root',
+        content: { theory: 'count', body: bound },
+      }, '普通来源计数');
+      if (!same(entry.refs, [raw]) || !Array.isArray(entry.premises) ||
+          entry.premises.length !== 1 || !same(entry.premises[0].ref, raw) ||
+          !same(entry.premises[0].fact, bound))
+        fail('count.source 的引用、前提或事实与独立重算不一致');
+    } else {
+      fail('来源步骤不是真实的普通 source 或 count.source');
     }
-    if (!clueInfo) fail('找不到与未知邻格对应的证据线索');
+
+    assertReads(entry, before,
+      expected.sourceKind === 'clue' ? expected.all : [...Array(shape.n).keys()],
+      '来源计数');
     return {
-      creator,
-      before,
-      base: base.fact,
-      part: clueInfo.part,
-      outer: targetFact,
-      clue: clueInfo.clue,
-      clueFlags: clueInfo.near.flags,
-      flags,
+      type: 'source', sourceKind: expected.sourceKind, style, outputRef, bound,
+      clue: expected.clue, knownFlags: expected.knownCells,
+      all: expected.all, before, after: before.slice(), entry, index, step,
+    };
+  }
+
+  function inspectRemainder(shape, step, entry, index) {
+    const before = Array.from(entry.before);
+    if (!same(entry.after, before)) fail('余组计数不能改变盘面格值');
+    let style, inputs, inputFacts, outputRef, bound;
+
+    if (step.kind === 'bound') {
+      style = 'bound';
+      if (!exactKeys(step, ['kind', 'id', 'bound', 'rule']) ||
+          !Number.isSafeInteger(step.id) || step.id < 1 ||
+          !exactKeys(step.rule, ['type', 'from']) || step.rule.type !== 'remainder' ||
+          !Array.isArray(step.rule.from) || step.rule.from.length !== 2)
+        fail('余组步骤不是标准的 v2 remainder bound');
+      inputs = step.rule.from.map(canonicalRef);
+      if (inputs.some(item => !item)) fail('remainder bound 的前提引用无效');
+      bound = normalizeBound(step.bound, shape.n);
+      if (!bound) fail('remainder bound 的计数内容无效');
+      outputRef = { kind: 'bound', scope: 'root', id: step.id };
+      validatePublishedFact(entry, {
+        kind: 'bound', id: step.id, scope: 'root', content: bound,
+      }, '余组计数');
+    } else if (step.kind === 'operator' && step.op === 'count.remainder') {
+      style = 'prop';
+      if (!exactKeys(step, ['op', 'premises', 'args', 'kind', 'children', 'claims']) ||
+          !plain(step.args) || !same(step.args, {}) || !empty(step.children) ||
+          !Array.isArray(step.premises) || step.premises.length !== 2 ||
+          !Array.isArray(step.claims) || step.claims.length !== 1)
+        fail('count.remainder 步骤格式无效');
+      inputs = step.premises.map(canonicalRef);
+      if (inputs.some(item => !item)) fail('count.remainder 的前提引用无效');
+      const claim = step.claims[0];
+      if (!exactKeys(claim, ['id', 'prop']) || !Number.isSafeInteger(claim.id) ||
+          claim.id < 1 || !exactKeys(claim.prop, ['theory', 'body']) ||
+          claim.prop.theory !== 'count')
+        fail('count.remainder 的计数结论格式无效');
+      bound = normalizeBound(claim.prop.body, shape.n);
+      if (!bound) fail('count.remainder 的计数内容无效');
+      outputRef = { kind: 'prop', scope: 'root', id: claim.id };
+      validatePublishedFact(entry, {
+        kind: 'prop', id: claim.id, scope: 'root',
+        content: { theory: 'count', body: bound },
+      }, '余组计数');
+    } else {
+      fail('步骤不是可清楚解释的余组计数');
+    }
+
+    if (!same(entry.refs, inputs) || !Array.isArray(entry.premises) ||
+        entry.premises.length !== 2)
+      fail('余组步骤没有引用完整的两个来源计数');
+    inputFacts = [];
+    for (let i = 0; i < 2; i++) {
+      if (!same(entry.premises[i].ref, inputs[i]))
+        fail('余组步骤的前提引用与顺序不一致');
+      const fact = normalizeBound(entry.premises[i].fact, shape.n);
+      if (!fact) fail('余组步骤的前提事实无效');
+      inputFacts.push(fact);
+    }
+    assertReads(entry, before, inputFacts.flatMap(fact => fact.cells), '余组计数');
+    return {
+      type: 'remainder', style, inputRefs: inputs, inputFacts,
+      outputRef, bound, before, after: before.slice(), entry, index, step,
+    };
+  }
+
+  function inspectPreparation(shape, step, entry, index) {
+    if (!exactKeys(step, ['kind', 'rule', 'conclusions']) ||
+        step.kind !== 'derive' || !exactKeys(step.rule, ['type', 'clue']) ||
+        step.rule.type !== 'clue-unit' ||
+        !exactKeys(step.rule.clue, ['cell', 'value']))
+      fail('前置步骤不是标准的 clue-unit 定格');
+    const clue = shape.cluesByCell.get(step.rule.clue.cell);
+    if (!clue || clue.value !== step.rule.clue.value)
+      fail('前置定格引用了证据之外的线索');
+    const before = Array.from(entry.before), after = Array.from(entry.after);
+    const all = neighbors(shape.N, clue.cell);
+    const cells = all.filter(cell => before[cell] === UNK).sort((a, b) => a - b);
+    const knownFlags = all.filter(cell => before[cell] === MINE).sort((a, b) => a - b);
+    if (!cells.length || clue.value - knownFlags.length !== cells.length)
+      fail('前置线索不能一次推出全部未知邻格为雷');
+    if (!Array.isArray(step.conclusions) || step.conclusions.length !== cells.length)
+      fail('前置定格的结论数量不符');
+    const seen = new Set();
+    for (const item of step.conclusions) {
+      if (!exactKeys(item, ['cell', 'val']) || item.val !== MINE ||
+          !cells.includes(item.cell) || seen.has(item.cell))
+        fail('前置定格结论含非法、重复或非雷格');
+      seen.add(item.cell);
+    }
+    if (!same(sorted([...seen]), cells))
+      fail('前置定格没有覆盖全部未知邻格');
+    const wantedAfter = before.slice();
+    for (const cell of cells) wantedAfter[cell] = MINE;
+    if (!same(after, wantedAfter))
+      fail('前置定格后的状态与重算不符');
+    if (!empty(entry.facts) || !empty(entry.refs) || !empty(entry.premises))
+      fail('前置定格不应发表计数事实或引用其他前提');
+    assertReads(entry, before, all, '前置定格');
+    return {
+      type: 'preparation', clue, knownFlags, cells,
+      before, after, entry, index, step,
+    };
+  }
+
+  function inspectCountStep(shape, entry, index) {
+    const step = entry.step;
+    const name = step.op || step.rule?.type;
+    if (name === 'clue-unit') return inspectPreparation(shape, step, entry, index);
+    if (name === 'source' || name === 'count.source')
+      return inspectSource(shape, step, entry, index);
+    if (name === 'remainder' || name === 'count.remainder')
+      return inspectRemainder(shape, step, entry, index);
+    if (handles(step.op)) fail('单格连接步骤必须唯一且位于完整轨迹末尾');
+    fail('完整轨迹包含本视图不能解释的步骤：' + (name || step.kind || 'unknown'));
+  }
+
+  function countInfoFor(anchor, base, part, shape) {
+    const before = Array.from(anchor.before);
+    const flags = before.flatMap((value, cell) => value === MINE ? [cell] : []);
+    if (!base && !part) {
+      if (anchor.sourceKind === 'total') {
+        return {
+          kind: 'total', creator: anchor, before, outer: anchor.bound,
+          flags, totalOnly: true,
+        };
+      }
+      return {
+        kind: 'clue', creator: anchor, before, outer: anchor.bound,
+        flags, clue: anchor.clue, clueFlags: anchor.knownFlags,
+        totalOnly: false,
+      };
+    }
+    return {
+      kind: 'remainder', creator: anchor, before, outer: anchor.bound,
+      base: base.bound, part: part.bound, flags,
+      clue: part.clue, clueFlags: part.knownFlags, totalOnly: false,
+    };
+  }
+
+  function analyzeTrace(proof, suppliedTrace) {
+    const shape = proofShape(proof);
+    const trace = validateTrace(proof, shape, suppliedTrace);
+    const entries = trace.steps;
+    const preparations = [], counts = [];
+    let previous = shape.initial.slice();
+
+    for (let index = 0; index < entries.length - 1; index++) {
+      const entry = entries[index];
+      validateEnvelope(entry, index, previous, shape);
+      const parsed = inspectCountStep(shape, entry, index);
+      if (parsed.type === 'preparation' && counts.length)
+        fail('前置定格必须排在所有计数来源之前');
+      if (parsed.type === 'preparation') preparations.push(parsed);
+      else counts.push(parsed);
+      previous = Array.from(entry.after);
+    }
+
+    const last = entries.length - 1;
+    const linkEntry = entries[last];
+    validateEnvelope(linkEntry, last, previous, shape);
+    if (!handles(linkEntry.step.op)) fail('完整轨迹末步不是单格连接结论');
+    const link = inspectConnector(proof, linkEntry);
+    if (link.target !== proof.target.cell) fail('连接结论没有推出证明目标');
+    if (!same(linkEntry.after, expectedAfter(previous, proof.target.cell)))
+      fail('完整轨迹最终状态必须只把目标格推出为空');
+    if (!same(trace.after, linkEntry.after)) fail('完整轨迹终点与末步结果不一致');
+
+    const used = Certificate.directGoalSteps(trace, proof.target);
+    const indices = [...Array(entries.length).keys()];
+    if (!same(used.map(entry => entry.index), indices))
+      fail('完整轨迹含有未参与目标推导的额外或无用步骤');
+
+    let anchor, base = null, part = null;
+    if (counts.length === 1 && counts[0].type === 'source') {
+      anchor = counts[0];
+    } else if (counts.length === 3 &&
+        counts[0].type === 'source' && counts[1].type === 'source' &&
+        counts[2].type === 'remainder') {
+      anchor = counts[2];
+      const remainder = anchor;
+      if (!same(remainder.inputRefs, [
+        remainder.inputRefs[0], remainder.inputRefs[1],
+      ])) fail('余组来源引用格式无效');
+      const byRef = new Map(counts.slice(0, 2).map(item => [refKey(item.outputRef), item]));
+      base = byRef.get(refKey(remainder.inputRefs[0]));
+      part = byRef.get(refKey(remainder.inputRefs[1]));
+      if (!base || !part || base === part ||
+          base.sourceKind !== 'total' || part.sourceKind !== 'clue')
+        fail('余组只能从全盘未知格的来源中扣去一条线索的未知邻格');
+      if (!same(remainder.inputFacts[0], base.bound) ||
+          !same(remainder.inputFacts[1], part.bound))
+        fail('余组前提事实与两个实际来源计数不符');
+      if (!same(base.before, remainder.before) || !same(part.before, remainder.before))
+        fail('余组来源必须和余组步骤处在同一重放状态');
+      if (!part.bound.cells.every(cell => base.bound.cells.includes(cell)))
+        fail('余组要扣去的线索未知邻格不在全盘未知格内');
+      const partSet = new Set(part.bound.cells);
+      const expected = {
+        cells: base.bound.cells.filter(cell => !partSet.has(cell)),
+        side: 'exact',
+        value: base.bound.value - part.bound.value,
+      };
+      if (!same(remainder.bound, expected))
+        fail('余组计数与全盘未知格扣去线索未知邻格的结果不符');
+    } else {
+      fail('完整轨迹不是本视图可清楚解释的来源、余组或前置计数链');
+    }
+    if (!same(link.fact, anchor.bound))
+      fail('连接步骤没有消费末条计数步骤的准确格组事实');
+
+    const sourceSteps = base ? [base, part] : [anchor];
+    for (const preparation of preparations) {
+      const needed = sourceSteps.some(sourceStep => {
+        if (sourceStep.sourceKind === 'total') return true;
+        const support = new Set(neighbors(shape.N, sourceStep.clue.cell));
+        return preparation.cells.some(cell => support.has(cell));
+      });
+      if (!needed) fail('前置定格没有参与任何实际使用的来源计数');
+    }
+
+    const count = countInfoFor(anchor, base, part, shape);
+    return {
+      shape, trace, preparations, counts, count,
+      linkEntry, link,
     };
   }
 
   function countTitle(api, fact) {
-    const word = fact.value === 1 ? '一' : fact.value === 2 ? '两' : String(fact.value);
-    return `${api.group(fact.cells)}${fact.side === 'max' ? '至多有' : '恰有'}${word}颗雷`;
+    return `${api.group(fact.cells)}${fact.side === 'max' ? '至多有' : '恰有'}${word(fact.value)}颗雷`;
+  }
+
+  function clueCountLines(api, info, cells, value) {
+    const group = api.group(cells);
+    const area = cells.length > 1 ? `${group}这 ${cells.length} 格` : `${group}这一格`;
+    const known = info.clueFlags.length;
+    const amount = word(value);
+    return [
+      `${api.clue(info.clue.cell)}的读数是 ${info.clue.value}，` +
+        (known
+          ? `周围已有 ${known} 颗已确定的雷，所以它的未知邻格还要放${amount}颗雷。`
+          : `周围没有已确定的雷，所以它的未知邻格要放${amount}颗雷。`),
+      `它的未知邻格只有${area}，所以${group}恰有${amount}颗雷。`,
+    ];
   }
 
   function countText(api, proof, info, target) {
-    if (info.totalOnly) return [
-      `盘面共有 ${proof.total} 颗雷，目前已确定 ${info.flags.length} 颗雷。` +
-      `剩下的未知格${api.group(info.outer.cells)}恰有 ${info.outer.value} 颗雷，${api.letter(target)}在这组中。`,
-    ];
-    const remainder = info.outer.value;
-    const inner = api.group(info.part.cells);
+    if (info.kind === 'clue')
+      return clueCountLines(api, info, info.outer.cells, info.outer.value);
     const outer = api.group(info.outer.cells);
-    const clue = api.clue(info.clue.cell);
     const targetName = api.letter(target);
+    const amount = word(info.outer.value);
+    if (info.kind === 'total') return [
+      `盘面共有 ${proof.total} 颗雷，目前已确定 ${info.flags.length} 颗雷。` +
+      `全部剩下的未知格正好是${outer}，还要放${amount}颗雷，${targetName}也在这组里，` +
+      `所以${outer}恰有${amount}颗雷。`,
+    ];
+    const inner = api.group(info.part.cells);
+    const innerLines = clueCountLines(api, info, info.part.cells, info.part.value);
     return [
-      `盘面共有 ${proof.total} 颗雷，目前已确定 ${info.flags.length} 颗雷，所以全部未知格共还要放 ${info.base.value} 颗雷；${targetName}也在这里面。`,
-      `${clue}的读数是 ${info.clue.value}，周围已有 ${info.clueFlags.length} 颗已确定的雷，因此它的未知邻格${inner}恰有 ${info.part.value} 颗雷。`,
-      `${inner}数完后，剩下的${outer}恰有 ${remainder} 颗雷。`,
+      `盘面共有 ${proof.total} 颗雷，目前已确定 ${info.flags.length} 颗雷；` +
+      `全部未知格合起来还要放${word(info.base.value)}颗雷，${targetName}也在这里面。`,
+      innerLines[0],
+      `全部未知格里，除了${inner}以外的格子正好是${outer}，所以${outer}恰有${amount}颗雷。`,
     ];
   }
 
@@ -277,12 +773,31 @@
     return lines;
   }
 
-  function card(proof, entry, options = {}) {
-    const info = inspect(proof, entry);
-    if (!info) return null;
-    const writer = options.writer || View.createProofWriter(proof);
-    const number = Number.isInteger(options.number) ? options.number :
-      Number.isInteger(entry.index) ? entry.index + 1 : 1;
+  function assertDisplayedGroup(card, cells, label) {
+    const wanted = sorted(cells);
+    if (!wanted.length) return;
+    const present = card.references.groups.some(group =>
+      group.length === wanted.length &&
+      sorted(group).every((cell, index) => cell === wanted[index]));
+    if (!present) fail(label + '没有在图卡中显示为完整格组');
+    if (wanted.length === 1) {
+      if (!card.opts.letters.has(wanted[0]))
+        fail(label + '的单格没有字母标记');
+    } else if (!wanted.every(cell => card.opts.regionColors.has(cell))) {
+      fail(label + '的多格组没有完整区域颜色');
+    }
+  }
+
+  function assertClueReferences(card, expectedCells, label) {
+    const wanted = sorted([...new Set(expectedCells)]);
+    if (!same(sorted(card.references.clues), wanted))
+      fail(label + '没有准确显示全部来源线索序号');
+    for (const cell of wanted)
+      if (!card.opts.clueBadges.has(cell))
+        fail(label + '缺少线索序号标记');
+  }
+
+  function buildConnectorCard(proof, info, number, writer, options = {}) {
     const rendered = writer.card({
       number,
       before: info.before.slice(),
@@ -294,77 +809,87 @@
       }),
     });
     if (!rendered.opts.letters.has(info.target)) fail('目标格没有单格字母');
-    for (const block of info.blocks) {
-      if (block.length > 1 && !block.every(cell => rendered.opts.regionColors.has(cell)))
-        fail('已知雷放宽块没有完整着色');
-    }
+    for (const block of info.blocks)
+      assertDisplayedGroup(rendered, block, '已知雷放宽块');
     const displayed = info.otherAllowance >= 1 ? [info.near, info.common] : [];
-    for (const group of displayed) {
-      if (group.length > 1 && !group.every(cell => rendered.opts.regionColors.has(cell)))
-        fail('交集格组没有完整着色');
-      if (group.length === 1 && !rendered.opts.letters.has(group[0]))
-        fail('交集单格没有字母标记');
-    }
+    for (const group of displayed)
+      assertDisplayedGroup(rendered, group, '交集格组');
     if (!same(rendered.after, info.after)) fail('图卡结论状态与重放不一致');
     rendered.before = info.before.slice();
-    rendered.scope = entry.scope;
+    rendered.scope = info.entry?.scope || 'root';
     rendered.role = 'step';
     return { analysis: info, card: rendered, writer };
   }
 
-  function countCard(proof, entries, linkEntry, number, writer) {
-    const info = inspect(proof, linkEntry);
-    const premises = countPremises(proof, entries, linkEntry);
+  function countCard(proof, info, number, writer) {
     const rendered = writer.card({
       number,
-      before: premises.before.slice(),
+      before: info.before.slice(),
       conclusions: [],
       css: 'punified-card premainder pconn-reach-count',
       describe: api => ({
-        title: countTitle(api, premises.outer),
-        text: countText(api, proof, premises, info.target),
+        title: countTitle(api, info.outer),
+        text: countText(api, proof, info, proof.target.cell),
       }),
     });
-    if (!premises.totalOnly && !rendered.references.clues.includes(premises.clue.cell))
-      fail('计数卡没有使用证据线索序号');
-    for (const group of [premises.part?.cells, premises.outer.cells].filter(Boolean)) {
-      if (group.length > 1 && !group.every(cell => rendered.opts.regionColors.has(cell)))
-        fail('计数卡格组没有完整着色');
-    }
-    rendered.before = premises.before.slice();
-    rendered.scope = premises.creator.scope;
+    assertClueReferences(rendered,
+      info.clue ? [info.clue.cell] : [], '计数卡');
+    assertDisplayedGroup(rendered, info.outer.cells, '计数结论格组');
+    if (info.kind === 'remainder')
+      assertDisplayedGroup(rendered, info.part.cells, '扣去的线索邻格组');
+    if (!same(rendered.after, info.before)) fail('纯计数卡不能推进盘面状态');
+    rendered.before = info.before.slice();
+    rendered.scope = info.creator.entry.scope;
     rendered.role = 'step';
-    rendered.countConclusion = structuredClone(premises.outer);
-    return { analysis: premises, card: rendered };
+    rendered.countConclusion = structuredClone(info.outer);
+    return { analysis: info, card: rendered };
   }
 
-  function preparationCard(proof, entry, number, writer) {
-    validateBoard(proof, entry.before);
-    const rule = entry.step.rule;
-    if (entry.step.kind !== 'derive' || rule?.type !== 'clue-unit')
-      fail('先行定格步骤不属于本视图支持的线索定格');
-    const clue = (proof.clues || []).find(item =>
-      item.cell === rule.clue?.cell && item.value === rule.clue?.value);
-    if (!clue) fail('先行定格没有授权线索');
-    const near = clueNeighbors(proof, entry.before, clue.cell);
-    const conclusions = entry.step.conclusions || [];
-    if (!conclusions.length || !same(conclusions.map(item => item.cell).sort((a,b)=>a-b), near.cells) ||
-        !conclusions.every(item => item.val === 1) ||
-        clue.value - near.flags.length !== near.cells.length)
-      fail('先行线索没有推出全部未知邻格为雷');
+  function preparationCard(proof, preparation, number, writer) {
+    const group = preparation.cells;
+    const known = preparation.knownFlags.length;
     const rendered = writer.card({
-      number, before: entry.before.slice(), conclusions,
-      describe: api => ({
-        title: `${api.group(near.cells)}全是雷`,
-        text: `${api.clue(clue.cell)}周围已有 ${near.flags.length} 颗已确定的雷，还要 ${near.cells.length} 颗雷。` +
-          `未知邻格只有${api.group(near.cells)}这 ${near.cells.length} 格，所以这些格全是雷。`,
-      }),
+      number,
+      before: preparation.before.slice(),
+      conclusions: group.map(cell => ({ cell, val: MINE })),
+      describe: api => {
+        const area = api.group(group);
+        const shown = group.length > 1 ? `${area}这 ${group.length} 格` : `${area}这一格`;
+        const amount = word(group.length);
+        return {
+          title: `${area}全是雷`,
+          text: `${api.clue(preparation.clue.cell)}的读数是 ${preparation.clue.value}，` +
+            (known
+              ? `周围已有 ${known} 颗已确定的雷，`
+              : '周围没有已确定的雷，') +
+            `未知邻格还要放${amount}颗雷。未知邻格只有${shown}，所以这些格全是雷。`,
+        };
+      },
     });
-    if (!same(rendered.after, Array.from(entry.after))) fail('先行图卡状态与重放不符');
-    rendered.before = entry.before.slice();
-    rendered.scope = entry.scope;
+    assertClueReferences(rendered, [preparation.clue.cell], '前置定格卡');
+    assertDisplayedGroup(rendered, group, '前置定格格组');
+    if (!same(rendered.after, preparation.after))
+      fail('前置图卡状态与重放不符');
+    rendered.before = preparation.before.slice();
+    rendered.scope = preparation.entry.scope;
     rendered.role = 'step';
     return rendered;
+  }
+
+  function inspect(proof, entry) {
+    const chain = analyzeTrace(proof);
+    if (entry !== undefined && !same(entry, chain.linkEntry))
+      fail('待检查步骤不是完整公共轨迹的唯一连接末步');
+    return chain.link;
+  }
+
+  function card(proof, entry, options = {}) {
+    const chain = analyzeTrace(proof);
+    if (!entry || !same(entry, chain.linkEntry))
+      fail('单步图卡不是完整公共轨迹的唯一连接末步');
+    const writer = options.writer || View.createProofWriter(proof);
+    const number = Number.isInteger(options.number) ? options.number : 1;
+    return buildConnectorCard(proof, chain.link, number, writer, options);
   }
 
   function renderStep(proof, entry, options = {}) {
@@ -378,46 +903,44 @@
   }
 
   function renderTrace(proof, traceOrEntries, options = {}) {
-    const entries = Array.isArray(traceOrEntries)
-      ? traceOrEntries
-      : Array.isArray(traceOrEntries?.steps) ? traceOrEntries.steps : [];
+    const chain = analyzeTrace(proof, traceOrEntries);
     const writer = options.writer || View.createProofWriter(proof);
     let nextNumber = Number.isInteger(options.number) ? options.number : 1;
     const items = [];
-    for (const entry of entries) {
-      if (!entry?.step || !handles(entry.step.op)) continue;
-      if (!items.length) {
-        const countInfo = countPremises(proof, entries, entry);
-        for (const prepare of entries.filter(item => item.scope === countInfo.creator.scope &&
-            item.index < countInfo.creator.index &&
-            (item.step.conclusions || []).some(out => item.before[out.cell] !== out.val))) {
-          const number = nextNumber++;
-          items.push({
-            number, kind: 'preparation', entry: prepare,
-            card: preparationCard(proof, prepare, number, writer),
-          });
-        }
-        const firstNumber = nextNumber++;
-        const count = countCard(proof, entries, entry, firstNumber, writer);
-        items.push({
-          number: firstNumber,
-          kind: 'count',
-          analysis: count.analysis,
-          entry: count.analysis.creator,
-          card: count.card,
-        });
-      }
+
+    for (const preparation of chain.preparations) {
       const number = nextNumber++;
-      const built = card(proof, entry, { ...options, number, writer });
       items.push({
         number,
-        kind: 'connector',
-        op: Reach.OPERATOR,
-        analysis: built.analysis,
-        entry,
-        card: built.card,
+        kind: 'preparation',
+        analysis: preparation,
+        entry: preparation.entry,
+        card: preparationCard(proof, preparation, number, writer),
       });
     }
+
+    const countNumber = nextNumber++;
+    const count = countCard(proof, chain.count, countNumber, writer);
+    items.push({
+      number: countNumber,
+      kind: 'count',
+      analysis: count.analysis,
+      entry: count.analysis.creator.entry,
+      card: count.card,
+    });
+
+    const connectorNumber = nextNumber++;
+    const connector = buildConnectorCard(
+      proof, chain.link, connectorNumber, writer, options);
+    items.push({
+      number: connectorNumber,
+      kind: 'connector',
+      op: OP,
+      analysis: connector.analysis,
+      entry: chain.linkEntry,
+      card: connector.card,
+    });
+
     for (const item of items) {
       item.html = writer.html(proof, [item.card], options.assumedCells || []);
       item.text = writer.text([item.card]);
