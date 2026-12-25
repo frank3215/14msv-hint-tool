@@ -941,7 +941,8 @@
 <script id="proofConnGateSingleViewScript" src="proof_conn_gate_single_view.js?v=1"></script>
 <script id="proofClueOverlapUnitViewScript" src="proof_clue_overlap_unit_view.js?v=2"></script>
 <script id="proofCountRelayViewScript" src="proof_count_relay_view.js?v=1"></script>
-<script id="proofRenderScript" src="proof_render.js?v=106"></script>
+<script id="proofCrossDisjointGroupsViewScript" src="proof_cross_disjoint_groups_view.js?v=1"></script>
+<script id="proofRenderScript" src="proof_render.js?v=107"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
 <script id="proofMainScript" src="prover.js?v=76"></script>
 <script src="replay.js?v=14"></script>
@@ -2419,6 +2420,7 @@
     ['proofSnakeBlockCountScript', () => !!window.HintProofSnakeBlockCount?.operators],
     ['proofPArcSaturationViewScript', () => typeof window.HintProofPArcSaturationView?.render === 'function'],
     ['proofPSegmentGroupsViewScript', () => typeof window.HintProofPSegmentGroupsView?.render === 'function'],
+    ['proofCrossDisjointGroupsViewScript', () => typeof window.HintProofCrossDisjointGroupsView?.render === 'function'],
     ['proofMineNeighborCoverChainViewScript', () => typeof window.HintProofMineNeighborCoverChainView?.render === 'function'],
     ['proofSnakeSeparatorChainViewScript', () => typeof window.HintProofSnakeSeparatorChainView?.render === 'function'],
     ['proofConnectedRegionBoundsViewScript', () => typeof window.HintProofConnectedRegionBoundsView?.render === 'function'],

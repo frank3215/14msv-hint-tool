@@ -42,10 +42,11 @@ const CrossCountView = require('./proof_cross_count_view.js');
 const ConnectedRegionBoundsView = require('./proof_connected_region_bounds_view.js');
 const SnakeSeparatorChainView = require('./proof_snake_separator_chain_view.js');
 const PSegmentGroupsView = require('./proof_p_segment_groups_view.js');
+const CrossDisjointGroupsView = require('./proof_cross_disjoint_groups_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 26;
+const CARD_METRIC_RENDERER_VERSION = 27;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -1042,6 +1043,22 @@ function auditProof(input, result) {
     try {
       const shown = ClueOverlapUnitView.render(proof, trace);
       if (shown?.cards.length === 1) readableRecords.add(records[0]);
+    } catch (_) {}
+  }
+  if (proof.version === 1 && proof.mode === 'direct' && proof.cross === true &&
+      proof.root?.steps?.length === 1 && trace.steps.length === 1 &&
+      records.length === 1 && records[0].name === 'x-network') {
+    try {
+      const shown = CrossDisjointGroupsView.render(proof, trace);
+      const cards = Array.isArray(shown?.cards) ? shown.cards : [];
+      const covered = cards.flatMap(card =>
+        Array.isArray(card.recordIndices) ? card.recordIndices : []);
+      if (cards.length >= 2 && Array.isArray(shown?.pages) &&
+          cards.length === shown.pages.length + 1 &&
+          shown.analysis?.proof === proof &&
+          shown.items?.length === 1 && shown.items[0]?.entry?.index === 0 &&
+          covered.length === cards.length && covered.every(index => index === 0))
+        readableRecords.add(records[0]);
     } catch (_) {}
   }
   if (proof.version === 1 && proof.mode === 'direct' &&
