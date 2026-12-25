@@ -69,6 +69,7 @@
     <a href="#conn-separator"><small>[C]</small>　雷路经过分隔组</a>
     <a href="#conn-gate-quota"><small>[C]</small>　窄口与重叠通道</a>
     <a href="#c-single-connector"><small>[C]</small>　一格须兼顾全部连接</a>
+    <a href="#connected-small-region-empty"><small>[C]/[S]</small>　雷连成一片时，小片放不下全部雷</a>
     <a href="#domino-partner-capacity"><small>[D]</small>　搭档唯一与三格块至多两雷</a>
     <a href="#domino-known-mine-contact"><small>[D]</small>　贴着已知雷的两格不能同为雷</a>
     <a href="#domino-partner-exclusion"><small>[D]</small>　A 的搭档只能是 B，旁格不能与 A 同为雷</a>
@@ -82,6 +83,8 @@
     <a href="#e-longest-view"><small>[E]</small>　最长视野内全为空</a>
     <a href="#e-visible-prefix"><small>[E]</small>　一条方向上前面的格必须全为空</a>
     <a href="#e-known-empty-gap"><small>[E]</small>　已知空格逼出前面的雷</a>
+    <a href="#e-visible-difference"><small>[E]</small>　同一安全线上的两条线索，垂直方向所见总数相差读数差</a>
+    <a href="#e-visible-length-prefix"><small>[E]</small>　目标方向至少看见的格必须全为空</a>
     <a href="#l-parity-comparison"><small>[L]</small>　独有的两侧仍然一奇一偶</a>
     <a href="#m-weighted-side-comparison"><small>[M]</small>　两侧染色格，一边全雷、一边全空</a>
     <a href="#n-zero-color"><small>[N]</small>　零线索两色雷数相同</a>
@@ -89,8 +92,10 @@
     <a href="#p-zero"><small>[P]</small>　零组线索周围全为空</a>
     <a href="#p-odd-open-arc"><small>[P]</small>　开弧上的雷空交替</a>
     <a href="#p-arc-max-saturation"><small>[P]</small>　奇数段形成最多雷组时雷空交替</a>
+    <a href="#p-fixed-runs"><small>[P]</small>　隔开的旗段与未知格分别形成雷组</a>
     <a href="#s-degree-safe"><small>[S]</small>　两个雷邻旁的其余格为空</a>
     <a href="#s-only-partner"><small>[S]</small>　唯一的正交搭档是雷</a>
+    <a href="#connected-small-region-empty"><small>[S]/[C]</small>　雷连成一片时，小片放不下全部雷</a>
     <a href="#x-cross-line"><small>[X]</small>　十字线零、满额与共有臂段</a>
     <a href="#x-quota-fill"><small>[X]</small>　私有臂段定额占满</a>
     <a href="#x-exactly-one-star"><small>[X]</small>　等一星簇与名额夹逼</a>
@@ -626,6 +631,206 @@
   <p class="csc-rule"><strong>通用结论：</strong>G 至多两颗未知雷，A 在 G 内且没有可经过的组外邻格。若 G 中没有一格同时挨着 A 和每一片含已知雷的区域，则 A 为空。G 可以任意大，含已知雷的区域也可以多于两片。</p>
   <p>“两颗”在这里有具体作用：A 之外只剩一个格承担连接。三颗雷时，两个格可以分别接住 A 和不同区域，单格没有共同邻接就不足以推出 A 为空。同样，“同时邻接各片的格”只是这一步的单格条件；在其他局面里，两颗不同雷也能接起各片，不能据此把那些单格候选当成已知雷。</p>
 </article>
+
+<article id="connected-small-region-empty" class="csre-wiki" aria-labelledby="connected-small-region-empty-title">
+  <style>
+    .csre-wiki .csre-blue{background:#d7e8fa!important;box-shadow:inset 0 0 0 2px #3b78b8;color:#173a5c!important}
+    .csre-wiki .csre-target{background:#d7f1df!important;box-shadow:inset 0 0 0 3px #2c8550;color:#16442a!important}
+    .csre-wiki .csre-other{background:#eee7d8!important;color:#5b533f!important}
+    .csre-wiki .csre-safe{background:#eef0e7!important;color:#58645a!important}
+    .csre-wiki .csre-result{background:#dff3e4!important;box-shadow:inset 0 0 0 2px #2c8550;color:#16442a!important;font-weight:750}
+    .csre-wiki .csre-extra{background:#fff1d6!important;box-shadow:inset 0 0 0 2px #c48a1a;color:#684b08!important}
+    .csre-wiki .csre-panels{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:22px}
+    .csre-wiki .csre-panel{display:flex;flex-direction:column;align-items:center;gap:.45em;font-size:.9rem;color:#53645a}
+    .csre-wiki .csre-panel .mini-board{margin:.2em 0}
+    .csre-wiki .csre-flag-key{display:inline-flex;align-items:center;gap:.35em}
+    .csre-wiki figcaption{font-size:.92em;color:#53645a;line-height:1.65}
+  </style>
+
+  <div class="kicker">雷连成一片</div>
+  <h2 id="connected-small-region-empty-title">雷连成一片时，小片放不下全部雷</h2>
+  <p class="lead">所有雷必须连成一片时，如果一片区域的格数少于全盘已知至少有的雷数，那么雷不可能落在这片区域里。在 [S] 中，雷只能沿上下左右四邻相连；在 [C] 中，斜向相邻也算相连。两种规则的隔断条件不同，下面先看只在 [S] 四邻下成立的小盘，再看 [C] 八邻需要多挡住哪个斜邻。</p>
+
+  <h3>[S] 四邻：四个安全格隔开蓝区</h3>
+  <p>下面是一张完整的五乘五小盘。图中标“空”的格是已知安全格（实际盘面里它们也可以是已翻开的数字格，数字读数不参与这里的推导），其余未翻开格用“?”表示。盘面没有旗，并且<strong>已知全盘至少有 10 颗雷</strong>。按 [S] 四邻看，蓝区四格的上下左右出口都被安全格挡住，蓝区单独成为一片。</p>
+
+  <figure class="figure">
+    <div class="csre-panels">
+      <div class="csre-panel">
+        <div class="mini-board" style="--n:5" role="img" aria-label="推理前的五乘五小盘，只在 [S] 四邻下看。左上角四格是蓝区，第一格标着 A；蓝区向右、向下相接的四格是已知安全格，其余未定格是问号。已知全盘至少十颗雷。">
+          <span class="unknown csre-target">A</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+        </div>
+        <span>推理前：蓝区四格都未定</span>
+      </div>
+      <div class="csre-panel">
+        <div class="mini-board" style="--n:5" role="img" aria-label="推理后的同一张五乘五小盘。左上角蓝区四格都显示已推出的空，其余未定格和四个已知安全格保持不变。">
+          <span class="csre-result">空</span>
+          <span class="csre-result">空</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="csre-result">空</span>
+          <span class="csre-result">空</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+        </div>
+        <span>推理后：蓝区未知格全为空</span>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#d7e8fa;border-color:#3b78b8" aria-hidden="true"></i>蓝区四格</span>
+      <span><i class="lg-safe" aria-hidden="true"></i>已知安全格</span>
+      <span><i style="background:#eee7d8;border-color:#a99f84" aria-hidden="true"></i>其余未定格</span>
+      <span><i style="background:#dff3e4;border-color:#2c8550" aria-hidden="true"></i>推出的空格</span>
+    </div>
+    <figcaption><strong>[S] 四邻。</strong>蓝区四格的所有上下左右外邻都是已知安全格，和其余未定格不相邻。已知全盘至少 10 颗雷，按 [S] 所有雷必须连成一片，而蓝区只有 4 格，放不下 10 颗雷；所以蓝区全为空。注意：蓝区右下角与右下方的格子 是斜邻，这个斜邻格在图中仍是“?”；这不妨碍 [S] 四邻结论，但不能直接把这张图当作 [C] 八邻的隔断。</figcaption>
+  </figure>
+
+  <p>对着格子核对四邻出口：蓝区右上角向右接安全格，左下角向下接安全格，右下角向右、向下分别接安全格；蓝区四格的其余上下左右邻格都还在蓝区内。全盘至少 10 颗雷，按 [S] 全部雷必须落在同一片区域中；蓝区只有 4 格，装不下这至少 10 颗雷，所以蓝区四格全为空。</p>
+
+  <h3>[C] 八邻：还要把斜邻也挡住</h3>
+  <p>同一布局如果改用 [C] 八邻，蓝区右下角与它右下方的格子 会互相当作相邻。原图中这个斜邻格还是“?”，蓝区就会通过这条斜线接到其余未定格，不能再把蓝区单独看成一片。要按 [C] 得到同一个结论，必须把这个斜邻格也标成已知安全格。</p>
+
+  <figure class="figure">
+    <div class="csre-panels">
+      <div class="csre-panel">
+        <div class="mini-board" style="--n:5" role="img" aria-label="同一张五乘五小盘，按 [C] 八邻看。蓝区仍为左上四格，除原来的四个安全格外，蓝区右下斜对的格子 也标成已知安全格并用不同底色突出；已知全盘至少十颗雷。">
+          <span class="unknown csre-target">A</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="open csre-safe">空</span>
+          <span class="open csre-extra">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+        </div>
+        <span>[C] 八邻：这个斜邻格也已是安全格</span>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#d7e8fa;border-color:#3b78b8" aria-hidden="true"></i>蓝区四格</span>
+      <span><i style="background:#eef0e7;border-color:#7b887c" aria-hidden="true"></i>原有安全格</span>
+      <span><i style="background:#fff1d6;border-color:#c48a1a" aria-hidden="true"></i>为八邻补上的安全格</span>
+      <span><i style="background:#eee7d8;border-color:#a99f84" aria-hidden="true"></i>其余未定格</span>
+    </div>
+    <figcaption><strong>[C] 八邻。</strong>把蓝区右下斜对的格子 也标成已知安全格（黄色格）后，蓝区四格的斜邻和四邻出口全部是安全格，八邻方向上也单独成片。已知全盘至少 10 颗雷而蓝区只有 4 格，放不下 10 颗雷，所以按 [C] 蓝区四格也全为空。</figcaption>
+  </figure>
+
+  <p>两块小盘的区别只在这个斜邻格：第一块图里这个斜邻格未翻开，蓝区只按 [S] 四邻隔开；第二块图把这个斜邻格也标成已知安全格后，蓝区才同时被八邻方向隔开。无论用 [S] 还是 [C]，比较的都是“已知全盘至少有几颗雷”和“蓝区总共有几格”，这一步直接比较区域的格数与全盘雷数。这个斜邻格也已知为空时，蓝区的未知格在 [C] 下也全为空。</p>
+
+  <h3>旗在蓝区外时，也包含在全盘雷数中</h3>
+  <p>旗就是已经确定的雷。统计全盘至少有几颗雷时，旗当然算在雷数里；看蓝区大小时，旗也留在原来的格子里，既不能删掉，也不能把它当作隔墙。旗在蓝区外时，它属于别的格，蓝区仍只有原来的格数，全盘至少有的雷数中仍然包含它。蓝区自己已经有旗时，所有雷连成一片就意味着全部雷都要落在这个蓝区里；如果蓝区格数又少于全盘至少有的雷数，这些前提在连通规则下无法同时成立，这不构成一张满足已知条件的盘面。</p>
+
+  <figure class="figure">
+    <div class="csre-panels">
+      <div class="csre-panel">
+        <div class="mini-board" style="--n:5" role="img" aria-label="五乘五小盘，按 [S] 四邻看。左上角四格仍是蓝区，右上角新增一面已知旗，旗和蓝区之间被已知安全格隔开。左图注明已知全盘至少五颗雷，蓝区四格放不下五颗雷，所以蓝区全为空。">
+          <span class="unknown csre-target">A</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="flag">旗</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+        </div>
+        <span>旗在蓝区外·[S] 四邻（全盘至少 5 颗雷）</span>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><span class="csre-flag-key"><i class="lg-mine" aria-hidden="true"></i>已知雷（旗）</span></span>
+      <span><i style="background:#d7e8fa;border-color:#3b78b8" aria-hidden="true"></i>蓝区</span>
+      <span><i style="background:#eee7d8;border-color:#a99f84" aria-hidden="true"></i>其余未定格</span>
+    </div>
+    <figcaption><strong>[S] 四邻。</strong>已知全盘至少有 5 颗雷，蓝区外的一面旗也包括在这 5 颗中。蓝区仍只有 4 格，放不下 5 颗雷，所以蓝区全为空。旗本身是雷，不能把它当作隔开区域的安全格。</figcaption>
+  </figure>
+
+  <h3>全盘至少有的雷数不一定来自总雷数</h3>
+  <p>某一组格子至少有三颗雷，全盘当然也至少有三颗雷。若两条线索各自看到的未知格互不重叠，一组至少有三颗雷，另一组至少有两颗雷，这些雷就互不重复，全盘至少有五颗雷。</p>
+  <p>格组里的旗已经包含在这组的雷数中，不能再数一次；格组外的旗是另外的雷。例如一组至少有三颗雷，组外另有两面旗，全盘就至少有五颗雷。如果这组已插的旗比原来保证的雷数更多，旗本身仍然都是确定的雷。总雷数已经包含所有旗，也不能重复数旗。</p>
+  <h3>比较与通用规则</h3>
+  <p>比较必须严格：蓝区不含旗，并且它的格数严格少于全盘至少有的雷数时，才推出“蓝区为空”。两者相等时不触发，因为蓝区的格数还装得下这些雷。</p>
+
+  <p>邻接方式决定哪些安全格能把蓝区挡住。按 [S] 只走上下左右四邻，斜对角不算相邻，有时只要挡住四邻出口；按 [C] 八邻都算连通，蓝区每个角的斜邻也必须是已知空格，否则蓝区会斜着接到外面。若同一盘同时把 [S] 与 [C] 都列为已知规则，[S] 的四邻条件更强：按四邻得到的片只会更小或相等，所以按四邻隔开的区域也足以确定雷能落在哪里，结论仍然成立。</p>
+
+  <p class="rule">一般地，已知安全格把所有未知格和旗切成若干连成一片的区域。若某个已经证明的格组雷数或若干互不重叠的格组，说明全盘至少有一些雷，而某个不含旗的区域格数少于这些雷的颗数，那么这片区域没有雷，区域里的未知格全为空。盘面大小、区域的形状与数量、全盘雷数的来源、组内组外旗的数量，以及采用 [S] 四邻还是 [C] 八邻，都可以改变；比较的始终是“全盘至少有的雷数”与“这片区域的总格数”。</p>
+</article>
+
+
     <article id="domino-partner-capacity" aria-labelledby="domino-partner-capacity-title">
       <div class="kicker">[D] 多米诺变体</div>
       <h2 id="domino-partner-capacity-title">[D] 搭档唯一与三格块至多两雷</h2>
@@ -954,6 +1159,102 @@
       <p>视线遇到雷才会停，不能停在已知空格上。因此它必须在前面的 A 停下，<strong>A 是雷</strong>。上方和下方怎样分配剩下的视野，都不改变这个结论。</p>
       <p class="rule">一般地，先数数字自己和各方向紧邻它的已知空格，确定某个方向最远能看几格。若该方向的第一个未定格后面紧接一段已知空格，连同前面的已知空格一起会越过这个范围，视线就必须在那个未定格停下；那个格是雷。</p>
     </article>
+
+<style>
+  .e-visible-relation-wiki .e-board-pair {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1.6em;
+    margin: 1em 0;
+  }
+  .e-visible-relation-wiki .e-board-pair figure { margin: 0; }
+  .e-visible-relation-wiki .mini-board { margin: .45em auto; }
+  .e-visible-relation-wiki .mini-board span small {
+    display: block;
+    font-size: .64em;
+    line-height: 1;
+  }
+  .e-visible-relation-wiki .mini-board span.e-clue {
+    background: #f3d58a;
+    color: #3d2b0e;
+    box-shadow: inset 0 0 0 2px #b78324;
+  }
+  .e-visible-relation-wiki .mini-board span.e-derived {
+    background: #e7f2c8;
+    color: #284313;
+    box-shadow: inset 0 0 0 3px #6b9c3a;
+  }
+  .e-visible-relation-wiki .e-legend {
+    margin: .7em 0 0;
+    text-align: center;
+    color: #536257;
+    font-size: .92em;
+  }
+  .e-visible-relation-wiki .e-board-pair figcaption {
+    max-width: 19em;
+    margin: .5em auto 0;
+    text-align: center;
+  }
+</style>
+
+<article id="e-visible-difference" class="e-visible-relation-wiki">
+  <div class="kicker">[E] 山洞</div>
+  <h2 id="e-visible-difference-title">同一安全线上的两条线索，垂直方向所见总数相差读数差</h2>
+  <p class="lead">在 [E] 中，一个数字格自己算 1 格，再沿上、左、下、右分别数到第一颗雷或盘边；第一颗雷本身及其后面的格都不算。</p>
+  <p>下面左图里，线索 7 和线索 5 在同一竖列，紧挨着，中间没有旗。其它格都画成问号，表示尚未翻开；它们最后可能是空，也可能是雷。图中没有把整列预先看成安全格。</p>
+  <figure>
+    <div class="e-board-pair">
+      <figure>
+        <div class="mini-board" style="--n:5" role="img" aria-label="五乘五小盘。第一行依次是未知、未知、线索7、未知、未知；第二行依次是未知、旗、线索5、已知空、未知；后三行全是未知。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="open e-clue">7<small>①</small></span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="flag">旗</span><span class="open e-clue">5<small>②</small></span><span class="open">空</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <figcaption>①、②在同一竖列紧挨着。旗和已知空只占图中两格，其余都是未定格。</figcaption>
+      </figure>
+      <figure>
+        <div class="mini-board" style="--n:5" role="img" aria-label="把左图真正按行列互换后的五乘五小盘。第一行全是未知；第二行依次是未知、旗、未知、未知、未知；第三行依次是线索7、线索5、未知、未知、未知；第四行依次是未知、已知空、未知、未知、未知；第五行全是未知。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="flag">旗</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="open e-clue">7<small>①</small></span><span class="open e-clue">5<small>②</small></span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="open">空</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <figcaption>按行列互换后的真实横向图。①、②改在同一横行紧挨着，旗和已知空也随盘面转到相应位置。</figcaption>
+      </figure>
+    </div>
+    <p class="e-legend">蓝格 <strong>?</strong>：未定；白格 <strong>空</strong>：已知安全；深格 <strong>旗</strong>：已知雷；金格为两条线索。</p>
+  </figure>
+  <p>两条线索在同一条连续安全线段里。沿这条公共线看，它们看到的是同一段安全格去掉自己；公共线两头无论先遇到第一颗雷还是盘边，划出的都是这段安全格的两端。两条线索自己也都各算 1 格，所以它们沿公共线数到的格数完全相同，未知格最后怎样落雷并不改变这一点。</p>
+  <p>因此，两条读数的差只能来自垂直于公共线的方向。左图里公共线是竖列，要看两条线索各自的左、右两边；右图行列互换后公共线变成横行，要看的就换成上、下两边。左图的读数差是 ① 的 7 比② 的 5 多 2，所以①在左右两边看见的总格数比②多 2 格。</p>
+  <p class="rule">一般地，两条 [E] 线索在同一行或同一列，且两格之间的每个格都已知为空时，沿公共行或公共列所见格数相等。两条线索的读数差，就等于它们垂直于公共线的两组方向所见总格数之差。差的正负随两条线索的先后次序而定；交换两条线索，差的符号也反过来。公共线两侧可以先遇到第一颗雷（它也可能仍画成问号），也可以一直走到盘边，这个比较都成立。</p>
+</article>
+
+<article id="e-visible-length-prefix" class="e-visible-relation-wiki">
+  <div class="kicker">[E] 山洞</div>
+  <h2 id="e-visible-length-prefix-title">目标方向至少看见的格必须全为空</h2>
+  <p class="lead">前面的读数差只说两条线索在垂直方向的总数相差多少。把它和另外三个方向已经能确定的格数放在一起，就能看出某个指定方向最前面至少有几格必须为空。</p>
+  <figure>
+    <div class="mini-board" style="--n:5" role="img" aria-label="五乘五小盘。第一行依次是未知、刚推出的安全格A、线索7、未知、未知；第二行依次是未知、旗、线索5、已知空、未知；后三行全是未知。">
+      <span class="unknown">?</span><span class="open e-derived">A<small>空</small></span><span class="open e-clue">7<small>①</small></span><span class="unknown">?</span><span class="unknown">?</span>
+      <span class="unknown">?</span><span class="flag">旗</span><span class="open e-clue">5<small>②</small></span><span class="open">空</span><span class="unknown">?</span>
+      <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+      <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+      <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+    </div>
+    <p class="e-legend">蓝格 <strong>?</strong>：未定；深格 <strong>旗</strong>：已知雷；白格 <strong>空</strong>：已知安全；绿框 <strong>A</strong>：由下面比较推出为空。</p>
+    <figcaption>①、②仍在同一安全竖列。①的右方到盘边最多看见 2 格；②的右方紧接已知空，至少看见 1 格；②的左方紧接旗，看见 0 格。</figcaption>
+  </figure>
+  <p>两条线索在左右两边合计相差 2 格。只看右方：①最多看见 2 格，②至少看见 1 格，所以①在右方最多比②多 1 格。两边合计却还多 2 格，因此左方①至少还要比②多 1 格。②左方紧接旗，看见 0 格，于是①左方至少看见 1 格。</p>
+  <p>沿一个方向数格时，必须从紧邻数字的格开始，遇到第一颗雷就停，不能跳过雷去数后面的格。所以①左方最前面的 1 格一定为空；这格正是 <strong>A</strong>，因此 A 为空。</p>
+  <p class="rule">一般地，设两条线索在垂直于公共线的两个方向上，可见总格数恰好相差、至少相差或至多相差某个整数。先把合计关系写成“目标这一侧的两个方向合起来，至少比另一侧多 <code>d</code> 格”（<code>d</code> 为负数时就是至少少 <code>−d</code> 格）；原本是“至多”时，交换两侧并改变方向即可。“恰好”可向任一侧使用。再看另外三个方向：对方两个方向各自至少看见 <code>a</code>、<code>b</code> 格，己方另一个方向最多看见 <code>u</code> 格。把其他方向按最不利于目标方向的可能格数计算，目标方向至少看见的格数就是 <code>d + a + b − u</code>。若结果为正数 <code>k</code>，目标方向从紧邻数字开始的前 <code>k</code> 格就必须全为空；若结果超过该方向实际能看见的格数，这些条件就不能同时成立。</p>
+  <p>新推出的空格会成为新的已知空。以后另一对同线线索若隔着这个新空格，它也可参与“中间全为空”的比较，从而接着产生新的方向差。可见格数本身不是雷数，它只描述沿某个方向连续看见多少格。</p>
+</article>
+
+
 <style>
   .l-parity-wiki .mini-board span{border:1px solid transparent;border-radius:4px;line-height:1}
   .l-parity-wiki .l-blue,.l-parity-wiki .mini-board span.l-blue{background:#d9eaff;border-color:#6c9dd2;color:#173f70}
@@ -1453,6 +1754,100 @@
   <p>偶数长度段即使达到最大雷组数，通常也不能逐格判断雷空。例如两格最多形成一组雷，可以是“雷、空”，也可以是“空、雷”或“雷、雷”。因此这条规则只为达到最大值的奇数长度段逐格定格。整圈没有被任何空位切开的局面也不属于开弧，没有这里的首尾判断。</p>
   <p>这条关系只用这一条线索的读数、圈上的已知雷空和盘外位置。圈上有旗子时，不满足这里“没有已知雷”的前提。其他数字格虽然已经翻开，它们的读数不参与。线索位置、盘面大小、未知段条数和每段长度都可以改变。</p>
 </article>
+
+<!--
+  [P] fixed-run Wiki fragment. Add the directory link after
+  #p-arc-max-saturation and the article after that article in
+  hint-tool/proof-wiki.html.
+-->
+<style>
+  .p-fixed-runs-wiki .mini-board span { min-width: 2.65em; }
+  .p-fixed-runs-wiki .ps-safe { background: #eef0e7; color: #334155; }
+  .p-fixed-runs-wiki .ps-clue { background: #fff; box-shadow: inset 0 0 0 2px #956018; color: #573c1c; }
+  .p-fixed-runs-wiki .ps-flag { background: #574524 !important; color: white !important; }
+  .p-fixed-runs-wiki .ps-arc { background: #cfe2f3 !important; color: #163d5c; }
+  .p-fixed-runs-wiki .ps-target { outline: 3px solid #20845e; outline-offset: -3px; }
+  .p-fixed-runs-wiki .ps-derived-mine { background: #f4e4be !important; box-shadow: inset 0 0 0 3px #574524; color: #3b2a12; }
+  .p-fixed-runs-wiki .ps-derived-safe { background: #e8f3e4 !important; box-shadow: inset 0 0 0 3px #175944; color: #123f28; }
+</style>
+
+<!-- Wiki visible directory entry -->
+<!-- Wiki article body -->
+<article id="p-fixed-runs" aria-labelledby="p-fixed-runs-title" class="p-fixed-runs-wiki">
+  <div class="kicker">[P] 墙 2</div>
+  <h2 id="p-fixed-runs-title">隔开的旗段与未知格分别形成雷组</h2>
+  <p class="lead">在 [P] 中，每个数字表示它周围八格围成的环上有几组连续的雷。盘外没有格子，按空位看，因此盘外位置和已经翻开的空格都会把环上的格子隔开。</p>
+  <p>下面两个三乘三小盘只画中心数字周围的八格。深色旗是已经确定的雷，浅蓝的“?”是还没翻开的格，绿色框标出正在判断的目标格。“空”表示已经翻开的空格，盘外位置也算空。</p>
+
+  <figure class="figure">
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:22px">
+      <div>
+        <p><strong>情形一：目标在三个未知格的一端</strong></p>
+        <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:16px">
+          <div><p>推理前</p>
+            <div class="mini-board" style="--n:3" role="img"
+              aria-label="三乘三盘，中心是3。上中是旗，上左、上右、左中、右中都是已知空格。下排三格都是未知?，右下绿框是目标格。">
+              <span class="ps-safe">空</span><span class="ps-flag">旗</span><span class="ps-safe">空</span>
+              <span class="ps-safe">空</span><span class="ps-clue">3</span><span class="ps-safe">空</span>
+              <span class="ps-arc">?</span><span class="ps-arc">?</span><span class="ps-arc ps-target">?</span>
+            </div>
+          </div>
+          <div><p>推出后</p>
+            <div class="mini-board" style="--n:3" role="img"
+              aria-label="相同三乘三盘，旗和已知空格不变。下排三格从左到右是雷、空、雷，右下绿框是雷。">
+              <span class="ps-safe">空</span><span class="ps-flag">旗</span><span class="ps-safe">空</span>
+              <span class="ps-safe">空</span><span class="ps-clue">3</span><span class="ps-safe">空</span>
+              <span class="ps-derived-mine">雷</span><span class="ps-derived-safe">空</span><span class="ps-derived-mine ps-target">雷</span>
+            </div>
+          </div>
+        </div>
+        <p>上中的旗两边都是空，已经确定是 1 组。下排三个未知格连在一起，两端也接着空，最多能形成 2 组雷。中心数字是 3，旗已经是 1 组；要让总组数达到 3，三个未知格就必须正好形成 2 组，只能排成<strong>雷、空、雷</strong>。右下绿框是雷。</p>
+      </div>
+
+      <div>
+        <p><strong>情形二：目标在三个未知格的中间</strong></p>
+        <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:16px">
+          <div><p>推理前</p>
+            <div class="mini-board" style="--n:3" role="img"
+              aria-label="三乘三盘，中心是4。上中、左中各有一面旗，两面旗的两边都是已知空格。右中、右下、下中三格都是未知?，右下绿框是目标格。">
+              <span class="ps-safe">空</span><span class="ps-flag">旗</span><span class="ps-safe">空</span>
+              <span class="ps-flag">旗</span><span class="ps-clue">4</span><span class="ps-arc">?</span>
+              <span class="ps-safe">空</span><span class="ps-arc">?</span><span class="ps-arc ps-target">?</span>
+            </div>
+          </div>
+          <div><p>推出后</p>
+            <div class="mini-board" style="--n:3" role="img"
+              aria-label="相同三乘三盘，两面旗和已知空格不变。右中、下中是雷，右下绿框是空。">
+              <span class="ps-safe">空</span><span class="ps-flag">旗</span><span class="ps-safe">空</span>
+              <span class="ps-flag">旗</span><span class="ps-clue">4</span><span class="ps-derived-mine">雷</span>
+              <span class="ps-safe">空</span><span class="ps-derived-mine">雷</span><span class="ps-derived-safe ps-target">空</span>
+            </div>
+          </div>
+        </div>
+        <p>上中和左中的两面旗各被空隔开，已经各自形成 1 组，共 2 组。右中、右下、下中三格连成一段，两端也接着空，最多能形成 2 组雷。中心数字是 4；要让总组数达到 4，这三个未知格就必须正好形成 2 组，只能沿环排成<strong>雷、空、雷</strong>。右下绿框为空。</p>
+      </div>
+    </div>
+
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#eef0e7;border-color:#718075" aria-hidden="true"></i>已知空格</span>
+      <span><i style="background:#574524;border-color:#574524" aria-hidden="true"></i>已知雷（旗）</span>
+      <span><i style="background:#cfe2f3;border-color:#718075" aria-hidden="true"></i>未定格</span>
+      <span><i style="background:#f4e4be;border-color:#574524" aria-hidden="true"></i>推出为雷</span>
+      <span><i style="background:#e8f3e4;border-color:#175944" aria-hidden="true"></i>推出为空</span>
+    </div>
+    <figcaption>两例中的旗段两边都被空隔开，各形成 1 组；三个未知格的两端也接着空，最多形成 2 组。总数与中心数字相同时，这三个格只能按环排成雷、空、雷，所以绿框在两端时为雷，在中间时为空。</figcaption>
+  </figure>
+
+  <p>从已知空格和盘外空位处把环断开，一段连续的旗如果两边都接着空，无论这一段有一面旗还是几面旗，它们都连在一起，只形成 1 组雷，而且这 1 组已经由盘面直接确定。</p>
+  <p>一段连续的未知格如果有 L 格，最多形成 ⌈L/2⌉ 组雷。两组相邻的雷之间至少要隔 1 格空：2 组雷至少需要 2 个雷格和中间的 1 格空，共 3 格；3 组雷至少需要 3 个雷格和中间 2 格空，共 5 格。由此，1 格或 2 格最多形成 1 组，3 格或 4 格最多形成 2 组，5 格最多形成 3 组。</p>
+  <p>如果线索的数字正好等于“每一段被空隔开的旗各 1 组”与“每一段未知格各自最多组数”的总和，那么任何一段未知格少形成 1 组，总数都会小于这个数字。因此每一段未知格都必须形成自己最多的组数。</p>
+  <p>未知格的长度是奇数并且形成最多组数时，雷格和组间空格正好把整段用完：两端都必须是雷，中间按<strong>雷、空、雷……</strong>交替，并以雷结束。长度为偶数时，即使形成最多组数，也还会多出一格，不能据此判断某一格。例如两格形成 1 组，可以是“雷、空”“空、雷”或“雷、雷”。所以逐格结论只来自达到最多组数的奇数长度未知段。</p>
+  <p>如果同一段里既有旗又有未知格，就不能先把旗单独算作 1 组：未知格为雷时可能直接和旗连成同一组，未知格为空时才会把它们隔开。这种段要另作判断，不能套用上面的数法。</p>
+  <p>环上如果既没有已知空格，也没有盘外空位，整圈首尾相接，就没有哪一段的两端都被空隔开。例如整圈都是旗时，整圈连在一起，并不是两端被空隔开的旗段；整圈都是未知格时，也没有被空位隔开的两端。因此上面的数法只用于环上至少有一处已知空格或盘外空位的情形。</p>
+  <p class="rule">一般地，在 [P] 线索周围的八格环上，已知空格和盘外空位把环断开。两边都接着空的连续旗段，无论有几面旗，都只形成 1 组。两边都接着空的连续未知格有 L 格时，最多形成 ⌈L/2⌉ 组。线索数字等于这些旗段的组数加上各未知格段最多组数之和时，每一段未知格都必须形成自己最多的组数：奇数长度未知段只能按雷、空、雷……排满并以雷结束，偶数长度未知段不能据此判断每一格。盘面大小、空格位置、旗段的数量和长度、未知格段的数量和长度、奇偶性以及目标格的位置都可以不同。</p>
+</article>
+
+
     <article id="s-degree-safe" aria-labelledby="s-degree-safe-title">
       <div class="kicker">[S] 蛇</div>
       <h2 id="s-degree-safe-title">两个雷邻旁的其余格为空</h2>

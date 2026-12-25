@@ -1,0 +1,93 @@
+<style>
+  .e-visible-relation-wiki .e-board-pair {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1.6em;
+    margin: 1em 0;
+  }
+  .e-visible-relation-wiki .e-board-pair figure { margin: 0; }
+  .e-visible-relation-wiki .mini-board { margin: .45em auto; }
+  .e-visible-relation-wiki .mini-board span small {
+    display: block;
+    font-size: .64em;
+    line-height: 1;
+  }
+  .e-visible-relation-wiki .mini-board span.e-clue {
+    background: #f3d58a;
+    color: #3d2b0e;
+    box-shadow: inset 0 0 0 2px #b78324;
+  }
+  .e-visible-relation-wiki .mini-board span.e-derived {
+    background: #e7f2c8;
+    color: #284313;
+    box-shadow: inset 0 0 0 3px #6b9c3a;
+  }
+  .e-visible-relation-wiki .e-legend {
+    margin: .7em 0 0;
+    text-align: center;
+    color: #536257;
+    font-size: .92em;
+  }
+  .e-visible-relation-wiki .e-board-pair figcaption {
+    max-width: 19em;
+    margin: .5em auto 0;
+    text-align: center;
+  }
+</style>
+
+<article id="e-visible-difference" class="e-visible-relation-wiki">
+  <div class="kicker">[E] 山洞</div>
+  <h2 id="e-visible-difference-title">同一安全线上的两条线索，垂直方向所见总数相差读数差</h2>
+  <p class="lead">在 [E] 中，一个数字格自己算 1 格，再沿上、左、下、右分别数到第一颗雷或盘边；第一颗雷本身及其后面的格都不算。</p>
+  <p>下面左图里，线索 7 和线索 5 在同一竖列，紧挨着，中间没有旗。其它格都画成问号，表示尚未翻开；它们最后可能是空，也可能是雷。图中没有把整列预先看成安全格。</p>
+  <figure>
+    <div class="e-board-pair">
+      <figure>
+        <div class="mini-board" style="--n:5" role="img" aria-label="五乘五小盘。第一行依次是未知、未知、线索7、未知、未知；第二行依次是未知、旗、线索5、已知空、未知；后三行全是未知。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="open e-clue">7<small>①</small></span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="flag">旗</span><span class="open e-clue">5<small>②</small></span><span class="open">空</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <figcaption>①、②在同一竖列紧挨着。旗和已知空只占图中两格，其余都是未定格。</figcaption>
+      </figure>
+      <figure>
+        <div class="mini-board" style="--n:5" role="img" aria-label="把左图真正按行列互换后的五乘五小盘。第一行全是未知；第二行依次是未知、旗、未知、未知、未知；第三行依次是线索7、线索5、未知、未知、未知；第四行依次是未知、已知空、未知、未知、未知；第五行全是未知。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="flag">旗</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="open e-clue">7<small>①</small></span><span class="open e-clue">5<small>②</small></span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="open">空</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <figcaption>按行列互换后的真实横向图。①、②改在同一横行紧挨着，旗和已知空也随盘面转到相应位置。</figcaption>
+      </figure>
+    </div>
+    <p class="e-legend">蓝格 <strong>?</strong>：未定；白格 <strong>空</strong>：已知安全；深格 <strong>旗</strong>：已知雷；金格为两条线索。</p>
+  </figure>
+  <p>两条线索在同一条连续安全线段里。沿这条公共线看，它们看到的是同一段安全格去掉自己；公共线两头无论先遇到第一颗雷还是盘边，划出的都是这段安全格的两端。两条线索自己也都各算 1 格，所以它们沿公共线数到的格数完全相同，未知格最后怎样落雷并不改变这一点。</p>
+  <p>因此，两条读数的差只能来自垂直于公共线的方向。左图里公共线是竖列，要看两条线索各自的左、右两边；右图行列互换后公共线变成横行，要看的就换成上、下两边。左图的读数差是 ① 的 7 比② 的 5 多 2，所以①在左右两边看见的总格数比②多 2 格。</p>
+  <p class="rule">一般地，两条 [E] 线索在同一行或同一列，且两格之间的每个格都已知为空时，沿公共行或公共列所见格数相等。两条线索的读数差，就等于它们垂直于公共线的两组方向所见总格数之差。差的正负随两条线索的先后次序而定；交换两条线索，差的符号也反过来。公共线两侧可以先遇到第一颗雷（它也可能仍画成问号），也可以一直走到盘边，这个比较都成立。</p>
+</article>
+
+<article id="e-visible-length-prefix" class="e-visible-relation-wiki">
+  <div class="kicker">[E] 山洞</div>
+  <h2 id="e-visible-length-prefix-title">目标方向至少看见的格必须全为空</h2>
+  <p class="lead">前面的读数差只说两条线索在垂直方向的总数相差多少。把它和另外三个方向已经能确定的格数放在一起，就能看出某个指定方向最前面至少有几格必须为空。</p>
+  <figure>
+    <div class="mini-board" style="--n:5" role="img" aria-label="五乘五小盘。第一行依次是未知、刚推出的安全格A、线索7、未知、未知；第二行依次是未知、旗、线索5、已知空、未知；后三行全是未知。">
+      <span class="unknown">?</span><span class="open e-derived">A<small>空</small></span><span class="open e-clue">7<small>①</small></span><span class="unknown">?</span><span class="unknown">?</span>
+      <span class="unknown">?</span><span class="flag">旗</span><span class="open e-clue">5<small>②</small></span><span class="open">空</span><span class="unknown">?</span>
+      <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+      <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+      <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+    </div>
+    <p class="e-legend">蓝格 <strong>?</strong>：未定；深格 <strong>旗</strong>：已知雷；白格 <strong>空</strong>：已知安全；绿框 <strong>A</strong>：由下面比较推出为空。</p>
+    <figcaption>①、②仍在同一安全竖列。①的右方到盘边最多看见 2 格；②的右方紧接已知空，至少看见 1 格；②的左方紧接旗，看见 0 格。</figcaption>
+  </figure>
+  <p>两条线索在左右两边合计相差 2 格。只看右方：①最多看见 2 格，②至少看见 1 格，所以①在右方最多比②多 1 格。两边合计却还多 2 格，因此左方①至少还要比②多 1 格。②左方紧接旗，看见 0 格，于是①左方至少看见 1 格。</p>
+  <p>沿一个方向数格时，必须从紧邻数字的格开始，遇到第一颗雷就停，不能跳过雷去数后面的格。所以①左方最前面的 1 格一定为空；这格正是 <strong>A</strong>，因此 A 为空。</p>
+  <p class="rule">一般地，设两条线索在垂直于公共线的两个方向上，可见总格数恰好相差、至少相差或至多相差某个整数。先把合计关系写成“目标这一侧的两个方向合起来，至少比另一侧多 <code>d</code> 格”（<code>d</code> 为负数时就是至少少 <code>−d</code> 格）；原本是“至多”时，交换两侧并改变方向即可。“恰好”可向任一侧使用。再看另外三个方向：对方两个方向各自至少看见 <code>a</code>、<code>b</code> 格，己方另一个方向最多看见 <code>u</code> 格。把其他方向按最不利于目标方向的可能格数计算，目标方向至少看见的格数就是 <code>d + a + b − u</code>。若结果为正数 <code>k</code>，目标方向从紧邻数字开始的前 <code>k</code> 格就必须全为空；若结果超过该方向实际能看见的格数，这些条件就不能同时成立。</p>
+  <p>新推出的空格会成为新的已知空。以后另一对同线线索若隔着这个新空格，它也可参与“中间全为空”的比较，从而接着产生新的方向差。可见格数本身不是雷数，它只描述沿某个方向连续看见多少格。</p>
+</article>

@@ -4,13 +4,13 @@
     module.exports = factory(require('./engine.js'), require('./count_bounds_core.js'), require('./weighted_counts.js'),
       require('./linear_bounds.js'), require('./mine_rules.js'), require('./liar_counts.js'),
       require('./proof_core.js'), require('./proof_view.js'), require('./proof_algebra_view.js'),
-      require('./proof_liar_view.js'), require('./proof_certificate.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_wall_readable.js'),require('./proof_weighted_difference_view.js'),require('./proof_wall_enumeration_view.js'),require('./proof_triple_fill_groups_view.js'),require('./proof_clue_overlap_unit_view.js'),require('./proof_conn_gate_single_view.js'),require('./proof_n_zero_pairs_view.js'));
+      require('./proof_liar_view.js'), require('./proof_certificate.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_wall_readable.js'),require('./proof_weighted_difference_view.js'),require('./proof_wall_enumeration_view.js'),require('./proof_triple_fill_groups_view.js'),require('./proof_clue_overlap_unit_view.js'),require('./proof_conn_gate_single_view.js'),require('./proof_n_zero_pairs_view.js'),require('./proof_count_relay_view.js'));
   } else {
     root.HintProofRender = factory(root.HintEngine, root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds,
       root.HintMineRules, root.HintLiarCounts, root.HintProofCore, root.HintProofView,
-      root.HintProofAlgebraView, root.HintProofLiarView, root.HintProofCertificate,root.HintWallPositions,root.HintWallGroupCover,root.HintCancellationProof,root.HintCrossProof,root.HintWallReadable,root.HintProofWeightedDifferenceView,root.HintWallEnumerationView,root.HintProofTripleFillGroupsView,root.HintProofClueOverlapUnitView,root.HintConnGateSingleView,root.HintProofNZeroPairsView);
+      root.HintProofAlgebraView, root.HintProofLiarView, root.HintProofCertificate,root.HintWallPositions,root.HintWallGroupCover,root.HintCancellationProof,root.HintCrossProof,root.HintWallReadable,root.HintProofWeightedDifferenceView,root.HintWallEnumerationView,root.HintProofTripleFillGroupsView,root.HintProofClueOverlapUnitView,root.HintConnGateSingleView,root.HintProofNZeroPairsView,root.HintProofCountRelayView);
   }
-})(typeof self !== 'undefined' ? self : this, function (E, Count, Weighted, Linear, MineRules, Liar, Core, View, AlgebraView, LiarView, Certificate, Positions, GroupCover, Cancellation, Cross, WallReadable, WeightedDifference,WallEnumeration,TripleFillGroupsView,ClueOverlapUnitView,ConnGateSingleView,NZeroPairsView) {
+})(typeof self !== 'undefined' ? self : this, function (E, Count, Weighted, Linear, MineRules, Liar, Core, View, AlgebraView, LiarView, Certificate, Positions, GroupCover, Cancellation, Cross, WallReadable, WeightedDifference,WallEnumeration,TripleFillGroupsView,ClueOverlapUnitView,ConnGateSingleView,NZeroPairsView,CountRelayView) {
   'use strict';
   const {
     MINE, SAFE, UNK, cellName, cellsName, valText, buildAdj, weightedInfo, totalPartitionInfo, quadPackingInfo,
@@ -2687,10 +2687,20 @@ const {xs,ps,reason} = best;
     }catch(_){return null;}
   }
 
+  function readableCountRelay(proof){
+    if(proof?.version!==1||proof.mode!=='direct')return null;
+    try{
+      const checked=Certificate.verifyProof(proof);
+      return checked.ok?CountRelayView?.render(proof,checked.trace):null;
+    }catch(_){return null;}
+  }
+
   function renderProofHtml(proof) {
     if (proof && Object.prototype.hasOwnProperty.call(proof, 'version') && proof.version !== 1) {
       return AlgebraView.renderUnifiedProofHtml(proof);
     }
+    const relay=readableCountRelay(proof);
+    if(relay)return relay.html;
     const zeroPairs=readableZeroPairs(proof);
     if(zeroPairs)return zeroPairs.html;
     const overlap = readableSingleStepProof(proof);
@@ -2803,6 +2813,8 @@ const {xs,ps,reason} = best;
     if (proof && Object.prototype.hasOwnProperty.call(proof, 'version') && proof.version !== 1) {
       return AlgebraView.renderUnifiedProofText(proof);
     }
+    const relay=readableCountRelay(proof);
+    if(relay)return relay.text;
     const zeroPairs=readableZeroPairs(proof);
     if(zeroPairs)return zeroPairs.text;
     const overlap = readableSingleStepProof(proof);

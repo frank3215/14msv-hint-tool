@@ -846,7 +846,7 @@
 <script id="proofEyeExtremeScript" src="proof_eye_extreme.js?v=2"></script>
 <script id="proofEyePrefixScript" src="proof_eye_prefix.js?v=1"></script>
 <script id="proofWall2SimpleScript" src="proof_wall2_simple.js?v=1"></script>
-<script id="proofPArcSaturationScript" src="proof_p_arc_saturation.js?v=1"></script>
+<script id="proofPArcSaturationScript" src="proof_p_arc_saturation.js?v=2"></script>
 <script id="proofSnakeLocalScript" src="proof_snake_local.js?v=1"></script>
 <script id="proofDominoPartnerCoverScript" src="proof_domino_partner_cover.js?v=1"></script>
 <script id="proofLiarCountSourceScript" src="proof_liar_count_source.js?v=1"></script>
@@ -859,7 +859,9 @@
 <script id="proofWeightedSideComparisonScript" src="proof_weighted_side_comparison.js?v=1"></script>
 <script id="proofDominoPartnerExclusionScript" src="proof_domino_partner_exclusion.js?v=1"></script>
 <script id="proofDominoKnownMineContactScript" src="proof_domino_known_mine_contact.js?v=1"></script>
-<script id="proofCompositionScript" src="proof_composition.js?v=35"></script>
+<script id="proofConnectedSmallRegionScript" src="proof_connected_small_region.js?v=1"></script>
+<script id="proofEyeVisibleRelationScript" src="proof_eye_visible_relation.js?v=1"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=37"></script>
 <script id="proofCostScript" src="proof_cost.js?v=11"></script>
 <script id="proofStateScript" src="proof_state.js?v=4"></script>
 <script id="proofBalanceEqualLineFloorRecipesScript" src="proof_balance_equal_line_floor_recipes.js?v=1"></script>
@@ -891,11 +893,11 @@
 <script id="proofCertificateScript" src="proof_certificate.js?v=51"></script>
 <script id="proofCountScript" src="count_bounds.js?v=52"></script>
 <script id="proofTripleFillGroupsScript" src="proof_triple_fill_groups.js?v=1"></script>
-<script id="proofSearchScript" src="proof_search.js?v=95"></script>
+<script id="proofSearchScript" src="proof_search.js?v=96"></script>
 <script id="proofEyeExtremeViewScript" src="proof_eye_extreme_view.js?v=3"></script>
 <script id="proofEyePrefixViewScript" src="proof_eye_prefix_view.js?v=1"></script>
 <script id="proofWall2SimpleViewScript" src="proof_wall2_simple_view.js?v=1"></script>
-<script id="proofPArcSaturationViewScript" src="proof_p_arc_saturation_view.js?v=2"></script>
+<script id="proofPArcSaturationViewScript" src="proof_p_arc_saturation_view.js?v=3"></script>
 <script id="proofSnakeLocalViewScript" src="proof_snake_local_view.js?v=1"></script>
 <script id="proofDominoPartnerCoverViewScript" src="proof_domino_partner_cover_view.js?v=2"></script>
 <script id="proofDominoPartnerExclusionViewScript" src="proof_domino_partner_exclusion_view.js?v=1"></script>
@@ -914,12 +916,15 @@
 <script id="proofBalanceLineFillViewScript" src="proof_balance_line_fill_view.js?v=2"></script>
 <script id="proofConnCapacityPartitionViewScript" src="proof_conn_capacity_partition_view.js?v=1"></script>
 <script id="proofXOverlapTightViewScript" src="proof_x_overlap_tight_view.js?v=1"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=152"></script>
+<script id="proofConnectedSmallRegionViewScript" src="proof_connected_small_region_view.js?v=1"></script>
+<script id="proofEyeVisibleRelationViewScript" src="proof_eye_visible_relation_view.js?v=1"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=153"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofTripleFillGroupsViewScript" src="proof_triple_fill_groups_view.js?v=1"></script>
 <script id="proofConnGateSingleViewScript" src="proof_conn_gate_single_view.js?v=1"></script>
 <script id="proofClueOverlapUnitViewScript" src="proof_clue_overlap_unit_view.js?v=2"></script>
-<script id="proofRenderScript" src="proof_render.js?v=104"></script>
+<script id="proofCountRelayViewScript" src="proof_count_relay_view.js?v=1"></script>
+<script id="proofRenderScript" src="proof_render.js?v=105"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
 <script id="proofMainScript" src="prover.js?v=76"></script>
 <script src="replay.js?v=14"></script>
@@ -2392,6 +2397,8 @@
     ['proofWeightedSideComparisonScript', () => !!window.HintProofWeightedSideComparison?.operators],
     ['proofWeightedSideComparisonViewScript', () => typeof window.HintProofWeightedSideComparisonView?.render === 'function'],
     ['proofGroupParityScript', () => !!window.HintProofGroupParity?.extension],
+    ['proofEyeVisibleRelationScript', () => !!window.HintProofEyeVisibleRelation?.operators],
+    ['proofConnectedSmallRegionScript', () => !!window.HintProofConnectedSmallRegion?.operators],
     ['proofPArcSaturationScript', () => !!window.HintProofPArcSaturation?.operators],
     ['proofPArcSaturationViewScript', () => typeof window.HintProofPArcSaturationView?.render === 'function'],
     ['proofBalanceEqualLineFloorScript', () => !!window.HintProofBalanceEqualLineFloor?.operators],
@@ -2428,6 +2435,9 @@
     ['proofDominoPartnerExclusionViewScript', () => typeof window.HintProofDominoPartnerExclusionView?.card === 'function'],
     ['proofDominoKnownMineContactViewScript', () => typeof window.HintProofDominoKnownMineContactView?.card === 'function'],
     ['proofDominoPartnerExclusionChainViewScript', () => typeof window.HintProofDominoPartnerExclusionChainView?.render === 'function'],
+    ['proofConnectedSmallRegionViewScript', () => typeof window.HintProofConnectedSmallRegionView?.render === 'function'],
+    ['proofEyeVisibleRelationViewScript', () => typeof window.HintProofEyeVisibleRelationView?.render === 'function'],
+    ['proofCountRelayViewScript', () => typeof window.HintProofCountRelayView?.render === 'function'],
     ['proofDominoPartnerExclusionRecipesScript', () => typeof window.HintProofDominoPartnerExclusionRecipes?.generate === 'function'],
     ['proofBalanceLineFillViewScript', () => typeof window.HintProofBalanceLineFillView?.render === 'function'],
     ['proofConnCapacityPartitionViewScript', () => typeof window.HintConnCapacityPartitionView?.render === 'function'],

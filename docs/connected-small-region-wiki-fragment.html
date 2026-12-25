@@ -1,0 +1,197 @@
+<article id="connected-small-region-empty" class="csre-wiki" aria-labelledby="connected-small-region-empty-title">
+  <style>
+    .csre-wiki .csre-blue{background:#d7e8fa!important;box-shadow:inset 0 0 0 2px #3b78b8;color:#173a5c!important}
+    .csre-wiki .csre-target{background:#d7f1df!important;box-shadow:inset 0 0 0 3px #2c8550;color:#16442a!important}
+    .csre-wiki .csre-other{background:#eee7d8!important;color:#5b533f!important}
+    .csre-wiki .csre-safe{background:#eef0e7!important;color:#58645a!important}
+    .csre-wiki .csre-result{background:#dff3e4!important;box-shadow:inset 0 0 0 2px #2c8550;color:#16442a!important;font-weight:750}
+    .csre-wiki .csre-extra{background:#fff1d6!important;box-shadow:inset 0 0 0 2px #c48a1a;color:#684b08!important}
+    .csre-wiki .csre-panels{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:22px}
+    .csre-wiki .csre-panel{display:flex;flex-direction:column;align-items:center;gap:.45em;font-size:.9rem;color:#53645a}
+    .csre-wiki .csre-panel .mini-board{margin:.2em 0}
+    .csre-wiki .csre-flag-key{display:inline-flex;align-items:center;gap:.35em}
+    .csre-wiki figcaption{font-size:.92em;color:#53645a;line-height:1.65}
+  </style>
+
+  <div class="kicker">雷连成一片</div>
+  <h2 id="connected-small-region-empty-title">雷连成一片时，小片放不下全部雷</h2>
+  <p class="lead">所有雷必须连成一片时，如果一片区域的格数少于全盘已知至少有的雷数，那么雷不可能落在这片区域里。在 [S] 中，雷只能沿上下左右四邻相连；在 [C] 中，斜向相邻也算相连。两种规则的隔断条件不同，下面先看只在 [S] 四邻下成立的小盘，再看 [C] 八邻需要多挡住哪个斜邻。</p>
+
+  <h3>[S] 四邻：四个安全格隔开蓝区</h3>
+  <p>下面是一张完整的五乘五小盘。图中标“空”的格是已知安全格（实际盘面里它们也可以是已翻开的数字格，数字读数不参与这里的推导），其余未翻开格用“?”表示。盘面没有旗，并且<strong>已知全盘至少有 10 颗雷</strong>。按 [S] 四邻看，蓝区四格的上下左右出口都被安全格挡住，蓝区单独成为一片。</p>
+
+  <figure class="figure">
+    <div class="csre-panels">
+      <div class="csre-panel">
+        <div class="mini-board" style="--n:5" role="img" aria-label="推理前的五乘五小盘，只在 [S] 四邻下看。左上角四格是蓝区，第一格标着 A；蓝区向右、向下相接的四格是已知安全格，其余未定格是问号。已知全盘至少十颗雷。">
+          <span class="unknown csre-target">A</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+        </div>
+        <span>推理前：蓝区四格都未定</span>
+      </div>
+      <div class="csre-panel">
+        <div class="mini-board" style="--n:5" role="img" aria-label="推理后的同一张五乘五小盘。左上角蓝区四格都显示已推出的空，其余未定格和四个已知安全格保持不变。">
+          <span class="csre-result">空</span>
+          <span class="csre-result">空</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="csre-result">空</span>
+          <span class="csre-result">空</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+        </div>
+        <span>推理后：蓝区未知格全为空</span>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#d7e8fa;border-color:#3b78b8" aria-hidden="true"></i>蓝区四格</span>
+      <span><i class="lg-safe" aria-hidden="true"></i>已知安全格</span>
+      <span><i style="background:#eee7d8;border-color:#a99f84" aria-hidden="true"></i>其余未定格</span>
+      <span><i style="background:#dff3e4;border-color:#2c8550" aria-hidden="true"></i>推出的空格</span>
+    </div>
+    <figcaption><strong>[S] 四邻。</strong>蓝区四格的所有上下左右外邻都是已知安全格，和其余未定格不相邻。已知全盘至少 10 颗雷，按 [S] 所有雷必须连成一片，而蓝区只有 4 格，放不下 10 颗雷；所以蓝区全为空。注意：蓝区右下角与右下方的格子 是斜邻，这个斜邻格在图中仍是“?”；这不妨碍 [S] 四邻结论，但不能直接把这张图当作 [C] 八邻的隔断。</figcaption>
+  </figure>
+
+  <p>对着格子核对四邻出口：蓝区右上角向右接安全格，左下角向下接安全格，右下角向右、向下分别接安全格；蓝区四格的其余上下左右邻格都还在蓝区内。全盘至少 10 颗雷，按 [S] 全部雷必须落在同一片区域中；蓝区只有 4 格，装不下这至少 10 颗雷，所以蓝区四格全为空。</p>
+
+  <h3>[C] 八邻：还要把斜邻也挡住</h3>
+  <p>同一布局如果改用 [C] 八邻，蓝区右下角与它右下方的格子 会互相当作相邻。原图中这个斜邻格还是“?”，蓝区就会通过这条斜线接到其余未定格，不能再把蓝区单独看成一片。要按 [C] 得到同一个结论，必须把这个斜邻格也标成已知安全格。</p>
+
+  <figure class="figure">
+    <div class="csre-panels">
+      <div class="csre-panel">
+        <div class="mini-board" style="--n:5" role="img" aria-label="同一张五乘五小盘，按 [C] 八邻看。蓝区仍为左上四格，除原来的四个安全格外，蓝区右下斜对的格子 也标成已知安全格并用不同底色突出；已知全盘至少十颗雷。">
+          <span class="unknown csre-target">A</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="open csre-safe">空</span>
+          <span class="open csre-extra">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+        </div>
+        <span>[C] 八邻：这个斜邻格也已是安全格</span>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#d7e8fa;border-color:#3b78b8" aria-hidden="true"></i>蓝区四格</span>
+      <span><i style="background:#eef0e7;border-color:#7b887c" aria-hidden="true"></i>原有安全格</span>
+      <span><i style="background:#fff1d6;border-color:#c48a1a" aria-hidden="true"></i>为八邻补上的安全格</span>
+      <span><i style="background:#eee7d8;border-color:#a99f84" aria-hidden="true"></i>其余未定格</span>
+    </div>
+    <figcaption><strong>[C] 八邻。</strong>把蓝区右下斜对的格子 也标成已知安全格（黄色格）后，蓝区四格的斜邻和四邻出口全部是安全格，八邻方向上也单独成片。已知全盘至少 10 颗雷而蓝区只有 4 格，放不下 10 颗雷，所以按 [C] 蓝区四格也全为空。</figcaption>
+  </figure>
+
+  <p>两块小盘的区别只在这个斜邻格：第一块图里这个斜邻格未翻开，蓝区只按 [S] 四邻隔开；第二块图把这个斜邻格也标成已知安全格后，蓝区才同时被八邻方向隔开。无论用 [S] 还是 [C]，比较的都是“已知全盘至少有几颗雷”和“蓝区总共有几格”，这一步直接比较区域的格数与全盘雷数。这个斜邻格也已知为空时，蓝区的未知格在 [C] 下也全为空。</p>
+
+  <h3>旗在蓝区外时，也包含在全盘雷数中</h3>
+  <p>旗就是已经确定的雷。统计全盘至少有几颗雷时，旗当然算在雷数里；看蓝区大小时，旗也留在原来的格子里，既不能删掉，也不能把它当作隔墙。旗在蓝区外时，它属于别的格，蓝区仍只有原来的格数，全盘至少有的雷数中仍然包含它。蓝区自己已经有旗时，所有雷连成一片就意味着全部雷都要落在这个蓝区里；如果蓝区格数又少于全盘至少有的雷数，这些前提在连通规则下无法同时成立，这不构成一张满足已知条件的盘面。</p>
+
+  <figure class="figure">
+    <div class="csre-panels">
+      <div class="csre-panel">
+        <div class="mini-board" style="--n:5" role="img" aria-label="五乘五小盘，按 [S] 四邻看。左上角四格仍是蓝区，右上角新增一面已知旗，旗和蓝区之间被已知安全格隔开。左图注明已知全盘至少五颗雷，蓝区四格放不下五颗雷，所以蓝区全为空。">
+          <span class="unknown csre-target">A</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="flag">旗</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="unknown csre-blue">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="open csre-safe">空</span>
+          <span class="open csre-safe">空</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+          <span class="unknown csre-other">?</span>
+        </div>
+        <span>旗在蓝区外·[S] 四邻（全盘至少 5 颗雷）</span>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><span class="csre-flag-key"><i class="lg-mine" aria-hidden="true"></i>已知雷（旗）</span></span>
+      <span><i style="background:#d7e8fa;border-color:#3b78b8" aria-hidden="true"></i>蓝区</span>
+      <span><i style="background:#eee7d8;border-color:#a99f84" aria-hidden="true"></i>其余未定格</span>
+    </div>
+    <figcaption><strong>[S] 四邻。</strong>已知全盘至少有 5 颗雷，蓝区外的一面旗也包括在这 5 颗中。蓝区仍只有 4 格，放不下 5 颗雷，所以蓝区全为空。旗本身是雷，不能把它当作隔开区域的安全格。</figcaption>
+  </figure>
+
+  <h3>全盘至少有的雷数不一定来自总雷数</h3>
+  <p>某一组格子至少有三颗雷，全盘当然也至少有三颗雷。若两条线索各自看到的未知格互不重叠，一组至少有三颗雷，另一组至少有两颗雷，这些雷就互不重复，全盘至少有五颗雷。</p>
+  <p>格组里的旗已经包含在这组的雷数中，不能再数一次；格组外的旗是另外的雷。例如一组至少有三颗雷，组外另有两面旗，全盘就至少有五颗雷。如果这组已插的旗比原来保证的雷数更多，旗本身仍然都是确定的雷。总雷数已经包含所有旗，也不能重复数旗。</p>
+  <h3>比较与通用规则</h3>
+  <p>比较必须严格：蓝区不含旗，并且它的格数严格少于全盘至少有的雷数时，才推出“蓝区为空”。两者相等时不触发，因为蓝区的格数还装得下这些雷。</p>
+
+  <p>邻接方式决定哪些安全格能把蓝区挡住。按 [S] 只走上下左右四邻，斜对角不算相邻，有时只要挡住四邻出口；按 [C] 八邻都算连通，蓝区每个角的斜邻也必须是已知空格，否则蓝区会斜着接到外面。若同一盘同时把 [S] 与 [C] 都列为已知规则，[S] 的四邻条件更强：按四邻得到的片只会更小或相等，所以按四邻隔开的区域也足以确定雷能落在哪里，结论仍然成立。</p>
+
+  <p class="rule">一般地，已知安全格把所有未知格和旗切成若干连成一片的区域。若某个已经证明的格组雷数或若干互不重叠的格组，说明全盘至少有一些雷，而某个不含旗的区域格数少于这些雷的颗数，那么这片区域没有雷，区域里的未知格全为空。盘面大小、区域的形状与数量、全盘雷数的来源、组内组外旗的数量，以及采用 [S] 四邻还是 [C] 八邻，都可以改变；比较的始终是“全盘至少有的雷数”与“这片区域的总格数”。</p>
+</article>

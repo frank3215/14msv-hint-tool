@@ -32,10 +32,13 @@ const BalanceEqualLineFloorView = require('./proof_balance_equal_line_floor_view
 const BalanceDifferenceFillView = require('./proof_balance_difference_fill_view.js');
 const PArcSaturationView = require('./proof_p_arc_saturation_view.js');
 const DominoPartnerExclusionChainView = require('./proof_domino_partner_exclusion_chain_view.js');
+const ConnectedSmallRegionView = require('./proof_connected_small_region_view.js');
+const EyeVisibleRelationView = require('./proof_eye_visible_relation_view.js');
+const CountRelayView = require('./proof_count_relay_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 15;
+const CARD_METRIC_RENDERER_VERSION = 16;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -1011,6 +1014,16 @@ function auditProof(input, result) {
   // Approve only the checked relation that has a matching readable view.
   // No operator name alone exempts a proof from the evidence/text audit.
   const readableRecords=new Set();
+  // These adapters accept only complete checked direct traces. A partial card
+  // must never exempt an unexplained step from the readability audit.
+  if(proof.mode==='direct'){
+    for(const view of [ConnectedSmallRegionView,EyeVisibleRelationView,CountRelayView]){
+      try{
+        const shown=view.render(proof,trace);
+        if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
+      }catch(_){}
+    }
+  }
   if (proof.version === 1 && proof.mode === 'direct' &&
       proof.root?.steps?.length === 1 && trace.steps.length === 1 &&
       records.length === 1 && records[0].name === 'clue-overlap-unit') {

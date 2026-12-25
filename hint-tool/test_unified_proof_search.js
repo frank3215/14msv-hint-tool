@@ -30,22 +30,52 @@ function nodes(node,out=[]){out.push(node);for(const s of node.steps){if(s.kind=
   if(node.finish.type==='cases-refuted')node.finish.cases.forEach(c=>nodes(c.node,out));return out;}
 const results=[];
 for(const f of fixtures)for(let t=0;t<turns;t++){
-  const input=transform(f,t),start=Date.now(),r=Search.proveHint(input,{atomicOnly:true,ms:8000,
-    work:Number(process.env.UNIFIED_PROOF_WORK||1500000),checks:50000,maxDepth:1,maxStates:3000});
+  const input=transform(f,t),start=Date.now(),searchOptions={atomicOnly:true,ms:8000,
+    work:Number(process.env.UNIFIED_PROOF_WORK||1500000),checks:50000,maxDepth:1,maxStates:3000};
+  const r=Search.proveHint(input,searchOptions);
   fs.writeFileSync(path.join(out,f.name+'-'+t+'.json'),JSON.stringify(r,null,2));
-  assert(r.ok,f.name+'/'+t+': '+r.error);const p=r.proof;assert.equal(p.version,2);assert(Certificate.verifyProof(p).ok);
+  assert(r.ok,f.name+'/'+t+': '+r.error);const p=r.proof;assert.equal(p.version,2);
+  const checked=Certificate.verifyProof(p);assert(checked.ok,checked.errors.join('；'));
   assert.equal(p.stats.unifiedSearch.optimal,false);assert.equal(p.stats.unifiedSearch.complete,false);
   assert(p.stats.unifiedSearch.maxDispatchWork<=256);assert(nodes(p.root).every(n=>n.steps.every(s=>['lemma','derive','bound','operator'].includes(s.kind))));
   if(f.name==='saturation_nested_cases'){
-    const partitionIds=new Set(p.root.steps.filter(s=>s.rule?.type==='partition-tight').map(s=>s.id));assert(partitionIds.size>=2);
-    assert(nodes(p.root).some(n=>n.steps.some(s=>[].concat(s.rule?.from||s.premises||[])
-      .some(r=>r.kind==='bound'&&r.scope==='root'&&partitionIds.has(r.id)))),'精确分区必须实际消费，允许更短的直接证明');
-    assert(['cases-refuted','conflict'].includes(p.root.finish.type));
-    if(p.root.finish.type==='cases-refuted'){
-      const fake=structuredClone(p);fake.root.finish.cases.pop();assert(!Certificate.verifyProof(fake).ok);
-      const missing=structuredClone(p);missing.root.finish.cases[0].node.imports=[];assert(!Certificate.verifyProof(missing).ok);
-      const extra=structuredClone(p);extra.root.finish.cases[0].node.assumptions.push({kind:'cell',cell:input.target.cell,val:input.target.value});assert(!Certificate.verifyProof(extra).ok);
-    }else{const fake=structuredClone(p);fake.root.finish.conflict={type:'assume-conflict',cell:input.target.cell,val:input.target.value};assert(!Certificate.verifyProof(fake).ok);}
+    // The default production entry may return a shorter closed direct proof.
+    // Check that it reaches the requested goal through replayed facts.
+    assert.equal(p.mode,'direct');assert.equal(p.root.finish.type,'goal');
+    const used=Certificate.directGoalSteps(checked.trace,p.target);assert(used.length>0,'直接证明必须实际推出目标');
+    const final=used.at(-1);assert.equal(final.after[p.target.cell],p.target.value);
+    assert.notEqual(final.before[p.target.cell],final.after[p.target.cell],'目标依赖链必须实际改变目标格');
+    const forgedClaim=structuredClone(p);let changed=false;
+    for(const step of forgedClaim.root.steps)for(const claim of step.claims||[])
+      if(claim.prop?.body?.cell===p.target.cell){claim.prop.body.val=1-p.target.value;changed=true;}
+    assert(changed,'默认直接证明应发布目标 claim');
+    assert(!Certificate.verifyProof(forgedClaim).ok,'伪造目标 claim 必须被公共校验拒绝');
+
+    // Force the same production entry, with the same budgets, to retain the
+    // nested partition/import/refutation regression coverage.
+    const nestedResult=Search.proveHint(structuredClone(input),{...searchOptions,forceRefutation:true});
+    fs.writeFileSync(path.join(out,f.name+'-'+t+'-force-refutation.json'),JSON.stringify(nestedResult,null,2));
+    assert(nestedResult.ok,f.name+'/'+t+' forceRefutation: '+nestedResult.error);
+    const nested=nestedResult.proof,nestedChecked=Certificate.verifyProof(nested);
+    assert(nestedChecked.ok,nestedChecked.errors.join('；'));assert.equal(nested.mode,'refutation');
+    assert.equal(nested.root.finish.type,'cases-refuted');
+    const partitionIds=new Set(nested.root.steps.filter(s=>s.rule?.type==='partition-tight').map(s=>s.id));
+    assert(partitionIds.size>=2,'强制反证应保留多个精确分区');
+    assert(nodes(nested.root).some(n=>n.steps.some(s=>[].concat(s.rule?.from||s.premises||[])
+      .some(r=>r.kind==='bound'&&r.scope==='root'&&partitionIds.has(r.id)))),
+      '强制反证必须实际消费根作用域的精确分区');
+    assert(nested.root.finish.cases.every(c=>c.node.imports.some(r=>r.kind==='bound'&&r.scope==='root'&&partitionIds.has(r.id))),
+      '嵌套分支必须显式导入根作用域分区事实');
+    const missingCase=structuredClone(nested);missingCase.root.finish.cases.pop();
+    assert(!Certificate.verifyProof(missingCase).ok,'删除嵌套分支必须被拒绝');
+    const missingImport=structuredClone(nested);missingImport.root.finish.cases[0].node.imports=[];
+    assert(!Certificate.verifyProof(missingImport).ok,'删除嵌套导入必须被拒绝');
+    const extraAssumption=structuredClone(nested);
+    extraAssumption.root.finish.cases[0].node.assumptions.push({kind:'cell',cell:input.target.cell,val:input.target.value});
+    assert(!Certificate.verifyProof(extraAssumption).ok,'伪造嵌套假设必须被拒绝');
+    const forgedFinish=structuredClone(nested);
+    forgedFinish.root.finish={type:'conflict',conflict:{type:'assume-conflict',cell:input.target.cell,val:input.target.value}};
+    assert(!Certificate.verifyProof(forgedFinish).ok,'伪造反证终点必须被拒绝');
   }
   results.push({name:f.name,transform:t,ms:Date.now()-start,mode:p.mode,steps:p.root.steps.length,finish:p.root.finish.type});
 }

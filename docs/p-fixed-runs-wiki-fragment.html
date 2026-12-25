@@ -1,0 +1,93 @@
+<!--
+  [P] fixed-run Wiki fragment. Add the directory link after
+  #p-arc-max-saturation and the article after that article in
+  hint-tool/proof-wiki.html.
+-->
+<style>
+  .p-fixed-runs-wiki .mini-board span { min-width: 2.65em; }
+  .p-fixed-runs-wiki .ps-safe { background: #eef0e7; color: #334155; }
+  .p-fixed-runs-wiki .ps-clue { background: #fff; box-shadow: inset 0 0 0 2px #956018; color: #573c1c; }
+  .p-fixed-runs-wiki .ps-flag { background: #574524 !important; color: white !important; }
+  .p-fixed-runs-wiki .ps-arc { background: #cfe2f3 !important; color: #163d5c; }
+  .p-fixed-runs-wiki .ps-target { outline: 3px solid #20845e; outline-offset: -3px; }
+  .p-fixed-runs-wiki .ps-derived-mine { background: #f4e4be !important; box-shadow: inset 0 0 0 3px #574524; color: #3b2a12; }
+  .p-fixed-runs-wiki .ps-derived-safe { background: #e8f3e4 !important; box-shadow: inset 0 0 0 3px #175944; color: #123f28; }
+</style>
+
+<!-- Wiki visible directory entry -->
+<a href="#p-fixed-runs"><small>[P]</small>　隔开的旗段与未知格分别形成雷组</a>
+
+<!-- Wiki article body -->
+<article id="p-fixed-runs" aria-labelledby="p-fixed-runs-title" class="p-fixed-runs-wiki">
+  <div class="kicker">[P] 墙 2</div>
+  <h2 id="p-fixed-runs-title">隔开的旗段与未知格分别形成雷组</h2>
+  <p class="lead">在 [P] 中，每个数字表示它周围八格围成的环上有几组连续的雷。盘外没有格子，按空位看，因此盘外位置和已经翻开的空格都会把环上的格子隔开。</p>
+  <p>下面两个三乘三小盘只画中心数字周围的八格。深色旗是已经确定的雷，浅蓝的“?”是还没翻开的格，绿色框标出正在判断的目标格。“空”表示已经翻开的空格，盘外位置也算空。</p>
+
+  <figure class="figure">
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:22px">
+      <div>
+        <p><strong>情形一：目标在三个未知格的一端</strong></p>
+        <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:16px">
+          <div><p>推理前</p>
+            <div class="mini-board" style="--n:3" role="img"
+              aria-label="三乘三盘，中心是3。上中是旗，上左、上右、左中、右中都是已知空格。下排三格都是未知?，右下绿框是目标格。">
+              <span class="ps-safe">空</span><span class="ps-flag">旗</span><span class="ps-safe">空</span>
+              <span class="ps-safe">空</span><span class="ps-clue">3</span><span class="ps-safe">空</span>
+              <span class="ps-arc">?</span><span class="ps-arc">?</span><span class="ps-arc ps-target">?</span>
+            </div>
+          </div>
+          <div><p>推出后</p>
+            <div class="mini-board" style="--n:3" role="img"
+              aria-label="相同三乘三盘，旗和已知空格不变。下排三格从左到右是雷、空、雷，右下绿框是雷。">
+              <span class="ps-safe">空</span><span class="ps-flag">旗</span><span class="ps-safe">空</span>
+              <span class="ps-safe">空</span><span class="ps-clue">3</span><span class="ps-safe">空</span>
+              <span class="ps-derived-mine">雷</span><span class="ps-derived-safe">空</span><span class="ps-derived-mine ps-target">雷</span>
+            </div>
+          </div>
+        </div>
+        <p>上中的旗两边都是空，已经确定是 1 组。下排三个未知格连在一起，两端也接着空，最多能形成 2 组雷。中心数字是 3，旗已经是 1 组；要让总组数达到 3，三个未知格就必须正好形成 2 组，只能排成<strong>雷、空、雷</strong>。右下绿框是雷。</p>
+      </div>
+
+      <div>
+        <p><strong>情形二：目标在三个未知格的中间</strong></p>
+        <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:16px">
+          <div><p>推理前</p>
+            <div class="mini-board" style="--n:3" role="img"
+              aria-label="三乘三盘，中心是4。上中、左中各有一面旗，两面旗的两边都是已知空格。右中、右下、下中三格都是未知?，右下绿框是目标格。">
+              <span class="ps-safe">空</span><span class="ps-flag">旗</span><span class="ps-safe">空</span>
+              <span class="ps-flag">旗</span><span class="ps-clue">4</span><span class="ps-arc">?</span>
+              <span class="ps-safe">空</span><span class="ps-arc">?</span><span class="ps-arc ps-target">?</span>
+            </div>
+          </div>
+          <div><p>推出后</p>
+            <div class="mini-board" style="--n:3" role="img"
+              aria-label="相同三乘三盘，两面旗和已知空格不变。右中、下中是雷，右下绿框是空。">
+              <span class="ps-safe">空</span><span class="ps-flag">旗</span><span class="ps-safe">空</span>
+              <span class="ps-flag">旗</span><span class="ps-clue">4</span><span class="ps-derived-mine">雷</span>
+              <span class="ps-safe">空</span><span class="ps-derived-mine">雷</span><span class="ps-derived-safe ps-target">空</span>
+            </div>
+          </div>
+        </div>
+        <p>上中和左中的两面旗各被空隔开，已经各自形成 1 组，共 2 组。右中、右下、下中三格连成一段，两端也接着空，最多能形成 2 组雷。中心数字是 4；要让总组数达到 4，这三个未知格就必须正好形成 2 组，只能沿环排成<strong>雷、空、雷</strong>。右下绿框为空。</p>
+      </div>
+    </div>
+
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#eef0e7;border-color:#718075" aria-hidden="true"></i>已知空格</span>
+      <span><i style="background:#574524;border-color:#574524" aria-hidden="true"></i>已知雷（旗）</span>
+      <span><i style="background:#cfe2f3;border-color:#718075" aria-hidden="true"></i>未定格</span>
+      <span><i style="background:#f4e4be;border-color:#574524" aria-hidden="true"></i>推出为雷</span>
+      <span><i style="background:#e8f3e4;border-color:#175944" aria-hidden="true"></i>推出为空</span>
+    </div>
+    <figcaption>两例中的旗段两边都被空隔开，各形成 1 组；三个未知格的两端也接着空，最多形成 2 组。总数与中心数字相同时，这三个格只能按环排成雷、空、雷，所以绿框在两端时为雷，在中间时为空。</figcaption>
+  </figure>
+
+  <p>从已知空格和盘外空位处把环断开，一段连续的旗如果两边都接着空，无论这一段有一面旗还是几面旗，它们都连在一起，只形成 1 组雷，而且这 1 组已经由盘面直接确定。</p>
+  <p>一段连续的未知格如果有 L 格，最多形成 ⌈L/2⌉ 组雷。两组相邻的雷之间至少要隔 1 格空：2 组雷至少需要 2 个雷格和中间的 1 格空，共 3 格；3 组雷至少需要 3 个雷格和中间 2 格空，共 5 格。由此，1 格或 2 格最多形成 1 组，3 格或 4 格最多形成 2 组，5 格最多形成 3 组。</p>
+  <p>如果线索的数字正好等于“每一段被空隔开的旗各 1 组”与“每一段未知格各自最多组数”的总和，那么任何一段未知格少形成 1 组，总数都会小于这个数字。因此每一段未知格都必须形成自己最多的组数。</p>
+  <p>未知格的长度是奇数并且形成最多组数时，雷格和组间空格正好把整段用完：两端都必须是雷，中间按<strong>雷、空、雷……</strong>交替，并以雷结束。长度为偶数时，即使形成最多组数，也还会多出一格，不能据此判断某一格。例如两格形成 1 组，可以是“雷、空”“空、雷”或“雷、雷”。所以逐格结论只来自达到最多组数的奇数长度未知段。</p>
+  <p>如果同一段里既有旗又有未知格，就不能先把旗单独算作 1 组：未知格为雷时可能直接和旗连成同一组，未知格为空时才会把它们隔开。这种段要另作判断，不能套用上面的数法。</p>
+  <p>环上如果既没有已知空格，也没有盘外空位，整圈首尾相接，就没有哪一段的两端都被空隔开。例如整圈都是旗时，整圈连在一起，并不是两端被空隔开的旗段；整圈都是未知格时，也没有被空位隔开的两端。因此上面的数法只用于环上至少有一处已知空格或盘外空位的情形。</p>
+  <p class="rule">一般地，在 [P] 线索周围的八格环上，已知空格和盘外空位把环断开。两边都接着空的连续旗段，无论有几面旗，都只形成 1 组。两边都接着空的连续未知格有 L 格时，最多形成 ⌈L/2⌉ 组。线索数字等于这些旗段的组数加上各未知格段最多组数之和时，每一段未知格都必须形成自己最多的组数：奇数长度未知段只能按雷、空、雷……排满并以雷结束，偶数长度未知段不能据此判断每一格。盘面大小、空格位置、旗段的数量和长度、未知格段的数量和长度、奇偶性以及目标格的位置都可以不同。</p>
+</article>

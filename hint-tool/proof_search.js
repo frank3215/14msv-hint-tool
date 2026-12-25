@@ -21,6 +21,16 @@
   const { FastSatSolver } = MS;
   const { makeConnTheory } = CT;
   const inconsistentBoard = '盘面事实与提示证据互相矛盾';
+  // Same human-readable defaults as first_proof.js and the browser controls.
+  // These rank checked alternatives only when the caller supplied no explicit
+  // preferences; they never remove a fallback or override forceRefutation.
+  const IMPLICIT_HUMAN_PREFERENCES = Object.freeze({
+    avoidRefutation: true,
+    avoidArithmetic: true,
+    avoidCases: true,
+    avoidAttention: true,
+    avoidImplications: true,
+  });
 
   function encodeAtMost(s, lits, k) {
     const m = lits.length;
@@ -243,13 +253,15 @@
   }
 
   function searchProof(input, oneStepOnly, alternatives = false, proofPreferences = null) {
+    const comparedPreferences = proofPreferences == null ? IMPLICIT_HUMAN_PREFERENCES : proofPreferences;
     const preferenceKeys = ['avoidRefutation', 'avoidCases', 'avoidAttention'];
-    if(typeof proofPreferences?.avoidImplications==='boolean')preferenceKeys.push('avoidImplications');
-    if(typeof proofPreferences?.avoidArithmetic==='boolean')preferenceKeys.push('avoidArithmetic');
+    if(typeof comparedPreferences?.avoidImplications==='boolean')preferenceKeys.push('avoidImplications');
+    if(typeof comparedPreferences?.avoidArithmetic==='boolean')preferenceKeys.push('avoidArithmetic');
     const requested = proofPreferences && { ...Object.fromEntries(preferenceKeys.map(k => [k, proofPreferences[k] === true])),
       ...(typeof proofPreferences.excludeMisc==='boolean'?{excludeMisc:proofPreferences.excludeMisc}:{}),
       ...(typeof proofPreferences.forceRefutation === 'boolean' ? { forceRefutation: proofPreferences.forceRefutation } : {}) };
     if (requested?.forceRefutation) requested.avoidRefutation = false;
+    const preferenceSnapshot = requested || comparedPreferences;
     const tStart = Date.now();
     const N = input.N, n = N * N;
     const rows = Array.isArray(input.rows) ? input.rows.slice() : String(input.rows).trim().split(/\r?\n/);
@@ -305,7 +317,7 @@
         function walk(trace){
           for(const e of trace?.steps||[]){
             if(e.step.op==='bool.count-combination'){
-              const styleKind=Composition.combinationStyle(e,requested,ctx).kind;
+              const styleKind=Composition.combinationStyle(e,preferenceSnapshot,ctx).kind;
               style[styleKind]=true;
               if(styleKind==='double-cover')style.arithmetic=true;
             }
@@ -322,7 +334,7 @@
           }
           for(const child of trace?.children||[])walk(child.trace);
         }
-        if(checked.ok&&requested)walk(checked.trace);
+        if(checked.ok)walk(checked.trace);
         displayTraits.set(node,style);
         argumentCosts.set(node,checked.ok?Cost.fromTrace(ctx,checked.trace).effort:Infinity);
       }
@@ -1299,12 +1311,12 @@
         [s.proof,s.subproof,s.rule?.proof].some(p=>p&&usesImplications(p)));
       const effort=argumentCost(node),style=displayTraits.get(node);
       const traits={avoidArithmetic:style?.arithmetic,avoidRefutation:refutation,avoidCases:cost.branches>lemmas||enumerates(node),avoidAttention:attention,
-        avoidImplications:requested?.avoidImplications&&(style?.implication||style?.['slot-cover']||usesImplications(node))};
-      return {node,unmet:requested?preferenceKeys.filter(k=>requested[k]&&traits[k]):[],cost,effort,excludesPath};
+        avoidImplications:preferenceSnapshot.avoidImplications&&(style?.implication||style?.['slot-cover']||usesImplications(node))};
+      return {node,unmet:preferenceKeys.filter(k=>preferenceSnapshot[k]&&traits[k]),cost,effort,excludesPath};
     }
     function compareMethods(a,b){
       return a.unmet.length-b.unmet.length||Number(a.unmet.includes('avoidCases'))-Number(b.unmet.includes('avoidCases'))||
-        (requested?.avoidRefutation?(Number(a.excludesPath)-Number(b.excludesPath)):0)||
+        (preferenceSnapshot.avoidRefutation?(Number(a.excludesPath)-Number(b.excludesPath)):0)||
         a.effort-b.effort||Number(!a.node.direct)-Number(!b.node.direct)||a.cost.steps-b.cost.steps||a.cost.branches-b.cost.branches;
     }
     {

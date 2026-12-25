@@ -12,6 +12,7 @@
   const plain = value => String(value == null ? '' : value).replace(/<[^>]*>/g, '');
   const fail = message => { throw new Error('P 图卡校验失败 ' + message); };
   const RING_NAMES = Object.freeze(['左上', '正上', '右上', '正右', '右下', '正下', '左下', '正左']);
+  const FIXED_RUN_COLORS = Object.freeze(['gold', 'rose', 'indigo', 'lime']);
 
   function inspect(proof, entry) {
     if (!Saturation.handles(entry?.step?.op)) return null;
@@ -102,14 +103,21 @@
 
   function cutCaption(api, info) {
     const clue = api.clue(info.clue.cell);
-    const outside = [], known = [];
+    const outside = [], known = [], fixedSingles = [], fixedGroups = [];
     info.ring.forEach((cell, slot) => {
       if (cell < 0) outside.push(RING_NAMES[slot]);
       else if (info.before[cell] === 0) known.push(RING_NAMES[slot]);
     });
+    for (const run of info.fixedRuns) {
+      const directions = run.slots.map(slot => RING_NAMES[slot]).join('、');
+      if (run.cells.length === 1) fixedSingles.push(directions);
+      else fixedGroups.push(`已知雷段在${directions}，是${api.group(run.cells)}`);
+    }
     const parts = [];
     if (outside.length) parts.push(`盘外空位在${outside.join('、')}`);
     if (known.length) parts.push(`已知空切口在${known.join('、')}`);
+    if (fixedSingles.length) parts.push(`已知雷在${fixedSingles.join('、')}`);
+    parts.push(...fixedGroups);
     return '<div class="p-arc-cut-caption" ' +
       'style="max-width:240px;margin-top:6px;font-size:12px;line-height:1.5">' +
       `${clue}的八邻环上，${parts.join('；')}。</div>`;
@@ -126,9 +134,60 @@
     });
   }
 
+  function fixedRunSummaries(api, info) {
+    return info.fixedRuns.map(run => {
+      if (run.length === 1) {
+        const letter = api.letter(run.cells[0]);
+        return `已知雷 ${letter} 被空位隔开，已经固定形成 1 组雷`;
+      }
+      const group = api.group(run.cells);
+      return `已知雷 ${group} 连成一段，整段固定形成 1 组雷`;
+    });
+  }
+
+  function fixedRunReservations(info) {
+    return info.fixedRuns
+      .filter(run => run.cells.length > 1)
+      .map((run, index) => ({
+        cells: run.cells.slice(),
+        color: FIXED_RUN_COLORS[index % FIXED_RUN_COLORS.length],
+      }));
+  }
+
+  function fixedQuantityTitle(info) {
+    const unknownNeeded = info.arcs.reduce((sum, arc) => sum + arc.maxGroups, 0);
+    return `已知雷段已占 ${info.fixedRuns.length} 组，未知段必须形成 ${unknownNeeded} 组`;
+  }
+
+  function conclusionTitleFor(conclusions, nameOf) {
+    const mines = conclusions.filter(item => item.val === 1).map(item => nameOf(item.cell));
+    const safes = conclusions.filter(item => item.val === 0).map(item => nameOf(item.cell));
+    const parts = [];
+    if (mines.length) parts.push(`${mines.join('、')}是雷`);
+    if (safes.length) parts.push(`${safes.join('、')}为空`);
+    return parts.join('，');
+  }
+
   function quantityContent(api, info) {
     const clue = api.clue(info.clue.cell);
     const summaries = arcSummaries(api, info);
+    if (info.fixedRuns.length) {
+      const fixed = fixedRunSummaries(api, info);
+      const lines = ['[P] 数字表示周围八个位置围成的环上有几组连续雷，盘外位置算空。'];
+      lines.push(`${clue}的读数是 ${info.clue.value}。已知空格或盘外空位把环切成互不相接的段。` +
+        `${fixed.join('；')}。`);
+      lines.push(`逐段看未知格，${summaries.join('；')}。`);
+      lines.push('每个已知雷段的两侧都接着已知空格或盘外空位，不能和别的雷接在一起，' +
+        '所以每个已知雷段都已经占住 1 组雷。未知段中每组雷至少占一格，' +
+        '相邻两组之间至少要隔一个空格，所以每段最多能形成上面逐段列出的组数。');
+      lines.push(`已知雷段固定的组数与各未知段最多组数的合计正好等于${clue}的读数 ${info.clue.value}。` +
+        '未知段中只要有一段少形成一组，总数就不够，所以每条未知段都必须达到自己的最多雷组数。');
+      return {
+        title: fixedQuantityTitle(info),
+        text: lines,
+        figureCaption: cutCaption(api, info),
+      };
+    }
     const lines = ['[P] 数字表示周围八个位置围成的环上有几组连续雷，盘外位置算空。'];
     lines.push(`${clue}的读数是 ${info.clue.value}。环上没有已知雷，已知空格或盘外空位把未定格隔成互不相接的几段。` +
       `逐段看，${summaries.join('；')}。`);
@@ -146,7 +205,12 @@
   function conclusionContent(api, proof, info) {
     const chosen = info.conclusions.find(c => c.cell === proof.target.cell) || info.conclusions[0];
     const chosenLetter = api.letter(chosen.cell);
-    const lines = ['前一步已说明每段都形成最多的雷组。'];
+    const title = info.fixedRuns.length
+      ? conclusionTitleFor(info.conclusions, cell => api.letter(cell))
+      : `${chosenLetter}${chosen.val ? '是雷' : '为空'}`;
+    const lines = [info.fixedRuns.length
+      ? '前一步已说明每个已知雷段固定形成一组，各未知段都必须达到自己的最多雷组数。'
+      : '前一步已说明每段都形成最多的雷组。'];
     lines.push('奇数长度段达到最多组数时，每组雷各占一格、相邻两组之间各留一个空格，就正好排满整段。' +
       '两端不能再留空，组内不能多放雷，组间不能多留空格；因此只能从雷开始，按雷、空、雷……交替，并以雷结束。');
 
@@ -176,10 +240,12 @@
       }
     }
     lines.push(`${derived.join('；')}。所以${chosenLetter}${chosen.val ? '是雷' : '为空'}。`);
-    lines.push(`这一关系的通用说明见${api.wiki('p-arc-max-saturation',
-      '奇数段形成最多雷组时雷空交替')}。`);
+    lines.push(info.fixedRuns.length
+      ? `这一关系的通用说明见${api.wiki('p-fixed-runs', '隔开的旗段与未知格分别形成雷组')}。`
+      : `这一关系的通用说明见${api.wiki('p-arc-max-saturation',
+        '奇数段形成最多雷组时雷空交替')}。`);
     return {
-      title: `${chosenLetter}${chosen.val ? '是雷' : '为空'}`,
+      title,
       text: lines,
       figureCaption: cutCaption(api, info),
     };
@@ -192,6 +258,8 @@
     if (analysis.ring.some(cell => cell >= 0 && analysis.before[cell] === 0) &&
         !caption.includes('已知空切口'))
       fail('图下没有明确标出已知空切口');
+    if (analysis.fixedRuns.length && !caption.includes('已知雷'))
+      fail('图下没有明确标出已知雷');
   }
 
   function checkArcLabels(rendered, analysis) {
@@ -205,13 +273,49 @@
     checkCaption(rendered, analysis);
   }
 
+  function checkFixedRuns(quantity, conclusion, analysis) {
+    for (const run of analysis.fixedRuns) {
+      if (run.cells.length === 1) {
+        if (!quantity.opts.letters.has(run.cells[0]))
+          fail('单格已知雷没有标出字母');
+        continue;
+      }
+      let sharedColor = null;
+      for (const card of [quantity, conclusion]) {
+        if (run.cells.some(cell => card.opts.letters.has(cell)))
+          fail('多格已知雷段不能逐格标出字母');
+        if (!run.cells.every(cell => card.opts.regionColors.has(cell)))
+          fail('多格已知雷段没有完整染色');
+        const colors = new Set(run.cells.map(cell => card.opts.regionColors.get(cell)));
+        if (colors.size !== 1) fail('多格已知雷段没有染成同一色');
+        const color = [...colors][0];
+        if (sharedColor === null) sharedColor = color;
+        else if (sharedColor !== color) fail('多格已知雷段在两卡中没有保持同色');
+        for (const arc of analysis.arcs) {
+          if (arc.cells.length > 1 &&
+              arc.cells.some(cell => card.opts.regionColors.get(cell) === color))
+            fail('固定雷段与未知段颜色相同');
+        }
+        if (run.cells.some(cell =>
+          card.opts.newCells.has(cell) || card.after[cell] !== 1))
+          fail('已知旗被标成了新结论');
+        if (!card.references.groups.some(cells =>
+          cells.length === run.cells.length &&
+          run.cells.every(cell => cells.includes(cell))))
+          fail('多格已知雷段没有作为整段引用');
+      }
+    }
+  }
+
   function makeCards(proof, entry, analysis, options = {}) {
     const writer = options.writer || View.createProofWriter(proof);
     const number = options.number ?? (entry.index + 1 || 1);
+    const reserved = fixedRunReservations(analysis);
     const quantity = writer.card({
       number,
       before: analysis.before.slice(),
       conclusions: [],
+      reserved,
       css: 'p-arc-max-saturation-card',
       describe: api => quantityContent(api, analysis),
     });
@@ -219,8 +323,11 @@
     quantity.role = 'derive';
     if (!same(quantity.after, analysis.before) || quantity.opts.newCells.size)
       fail('第一张图卡不能提前标出最终雷空');
-    if (plain(quantity.title) !== '每段都形成最多的雷组')
-      fail('第一张图卡标题必须写每段都形成最多的雷组');
+    const expectedQuantityTitle = analysis.fixedRuns.length
+      ? fixedQuantityTitle(analysis)
+      : '每段都形成最多的雷组';
+    if (plain(quantity.title) !== expectedQuantityTitle)
+      fail(`第一张图卡标题必须写${expectedQuantityTitle}`);
     if (/是雷|为空/.test(plain(quantity.title + quantity.text)))
       fail('第一张图卡只能说明每段达到最多雷组，不能提前写出最终雷空');
     checkArcLabels(quantity, analysis);
@@ -229,6 +336,7 @@
       number: number + 1,
       before: analysis.before.slice(),
       conclusions: analysis.conclusions,
+      reserved,
       css: 'p-arc-max-saturation-card',
       describe: api => conclusionContent(api, proof, analysis),
     });
@@ -237,12 +345,16 @@
     if (!same(conclusion.after, analysis.after)) fail('图中推得的雷空与重放不符');
     const chosen = analysis.conclusions.find(c => c.cell === proof.target.cell) ||
       analysis.conclusions[0];
-    const expectedTitle = `${conclusion.opts.letters.get(chosen.cell)}${chosen.val ? '是雷' : '为空'}`;
+    const expectedTitle = analysis.fixedRuns.length
+      ? conclusionTitleFor(analysis.conclusions,
+        cell => conclusion.opts.letters.get(cell))
+      : `${conclusion.opts.letters.get(chosen.cell)}${chosen.val ? '是雷' : '为空'}`;
     if (plain(conclusion.title) !== expectedTitle)
       fail('标题必须直接写出目标格的雷空结论');
     if (analysis.conclusions.some(c => !conclusion.opts.letters.has(c.cell)))
       fail('每个已推出格都必须有单格字母');
     checkArcLabels(conclusion, analysis);
+    checkFixedRuns(quantity, conclusion, analysis);
     return [quantity, conclusion];
   }
 

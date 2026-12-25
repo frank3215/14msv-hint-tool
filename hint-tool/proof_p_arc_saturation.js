@@ -1,4 +1,4 @@
-/* [P] open-arc maximum saturation from one authorized numeric clue.
+/* [P] bounded-arc maximum saturation from one authorized numeric clue.
  * Import only clockwise ring geometry. No domain, SAT, total or other clue
  * reader is consulted.
  */
@@ -41,37 +41,53 @@
 
   /*
    * Known-safe in-board cells and off-board positions cut the eight-slot ring
-   * into maximal unknown open arcs. An arc of length L is bounded by safe
-   * positions on both sides, so it contributes at most ceil(L / 2) mine runs.
-   * If the clue reading equals the sum of these individual maxima, every arc
-   * must attain its maximum. For an odd-length arc at maximum, every cell is
-   * forced in the order mine, safe, mine, ..., mine. An even-length arc at
-   * maximum does not in general force individual cells and yields no claim.
+   * into maximal non-safe segments. A segment containing only known mines is
+   * already one fixed mine group. A segment containing only unknown cells is
+   * a bounded open arc of length L, contributing at most ceil(L / 2) groups.
+   * A segment mixing known mines and unknown cells needs a different theorem
+   * and is rejected conservatively.
+   *
+   * If the clue reading equals the fixed groups plus all open-arc maxima,
+   * every unknown arc must attain its own maximum. For an odd-length arc at
+   * maximum, every cell is forced in the order mine, safe, mine, ..., mine.
+   * An even-length arc at maximum does not force individual cells.
    */
   function analyze(ctx, s, clue) {
     const auth = authorized(ctx, s, clue);
     if (!auth) return null;
     const ring = Wall2.ring(ctx.N, auth.cell);
-    if (ring.some(cell => cell >= 0 && s.st[cell] === 1)) return null;
-
-    const unknownAt = k => ring[k] >= 0 && s.st[ring[k]] === -1;
+    const stateAt = k => ring[k] < 0 ? 0 : s.st[ring[k]];
+    const nonSafeAt = k => stateAt(k) !== 0;
+    // Closed fixed runs and bounded open arcs both require at least one
+    // known-safe/off-board cut. A full ring has no two-ended segment.
+    if (!ring.some((_, k) => stateAt(k) === 0)) return null;
     const unknown = ring.filter(cell => cell >= 0 && s.st[cell] === -1);
     const starts = [];
     for (let k = 0; k < 8; k++)
-      if (unknownAt(k) && !unknownAt((k + 7) % 8)) starts.push(k);
+      if (nonSafeAt(k) && !nonSafeAt((k + 7) % 8)) starts.push(k);
 
     const arcs = [];
+    const fixedRuns = [];
     for (const start of starts) {
       const slots = [];
-      for (let step = 0; step < 8 && unknownAt((start + step) % 8); step++)
+      for (let step = 0; step < 8 && nonSafeAt((start + step) % 8); step++)
         slots.push((start + step) % 8);
+      const states = slots.map(stateAt);
+      const hasKnownMine = states.some(val => val === 1);
+      const hasUnknown = states.some(val => val === -1);
+      if (hasKnownMine && hasUnknown) return null;
       const cells = slots.map(k => ring[k]);
       const length = cells.length;
+      if (hasKnownMine) {
+        fixedRuns.push({ start, slots, cells, length, maxGroups: 1 });
+        continue;
+      }
       const maxGroups = Math.ceil(length / 2);
       arcs.push({ start, slots, cells, length, maxGroups });
     }
 
-    const totalMax = arcs.reduce((sum, arc) => sum + arc.maxGroups, 0);
+    const fixedMax = fixedRuns.reduce((sum, run) => sum + run.maxGroups, 0);
+    const totalMax = fixedMax + arcs.reduce((sum, arc) => sum + arc.maxGroups, 0);
     const saturated = arcs.length > 0 && auth.value === totalMax;
     const claims = [];
     if (saturated) {
@@ -85,7 +101,17 @@
 
     const reads = [...new Set([auth.cell, ...unknown, ...ring.filter(cell => cell >= 0)])]
       .sort((a, b) => a - b).map(cell => ({ cell, val: s.st[cell] }));
-    return { clue: auth, ring, unknown, arcs, totalMax, saturated, claims, reads };
+    return {
+      clue: auth,
+      ring,
+      unknown,
+      arcs,
+      fixedRuns,
+      totalMax,
+      saturated,
+      claims,
+      reads,
+    };
   }
 
   function boolBody(claim) {
@@ -127,9 +153,11 @@
     for (const source of ctx.clues) {
       if (work-- <= 0) return;
       const info = analyze(ctx, s, { cell: source?.cell, value: source?.value });
-      // A single open arc already has the production odd-arc recipe. Keep
-      // this generator for multiple arcs; the checker remains general.
-      if (!info?.claims.length || info.arcs.length < 2) continue;
+      // A single open arc without fixed mine groups already has the production
+      // odd-arc recipe. Keep this generator for multiple arcs there, while a
+      // closed known-mine group makes the residual reading new to this atom.
+      if (!info?.claims.length) continue;
+      if (info.arcs.length < 2 && info.fixedRuns.length === 0) continue;
       const sorted = info.claims.slice().sort((a, b) => a.cell - b.cell);
       yield {
         kind: 'operator',

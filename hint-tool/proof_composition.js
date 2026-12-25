@@ -1,8 +1,8 @@
 /* Propositions and proof composition. No search, board mutation or UI here. */
 (function(root,factory){
-  if(typeof module==='object'&&module.exports)module.exports=factory(require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_color_difference.js'),require('./proof_cross_count_source.js'),require('./proof_eye_extreme.js'),require('./proof_wall2_simple.js'),require('./proof_snake_local.js'),require('./proof_domino_partner_cover.js'),require('./proof_eye_prefix.js'),require('./proof_liar_count_source.js'),require('./proof_group_parity.js'),require('./proof_count_difference.js'),require('./proof_conn_reach_group.js'),require('./proof_weighted_side_comparison.js'),require('./proof_balance_count_source.js'),require('./proof_domino_partner_exclusion.js'),require('./proof_domino_known_mine_contact.js'),require('./proof_balance_equal_line_floor.js'),require('./proof_p_arc_saturation.js'));
-  else root.HintProofComposition=factory(root.HintOutside,root.HintProofDominoImplication,root.HintProofColorDifference,root.HintProofCrossCountSource,root.HintProofEyeExtreme,root.HintProofWall2Simple,root.HintProofSnakeLocal,root.HintProofDominoPartnerCover,root.HintProofEyePrefix,root.HintProofLiarCountSource,root.HintProofGroupParity,root.HintProofCountDifference,root.HintProofConnReachGroup,root.HintProofWeightedSideComparison,root.HintProofBalanceCountSource,root.HintProofDominoPartnerExclusion,root.HintProofDominoKnownMineContact,root.HintProofBalanceEqualLineFloor,root.HintProofPArcSaturation);
-})(typeof self!=='undefined'?self:this,function(Outside,DominoImplication,ColorDifference,CrossCountSource,EyeExtreme,Wall2Simple,SnakeLocal,DominoPartnerCover,EyePrefix,LiarCountSource,GroupParity,CountDifference,ConnReachGroup,WeightedSideComparison,BalanceCountSource,DominoPartnerExclusion,DominoKnownMineContact,BalanceEqualLineFloor,PArcSaturation){
+  if(typeof module==='object'&&module.exports)module.exports=factory(require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_color_difference.js'),require('./proof_cross_count_source.js'),require('./proof_eye_extreme.js'),require('./proof_wall2_simple.js'),require('./proof_snake_local.js'),require('./proof_domino_partner_cover.js'),require('./proof_eye_prefix.js'),require('./proof_liar_count_source.js'),require('./proof_group_parity.js'),require('./proof_count_difference.js'),require('./proof_conn_reach_group.js'),require('./proof_weighted_side_comparison.js'),require('./proof_balance_count_source.js'),require('./proof_domino_partner_exclusion.js'),require('./proof_domino_known_mine_contact.js'),require('./proof_balance_equal_line_floor.js'),require('./proof_p_arc_saturation.js'),require('./proof_connected_small_region.js'),require('./proof_eye_visible_relation.js'));
+  else root.HintProofComposition=factory(root.HintOutside,root.HintProofDominoImplication,root.HintProofColorDifference,root.HintProofCrossCountSource,root.HintProofEyeExtreme,root.HintProofWall2Simple,root.HintProofSnakeLocal,root.HintProofDominoPartnerCover,root.HintProofEyePrefix,root.HintProofLiarCountSource,root.HintProofGroupParity,root.HintProofCountDifference,root.HintProofConnReachGroup,root.HintProofWeightedSideComparison,root.HintProofBalanceCountSource,root.HintProofDominoPartnerExclusion,root.HintProofDominoKnownMineContact,root.HintProofBalanceEqualLineFloor,root.HintProofPArcSaturation,root.HintProofConnectedSmallRegion,root.HintProofEyeVisibleRelation);
+})(typeof self!=='undefined'?self:this,function(Outside,DominoImplication,ColorDifference,CrossCountSource,EyeExtreme,Wall2Simple,SnakeLocal,DominoPartnerCover,EyePrefix,LiarCountSource,GroupParity,CountDifference,ConnReachGroup,WeightedSideComparison,BalanceCountSource,DominoPartnerExclusion,DominoKnownMineContact,BalanceEqualLineFloor,PArcSaturation,ConnectedSmallRegion,EyeVisibleRelation){
   'use strict';
   const copy=x=>JSON.parse(JSON.stringify(x));
   const ordered=x=>x&&typeof x==='object'?(Array.isArray(x)?x.map(ordered):
@@ -253,7 +253,7 @@
       }
       return b.side==='min'?low>=b.value:b.side==='max'?high<=b.value:low>=b.value&&high<=b.value;
     }}};
-    for(const [name,api] of Object.entries(ColorDifference?.extension.theories||{}))theories[name]={...api};
+    for(const [name,api] of Object.entries({...ColorDifference?.extension.theories,...EyeVisibleRelation?.extension.theories}))theories[name]={...api};
     for(const [name,api] of Object.entries(extension.theories||{})){
       if(theories[name]||!name||typeof api.normalize!=='function'||typeof api.negate!=='function')throw new Error('Invalid theory: '+name);
       theories[name]={...api};
@@ -290,6 +290,8 @@
     Object.assign(operators,DominoKnownMineContact?.operators||{});
     Object.assign(operators,BalanceEqualLineFloor?.operators||{});
     Object.assign(operators,PArcSaturation?.operators||{});
+    Object.assign(operators,ConnectedSmallRegion?.operators||{});
+    Object.assign(operators,EyeVisibleRelation?.operators||{});
     operators['bool.count-combination']={check:checkCombination};
     operators['bool.one-mine-layouts']={check(ctx,s,{step,premises,claims}){
       if(!noArgs(step)||premises.length!==1||premises[0].ref.kind!=='clue')return false;
