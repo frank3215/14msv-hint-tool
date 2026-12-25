@@ -1,0 +1,114 @@
+<style>
+  .q-no-square-wiki .q-compare{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:1.25em;margin:1em 0}
+  .q-no-square-wiki .q-panel{flex:1 1 16em;max-width:22em;margin:0;text-align:center}
+  .q-no-square-wiki .q-panel-title{margin:.15em 0 .35em;color:#365044;font-size:.94rem;font-weight:700}
+  .q-no-square-wiki .q-caption{margin:.45em auto 0;color:#4f6156;font-size:.9rem;line-height:1.55}
+  .q-no-square-wiki .mini-board span{box-sizing:border-box}
+  .q-no-square-wiki .mini-board .q-a{background:#d9eaff;color:#173f70;box-shadow:inset 0 0 0 2px #6c9dd2}
+  .q-no-square-wiki .mini-board .q-b{background:#ffe2c7;color:#743a16;box-shadow:inset 0 0 0 2px #d58a4d}
+  .q-no-square-wiki .mini-board .q-both{background:linear-gradient(135deg,#d9eaff 0 50%,#ffe2c7 50% 100%);color:#173f70;box-shadow:inset 0 0 0 2px #6c9dd2}
+  .q-no-square-wiki .mini-board .q-target{outline:3px solid #175944;outline-offset:-4px}
+  .q-no-square-wiki .mini-board .q-clue{background:#f0d189;color:#4a3a12;box-shadow:inset 0 0 0 2px #c98a2e}
+  .q-no-square-wiki .mini-board .q-derived-safe{background:#dcefe6;color:#0f3d2e;box-shadow:inset 0 0 0 3px #175944}
+  .q-no-square-wiki .mini-board .q-derived-mine{background:#f4e4be;color:#573c1c;box-shadow:inset 0 0 0 3px #574524}
+</style>
+<article id="q-no-square" class="q-no-square-wiki" aria-labelledby="q-no-square-title">
+  <div class="kicker">[Q] 无方</div>
+  <h2 id="q-no-square-title">每个 2×2 至少有一颗雷</h2>
+
+  <p class="lead">在 [Q] 无方规则下，棋盘内每一个完整的 2×2 小方块都至少有一颗雷。这条要求覆盖棋盘内所有相邻两行、两列围成的四格。</p>
+  <p>数字格仍按普通扫雷数周围八格的雷。蓝底和橙底用来区分画面中要比较的两组未定格，绿框标出本步要确定的格。蓝底问号尚未翻开，灰底“空”已经翻开且安全，金色数字是线索，带深色框的“雷”和浅绿色“空”是本步推出的结果。</p>
+
+  <h3>一个方块只剩一格未定时，这格是雷</h3>
+  <p>这个 2×2 方块的三格已经翻开为空，只剩右下那一格未定。问题是，右下这一格是雷还是空？</p>
+
+  <figure class="figure">
+    <div class="q-compare">
+      <div class="q-panel">
+        <div class="q-panel-title">推理前</div>
+        <div class="mini-board" style="--n:2" role="img" aria-label="二乘二小盘。左上、右上和左下三格都已翻开为空，右下是一格带绿框的未定问号。">
+          <span class="open">空</span><span class="open">空</span>
+          <span class="open">空</span><span class="unknown q-target">?</span>
+        </div>
+        <p class="q-caption">三格已知为空，右下未定。</p>
+      </div>
+      <div class="q-panel">
+        <div class="q-panel-title">推理后</div>
+        <div class="mini-board" style="--n:2" role="img" aria-label="同一二乘二小盘。三格仍为已知空，右下角由未定问号变成带深色框的雷。">
+          <span class="open">空</span><span class="open">空</span>
+          <span class="open">空</span><span class="flag q-derived-mine q-target">雷</span>
+        </div>
+        <p class="q-caption">右下推出为雷。</p>
+      </div>
+    </div>
+    <figcaption>方块里已有旗或已知雷时，[Q] 的要求已经满足，剩下的未知格不能再由这个方块单独判雷。</figcaption>
+  </figure>
+
+  <p class="rule">这个 2×2 方块里没有已知雷，前三格又都是确定的安全格，所以 [Q] 要求的那颗雷只能在唯一未定的右下角。一般地，一个 2×2 方块里没有已知雷，其余三格都为空时，剩下的一格就是雷。撤掉 [Q] 后，最后这一格为空也同样合法。若另外两格已经为空，方块里还剩两格未定，[Q] 只能保证这两格中至少有一颗雷。</p>
+
+  <h3>两组方块用完剩余的雷，组外全为空</h3>
+  <p>中心线索读数为 2。它周围有蓝底三格和橙底三格两组未定格。蓝底三格来自右上方的一个 2×2 方块，橙底三格来自左下方的一个 2×2 方块。左上角是当前要确定的格。它是雷还是空？</p>
+
+  <figure class="figure">
+    <div class="q-compare">
+      <div class="q-panel">
+        <div class="q-panel-title">推理前</div>
+        <div class="mini-board" style="--n:3" role="img" aria-label="三乘三小盘。中心是数字线索二。右上方两格与右中一格组成蓝底未定组，左中一格与下排左、中两格组成橙底未定组。左上角是带绿框的未定格，右下角也是未定格。">
+          <span class="unknown q-target">?</span><span class="unknown q-a">?</span><span class="unknown q-a">?</span>
+          <span class="unknown q-b">?</span><span class="open q-clue">2</span><span class="unknown q-a">?</span>
+          <span class="unknown q-b">?</span><span class="unknown q-b">?</span><span class="unknown">?</span>
+        </div>
+        <p class="q-caption">中心是线索 2，蓝底和橙底是两组未定格。</p>
+      </div>
+      <div class="q-panel">
+        <div class="q-panel-title">推理后</div>
+        <div class="mini-board" style="--n:3" role="img" aria-label="同一三乘三小盘。中心仍是数字线索二，蓝底三格和橙底三格仍是未定问号。左上目标格和右下格由问号变成浅绿色的空。">
+          <span class="open q-derived-safe q-target">空</span><span class="unknown q-a">?</span><span class="unknown q-a">?</span>
+          <span class="unknown q-b">?</span><span class="open q-clue">2</span><span class="unknown q-a">?</span>
+          <span class="unknown q-b">?</span><span class="unknown q-b">?</span><span class="open q-derived-safe">空</span>
+        </div>
+        <p class="q-caption">左上目标和右下格推出为空。</p>
+      </div>
+    </div>
+    <figcaption>两个 2×2 方块共用中心的已知安全格，两组彩色未定格互不重叠。</figcaption>
+  </figure>
+
+  <p>蓝底三格中至少有一颗雷，橙底三格中也至少有一颗雷。两组没有公共格，这两颗雷必须是两个不同的格。中心线索的读数是 2，周围全部雷数就是 2，已经没有位置再放雷，所以留在这两组之外的左上目标格和右下格都是空。</p>
+  <p><strong>结论：左上目标格为空。</strong></p>
+
+  <p class="rule">更一般地，设一组还没翻开的格子中最多有 k 颗雷。若其中能找到 k 组互不重叠的格子，每组都是一个不含已知雷的 2×2 方块余下的未定格，因而每组至少有一颗雷，那么这 k 组已经需要 k 颗不同的雷。整组最多也只能有 k 颗雷，所以这 k 组以外的未定格全是空的。这里的整组可以是全盘尚剩雷数所限定的全部未定格、一条线索附近的未定格，或前面已经证出的计数事实所限定的格子。棋盘大小、方块朝向、组数和每组格数都可以改变，组数为 1 时也成立。</p>
+  <p>去掉中心的线索读数后，[Q] 单独允许左上目标格为雷。去掉 [Q] 后，中心线索读数为 2 也允许左上目标格为雷。两种事实一起参与，才能确定两组以外没有雷，左上目标格因此为空。</p>
+
+  <h3>唯一的雷落在各组的共同格，组外全为空</h3>
+  <p>全盘恰有一颗雷。左右两列都已经翻开为空，中间一列的三格是全部未定格。上方蓝底两格属于左上方的 2×2 方块，下方橙底两格属于右下方的 2×2 方块，正中间的问号同时属于这两组。它是雷还是空？</p>
+
+  <figure class="figure">
+    <div class="q-compare">
+      <div class="q-panel">
+        <div class="q-panel-title">推理前</div>
+        <div class="mini-board" style="--n:3" role="img" aria-label="三乘三小盘。左右两列六格都已翻开为空。中间一列上格是蓝底问号，中格同时带蓝橙两色并有绿框，下格是橙底问号。盘上另给定全盘恰有一颗雷。">
+          <span class="open">空</span><span class="unknown q-a">?</span><span class="open">空</span>
+          <span class="open">空</span><span class="unknown q-both q-target">?</span><span class="open">空</span>
+          <span class="open">空</span><span class="unknown q-b">?</span><span class="open">空</span>
+        </div>
+        <p class="q-caption">中间三格未定，全盘恰有一颗雷。</p>
+      </div>
+      <div class="q-panel">
+        <div class="q-panel-title">推理后</div>
+        <div class="mini-board" style="--n:3" role="img" aria-label="同一三乘三小盘，仍给定全盘恰有一颗雷。左右两列仍为空。中间列上格和下格由问号变成浅绿色的空，正中间格由问号变成带深色框的雷。">
+          <span class="open">空</span><span class="open q-derived-safe">空</span><span class="open">空</span>
+          <span class="open">空</span><span class="flag q-derived-mine q-target">雷</span><span class="open">空</span>
+          <span class="open">空</span><span class="open q-derived-safe">空</span><span class="open">空</span>
+        </div>
+        <p class="q-caption">正中间推出为雷，上下两格推出为空。</p>
+      </div>
+    </div>
+    <figcaption>正中间同时属于蓝底组和橙底组。</figcaption>
+  </figure>
+
+  <p>左上方块里，除两格已知空外，蓝底两格中至少有一颗雷。右下方块里，除两格已知空外，橙底两格中也至少有一颗雷。全盘总共只有一颗雷，所以这两处要求必须由同一颗雷满足。它必须同时位于两组的格中，两组的公共未知格只有正中间那一格，因此正中间格是雷，上格和下格都是空。</p>
+  <p><strong>结论：正中间格是雷。</strong></p>
+
+  <p class="rule">一般地，设一组还没翻开的格子中恰有一颗雷，其中有若干个子组都至少含有一颗雷。这唯一的一颗雷必须属于每个子组，因此落在所有子组的共同部分中，共同部分以外的格全为空。若这些子组的共同部分只剩一格，这一格就是雷。子组数量、每组大小、棋盘大小和方块朝向都可以改变。这一现象的一般形式见 <a href="#unique-intersection">唯一空格或唯一雷必在共同格</a>。</p>
+  <p>去掉全盘恰有一颗雷后，蓝底组和橙底组可以各有一颗雷，正中间格为空。去掉 [Q] 后，即使全盘只有一颗雷，它也可以只落在上格或下格，正中间格仍为空。</p>
+</article>

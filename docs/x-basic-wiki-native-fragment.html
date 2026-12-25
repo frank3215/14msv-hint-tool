@@ -1,0 +1,71 @@
+<article id="x-cross-line" class="x-cross-wiki" aria-labelledby="x-cross-title">
+  <div class="kicker">[X] 十字线</div>
+  <h2 id="x-cross-title">十字线上的全空、全雷与共有格</h2>
+  <p class="lead">[X] 的数字数自己所在格，以及上下左右各到第二格的雷；碰到棋盘边缘就止住。数字格本身已知安全。十字线以外的格不计入这条数字。</p>
+  <p>下面每张图都画出完整小盘。问号是未翻开的格，“空”是已知安全格；金色数字是参与本步的线索，蓝底标出它看到的未定格。推出后的绿框“空”和棕框“雷”才是新结论，图中其余问号保持未定。</p>
+  <style>
+    .x-cross-wiki .x-pair{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:1.25em}
+    .x-cross-wiki .x-pair>div{flex:1 1 15em;max-width:21em;text-align:center}
+    .x-cross-wiki .x-panel-label{margin:.2em 0;font-weight:700;color:#365044}
+    .x-cross-wiki .mini-board{font-size:.86rem}
+    .x-cross-wiki .mini-board span{box-sizing:border-box}
+    .x-cross-wiki .mini-board .unknown{background:#e9ede7;color:#708074}
+    .x-cross-wiki .mini-board .x-line{background:#d9eaff;color:#173f70;outline:2px dashed #c98a2e;outline-offset:-2px}
+    .x-cross-wiki .mini-board .x-clue{background:#f0d189;color:#4a3a12}
+    .x-cross-wiki .mini-board .x-shared{background:#d9eaff;box-shadow:inset 0 0 0 3px #6c9dd2}
+    .x-cross-wiki .mini-board .x-derived-safe{background:#dcefe6;color:#0f3d2e;box-shadow:inset 0 0 0 3px #175944}
+    .x-cross-wiki .mini-board .x-derived-mine{background:#f4e4be;color:#573c1c;box-shadow:inset 0 0 0 3px #574524}
+  </style>
+  <h3>数字 0 的十字线上，未定格全为空</h3>
+  <p>左边的数字是 0。蓝底六个问号在它的十字线上，其他问号不在。蓝底格是雷还是空？</p>
+<figure class="figure"><div class="x-pair"><div><p class="x-panel-label">推理前</p><div class="mini-board" style="--n:5" role="img" aria-label="五乘五完整小盘，中间一行左端是数字零，蓝底覆盖第一列的其余四格与数字右边两格，绿框或蓝底格仍未定。">
+          <span class="unknown x-line">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown x-line">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-clue">0</span><span class="unknown x-line">?</span><span class="unknown x-line">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown x-line">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown x-line">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div></div><div><p class="x-panel-label">推出后</p><div class="mini-board" style="--n:5" role="img" aria-label="五乘五完整小盘，中间一行左端是数字零，蓝底覆盖第一列的其余四格与数字右边两格，带深色边框的雷或绿框的空是本步推出，其余问号仍未定。">
+          <span class="x-derived-safe">空</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-derived-safe">空</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-clue">0</span><span class="x-derived-safe">空</span><span class="x-derived-safe">空</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-derived-safe">空</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-derived-safe">空</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div></div></div></figure>
+  <p>数字 0 表示这条十字线上一颗雷也没有。因此，蓝底六格全为空。十字线以外的位置仍是问号：这条线索没有说明它们的雷空。</p>
+  <h3>角上的数字 4 周围，四个未定格全是雷</h3>
+  <p>左上角的数字是 4。它的十字线碰到上边和左边就止住，只剩右边两格、下边两格未定。这四格是什么？</p>
+<figure class="figure"><div class="x-pair"><div><p class="x-panel-label">推理前</p><div class="mini-board" style="--n:5" role="img" aria-label="五乘五完整小盘，左上角数字四看到右边两格与下边两格，其他格不参与，绿框或蓝底格仍未定。">
+          <span class="x-clue">4</span><span class="unknown x-line">?</span><span class="unknown x-line">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown x-line">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown x-line">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div></div><div><p class="x-panel-label">推出后</p><div class="mini-board" style="--n:5" role="img" aria-label="五乘五完整小盘，左上角数字四看到右边两格与下边两格，其他格不参与，带深色边框的雷或绿框的空是本步推出，其余问号仍未定。">
+          <span class="x-clue">4</span><span class="x-derived-mine">雷</span><span class="x-derived-mine">雷</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-derived-mine">雷</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-derived-mine">雷</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div></div></div></figure>
+  <p>数字格本身没有雷，十字线上可放雷的只有这四个问号；要有四颗雷，它们必须全是雷。同一位置若显示 0，这四格就全为空。</p>
+  <p class="rule">一条十字线上已有的旗先算作雷，已翻开的数字和空格都没有雷。若旗已经给足线索所示的雷，其余未定格全为空；若还差的雷数正好等于未定格数，这些格全是雷。线索位置、旗的数量和十字线在边缘被截短的方式都可以改变。</p>
+  <h3>共有格的两颗雷已够，下方线索的其余格全为空</h3>
+  <p>下面两条数字都是 2。上方的 2 只看到蓝框的两个未定格，其余看到的位置都已知为空。下方的 2 也看到这两个格，此外还有三个未定格。下方独有的三个格是什么？</p>
+<figure class="figure"><div class="x-pair"><div><p class="x-panel-label">推理前</p><div class="mini-board" style="--n:6" role="img" aria-label="六乘六完整小盘，第一列上方和下方各有数字二，中间两格由两条十字线共同看到，上方其余看到格已知为空，绿框或蓝底格仍未定。">
+          <span class="open">空</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-clue">2</span><span class="open">空</span><span class="open">空</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown x-line x-shared">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown x-line x-shared">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-clue">2</span><span class="unknown x-line">?</span><span class="unknown x-line">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown x-line">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div></div><div><p class="x-panel-label">推出后</p><div class="mini-board" style="--n:6" role="img" aria-label="六乘六完整小盘，第一列上方和下方各有数字二，中间两格由两条十字线共同看到，上方其余看到格已知为空，带深色边框的雷或绿框的空是本步推出，其余问号仍未定。">
+          <span class="open">空</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-clue">2</span><span class="open">空</span><span class="open">空</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-derived-mine">雷</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-derived-mine">雷</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-clue">2</span><span class="x-derived-safe">空</span><span class="x-derived-safe">空</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="x-derived-safe">空</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div></div></div></figure>
+  <p>上方的 2 只剩蓝框两格可以放雷，所以这两格全是雷。它们也在下方 2 的十字线上，已经给足下方的两颗雷；下方独有的三个问号因此全为空。其余位置仍未确定。</p>
+  <p class="rule">一条线索已经确定的雷，也可以被另一条看到它们的线索计入。第二条线索若已经由这些已知雷给足读数，它剩下的未定格全为空。共有格可以来自当前盘面的旗，也可以来自前面已经证明的雷；不要求线索上下对齐，也不要求共有格连成一段。</p>
+</article>
