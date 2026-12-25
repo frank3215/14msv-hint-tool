@@ -720,8 +720,233 @@
     rec.semantics = { fact: body, cells: unknown, val };
   }
 
+  const LEDGER_FAIL_PREFIX = '[B] 多关系账本：';
+  const ledgerFail = message => { throw new Error(LEDGER_FAIL_PREFIX + message); };
+  // A readability-check budget, not a mathematical bound on premise count.
+  // Exhaustion leaves the chain unsupported rather than accepting unchecked
+  // dependency groups. This check supplies no mine/empty conclusions.
+  const LEDGER_ZERO_SUBSET_CHECK_BUDGET = 4096;
+  const LEDGER_OPS = [SOURCE, BOUND_SOURCE, LINE, COMPARE, UPPER, FILL, DERIVE_FILL];
+  const ledgerPremiseOwner = premise => {
+    const published = premise?.owner;
+    return published && published.owner && Number.isInteger(published.owner.index) ?
+      published.owner : null;
+  };
+
+  function ledgerSource(premise, before, ctx) {
+    const prop = premise?.prop;
+    if (prop?.theory === 'count') {
+      const body = prop.body;
+      if (!exactKeys(body, ['cells', 'side', 'value']) || body.side !== 'exact' ||
+          !Array.isArray(body.cells) || !body.cells.length ||
+          new Set(body.cells).size !== body.cells.length ||
+          body.cells.some(cell => !Number.isInteger(cell) || cell < 0 || cell >= before.length) ||
+          !Number.isInteger(body.value) || body.value < 0 || body.value > body.cells.length)
+        ledgerFail('比较中的计数来源格式无效');
+      const flags = body.cells.filter(cell => before[cell] === MINE).length;
+      const positive = sorted(body.cells.filter(cell => before[cell] === UNK));
+      const value = body.value - flags;
+      if (value < 0 || value > positive.length || (!positive.length && value !== 0))
+        ledgerFail('比较中的计数来源与当前盘面不一致');
+      return { positive, negative: [], value, support: body.cells.slice() };
+    }
+    if (prop?.theory === Difference.THEORY) {
+      const normalized = Difference.normalizeColorDifference(prop.body, { st: before }, ctx);
+      if (!normalized || normalized.side !== 'exact') ledgerFail('比较中的关系来源不明确');
+      const fixedPositive = normalized.positive.filter(cell => before[cell] === MINE).length;
+      const fixedNegative = normalized.negative.filter(cell => before[cell] === MINE).length;
+      const positive = normalized.positive.filter(cell => before[cell] === UNK);
+      const negative = normalized.negative.filter(cell => before[cell] === UNK);
+      const value = normalized.value - fixedPositive + fixedNegative;
+      if (value < -negative.length || value > positive.length)
+        ledgerFail('比较中的关系来源与当前盘面不一致');
+      return { positive: sorted(positive), negative: sorted(negative), value,
+        support: normalized.positive.concat(normalized.negative) };
+    }
+    ledgerFail('比较前提不是明确计数或格组关系');
+  }
+
+  function rejectZeroContributionSubset(relations) {
+    const sums = new Map([['[0,[]]', { value: 0, weights: new Map() }]]);
+    let work = 0;
+    for (const relation of relations) {
+      // Every state uses only earlier premises, so this premise is added once.
+      for (const previous of [...sums.values()]) {
+        if (++work > LEDGER_ZERO_SUBSET_CHECK_BUDGET)
+          ledgerFail('未完成比较前提的可读性检查');
+        const weights = new Map(previous.weights);
+        for (const cell of relation.positive)
+          weights.set(cell, (weights.get(cell) || 0) + 1);
+        for (const cell of relation.negative)
+          weights.set(cell, (weights.get(cell) || 0) - 1);
+        for (const [cell, weight] of weights)
+          if (weight === 0) weights.delete(cell);
+        const value = previous.value + relation.value;
+        if (!weights.size && value === 0)
+          ledgerFail('一组比较前提互相抵消，没有贡献结论');
+        const terms = [...weights].sort((a, b) => a[0] - b[0]);
+        const key = JSON.stringify([value, terms]);
+        if (!sums.has(key)) sums.set(key, { value, weights });
+      }
+    }
+  }
+
+  function checkLedgerCompare(ctx, rec) {
+    if (rec.rawOp !== COMPARE || !exactKeys(rec.step.args, ['signs']) ||
+        !Array.isArray(rec.step.args.signs) || rec.premises.length < 2 ||
+        rec.step.args.signs.length !== rec.premises.length ||
+        rec.step.args.signs.some(sign => sign !== 1 && sign !== -1) ||
+        rec.outputs.length !== 1 || rec.outputs[0].prop.theory !== Difference.THEORY)
+      ledgerFail('比较参数或结论格式无效');
+    const signs = rec.step.args.signs, relations = [], weights = new Map();
+    const support = new Set(), contributions = new Map(), sourceRelations = new Set();
+    let value = 0;
+    for (let i = 0; i < rec.premises.length; i++) {
+      const premise = rec.premises[i], sign = signs[i];
+      const source = ledgerSource(premise, rec.before, ctx);
+      const forwardKey = JSON.stringify([source.positive, source.negative, source.value]);
+      const reverseKey = JSON.stringify([source.negative, source.positive, -source.value]);
+      const relationKey = forwardKey < reverseKey ? forwardKey : reverseKey;
+      if (sourceRelations.has(relationKey))
+        ledgerFail('同一条关系不能重复充当比较前提');
+      sourceRelations.add(relationKey);
+      const directed = sign === 1 ? { positive: source.positive, negative: source.negative,
+        value: source.value } : { positive: source.negative, negative: source.positive,
+        value: -source.value };
+      value += directed.value;
+      for (const cell of directed.positive) {
+        weights.set(cell, (weights.get(cell) || 0) + 1);
+        contributions.set(cell, (contributions.get(cell) || []).concat(
+          { premise: i, sign, side: 'positive' }));
+      }
+      for (const cell of directed.negative) {
+        weights.set(cell, (weights.get(cell) || 0) - 1);
+        contributions.set(cell, (contributions.get(cell) || []).concat(
+          { premise: i, sign, side: 'negative' }));
+      }
+      source.support.forEach(cell => support.add(cell));
+      relations.push({
+        positive: sorted(directed.positive), negative: sorted(directed.negative),
+        value: directed.value,
+        original: { positive: sorted(source.positive), negative: sorted(source.negative),
+          value: source.value, side: 'exact' },
+        sign, support: sorted(source.support),
+        ref: premise.ref, owner: ledgerPremiseOwner(premise)?.index ?? null,
+      });
+    }
+    rejectZeroContributionSubset(relations);
+    if ([...weights.values()].some(weight => weight < -1 || weight > 1))
+      ledgerFail('比较后的同一格系数超过一次');
+    const positive = [...weights].filter(([, weight]) => weight === 1)
+      .map(([cell]) => cell).sort((a, b) => a - b);
+    const negative = [...weights].filter(([, weight]) => weight === -1)
+      .map(([cell]) => cell).sort((a, b) => a - b);
+    const canceled = sorted([...contributions.keys()].filter(cell =>
+      (weights.get(cell) || 0) === 0));
+    const claim = rec.outputs[0].prop.body;
+    const result = Difference.normalizeColorDifference(claim, { st: rec.before }, ctx);
+    if (!result || result.side !== 'exact' || result.value !== value ||
+        !same(sorted(result.positive), positive) || !same(sorted(result.negative), negative))
+      ledgerFail('比较结论与前提关系合起来不一致');
+    rec.semantics = {
+      relations,
+      result: { positive, negative, value, side: 'exact' },
+      common: canceled,
+      canceled,
+      support: sorted([...support]),
+      contributions: [...contributions].map(([cell, items]) => ({ cell, items }))
+        .sort((a, b) => a.cell - b.cell),
+    };
+    return { reads: sorted([...support]).map(cell => ({ cell, val: rec.before[cell] })) };
+  }
+
+  function ledgerRelationOf(record) {
+    if (record.rawOp === SOURCE || record.rawOp === BOUND_SOURCE)
+      return record.semantics?.fact || null;
+    if (record.rawOp === LINE) return record.semantics?.relation || null;
+    if (record.rawOp === COMPARE) return record.semantics?.result || null;
+    return null;
+  }
+
+  function buildRelationLedger(records) {
+    const nodes = records.map(record => {
+      const deps = [];
+      for (const premise of record.premises) {
+        const owner = ledgerPremiseOwner(premise);
+        if (!owner) continue;
+        if (!Number.isInteger(owner.index) || owner.index >= record.index ||
+            records[owner.index] !== owner)
+          ledgerFail('关系前提不是此前按引用解析的事实（第 ' + record.index +
+            ' 步引用第 ' + owner?.index + ' 步）');
+        deps.push(owner.index);
+      }
+      const relation = ledgerRelationOf(record);
+      const node = { index: record.index, op: record.op, rawOp: record.rawOp,
+        record, deps, relation,
+        outputs: record.outputs.map(item => item.id) };
+      if (record.rawOp === UPPER) {
+        const owner = ledgerPremiseOwner(record.premises[0]);
+        node.boundOf = owner ? owner.index : null;
+      }
+      if ([FILL, DERIVE_FILL].includes(record.rawOp)) {
+        node.fillOf = node.deps.length === 1 ? node.deps[0] : null;
+      }
+      return node;
+    });
+    return { nodes, byIndex: new Map(nodes.map(node => [node.index, node])) };
+  }
+
+  function inspectLedgerTrace(proof, trace, ctx) {
+    const published = new Map(), records = [];
+    let before = ctx.initial;
+    for (let index = 0; index < trace.steps.length; index++) {
+      const entry = trace.steps[index];
+      if (!same(entry.before, before)) ledgerFail('步骤的完整盘面时序不连续');
+      const record = parseRecord(ctx, entry, proof.root.steps[index], index, published);
+      if (!LEDGER_OPS.includes(record.rawOp))
+        ledgerFail('链中含有账本不解释的原子步骤：' + (record.rawOp || record.kind));
+      if (record.rawOp === LINE) checkLine(ctx, record);
+      else if (record.rawOp === UPPER) checkUpper(ctx, record);
+      else if ([SOURCE, BOUND_SOURCE].includes(record.rawOp)) checkSource(ctx, record);
+      else if (record.rawOp === COMPARE) checkLedgerCompare(ctx, record);
+      else if ([FILL, DERIVE_FILL].includes(record.rawOp)) checkFill(record);
+      else ledgerFail('链中含有账本不解释的原子步骤：' + record.rawOp);
+      records.push(record);
+      before = entry.after;
+    }
+    if (!same(before, trace.after)) ledgerFail('最后一步 after 与完整重放终点不一致');
+    const compares = records.filter(record => record.op === 'compare');
+    if (!records.some(record => [FILL, DERIVE_FILL].includes(record.rawOp) &&
+        record.boolOutputs.length && record.changes.length))
+      ledgerFail('完整链没有填格结论');
+    if (!(compares.length >= 2 || compares.some(record => record.premises.length > 2)))
+      ledgerFail('完整链不是多关系比较网络');
+    const ledger = buildRelationLedger(records);
+    let fillIndex = -1;
+    for (let index = records.length - 1; index >= 0; index--)
+      if ([FILL, DERIVE_FILL].includes(records[index].rawOp)) { fillIndex = index; break; }
+    if (fillIndex < 0) ledgerFail('最后一步不是填格结论');
+    const reached = new Set(), stack = [records[fillIndex].index];
+    while (stack.length) {
+      const index = stack.pop();
+      if (reached.has(index)) continue;
+      reached.add(index);
+      for (const dep of ledger.byIndex.get(index).deps)
+        if (!reached.has(dep)) stack.push(dep);
+    }
+    if (records.some(record => !reached.has(record.index)))
+      ledgerFail('多余步骤没有进入填格结论的推导链');
+    return { proof, trace, ctx, records, pattern: 'group-ledger', patternIndex: -1,
+      cardCount: 0, ledger };
+  }
+
   function inspectTrace(proof, trace) {
-    const ctx = context(proof, trace), published = new Map(), records = [];
+    const rawSequence = trace.steps.map(entry => canonical({
+      kind: entry.step.kind, rawOp: rawName(entry.step) }));
+    const legacy = PATTERNS.some(pattern => same(pattern, rawSequence));
+    const ctx = context(proof, trace);
+    if (!legacy) return inspectLedgerTrace(proof, trace, ctx);
+    const published = new Map(), records = [];
     let before = ctx.initial;
     for (let index = 0; index < trace.steps.length; index++) {
       const entry = trace.steps[index];
@@ -1164,13 +1389,431 @@
     return { writer, cards, items };
   }
 
+  const LEDGER_COLORS = ['blue', 'orange', 'violet', 'mint', 'rose', 'gold', 'indigo', 'lime'];
+  const CN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+  function cnOrdinal(value) {
+    if (value <= 10) return value === 10 ? '十' : CN_DIGITS[value];
+    if (value < 20) return '十' + CN_DIGITS[value - 10];
+    if (value < 100) {
+      const tens = Math.floor(value / 10), ones = value % 10;
+      return CN_DIGITS[tens] + '十' + (ones ? CN_DIGITS[ones] : '');
+    }
+    return String(value);
+  }
+
+  function ledgerAtoms(records, target) {
+    const groups = [];
+    const addGroup = value => {
+      if (Array.isArray(value) && value.length) groups.push(unique(value));
+    };
+    for (const record of records) {
+      const relation = ledgerRelationOf(record);
+      if (relation) {
+        addGroup(relation.cells);
+        addGroup(relation.positive);
+        addGroup(relation.negative);
+      }
+      if (record.rawOp === LINE) addGroup(record.semantics?.shared || []);
+      if (record.rawOp === UPPER) addGroup(record.semantics?.bound?.cells || []);
+      if ([FILL, DERIVE_FILL].includes(record.rawOp))
+        addGroup(record.changes.map(item => item.cell));
+      if (record.rawOp === COMPARE) {
+        for (const relation of record.semantics?.relations || []) {
+          addGroup(relation.positive);
+          addGroup(relation.negative);
+        }
+      }
+    }
+    const cells = unique([target].concat(groups.flatMap(group => group)));
+    const buckets = new Map();
+    for (const cell of cells) {
+      const signature = groups.map(group => group.includes(cell) ? '1' : '0').join('') +
+        '|' + records.map(record => record.entry.before[cell] === UNK ? 'u' :
+          record.entry.before[cell] === MINE ? 'm' : 's').join('') +
+        (cell === target ? '#target' : '');
+      if (!buckets.has(signature)) buckets.set(signature, []);
+      buckets.get(signature).push(cell);
+    }
+    const lists = [...buckets.values()].map(list => sorted(list))
+      .sort((a, b) => (b.includes(target) - a.includes(target)) || a[0] - b[0]);
+    let colorIndex = 0;
+    const atoms = lists.map(list => {
+      const multi = list.length > 1;
+      const color = multi ? LEDGER_COLORS[colorIndex++] : null;
+      if (multi && !color) ledgerFail('需要着色的多格原子超过固定颜色数');
+      return { cells: list, multi, color };
+    });
+    return { atoms, reserved: atoms.filter(atom => atom.multi)
+      .map(atom => ({ cells: atom.cells.slice(), color: atom.color })) };
+  }
+
+  function ledgerGroupRef(api, cells, atoms) {
+    const wanted = new Set(cells);
+    if (!wanted.size) return '没有格';
+    const parts = [], seen = new Set();
+    for (const atom of atoms) {
+      const inside = atom.cells.filter(cell => wanted.has(cell));
+      if (!inside.length) continue;
+      if (inside.length === atom.cells.length) {
+        if (atom.multi) parts.push(api.group(atom.cells));
+        else {
+          parts.push(api.letter(atom.cells[0]));
+          seen.add(atom.cells[0]);
+        }
+        inside.forEach(cell => seen.add(cell));
+      } else {
+        for (const cell of inside) {
+          parts.push(api.letter(cell));
+          seen.add(cell);
+        }
+      }
+    }
+    for (const cell of unique(cells)) if (!seen.has(cell)) parts.push(api.letter(cell));
+    return parts.join('、');
+  }
+
+  function ledgerCountTail(fact) {
+    const n = fact.cells.length, value = fact.value, side = fact.side;
+    if (n === 1) {
+      if (value === 0 && (side === 'exact' || side === 'max')) return '为空';
+      if (value === 1 && (side === 'exact' || side === 'min')) return '是雷';
+    }
+    if (value === 0 && (side === 'exact' || side === 'max')) return n === 1 ? '为空' : '全为空';
+    if (value === n && (side === 'exact' || side === 'min')) return n === 1 ? '是雷' : '全是雷';
+    if (side === 'exact') return `恰有 ${value} 颗雷`;
+    return side === 'min' ? `至少有 ${value} 颗雷` : `至多有 ${value} 颗雷`;
+  }
+
+  function ledgerCountStatement(api, fact, atoms) {
+    return ledgerGroupRef(api, fact.cells, atoms) + ledgerCountTail(fact);
+  }
+
+  function ledgerRelationSentence(api, relation, atoms) {
+    const positive = sorted(relation.positive || []), negative = sorted(relation.negative || []);
+    const value = relation.value;
+    if (!positive.length && !negative.length)
+      return value === 0 ? '两边都没有未定雷' : '这一边没有可数的格';
+    if (!negative.length)
+      return ledgerCountStatement(api, { cells: positive, side: 'exact', value }, atoms);
+    if (!positive.length)
+      return ledgerCountStatement(api, { cells: negative, side: 'exact', value: -value }, atoms);
+    const p = ledgerGroupRef(api, positive, atoms), n = ledgerGroupRef(api, negative, atoms);
+    if (value === 0) return `${p}与${n}的雷数相同`;
+    return value > 0 ? `${p}比${n}多 ${value} 颗雷` : `${n}比${p}多 ${-value} 颗雷`;
+  }
+
+  function ledgerSourceText(api, record, atoms) {
+    const source = record.semantics;
+    const fact = { cells: source.cells, side: 'exact', value: source.value };
+    const group = ledgerGroupRef(api, source.cells, atoms);
+    if (source.kind === 'clue') {
+      const clue = api.clue(source.clue.cell), tail = ledgerCountTail(fact);
+      const lead = source.flags ?
+        `${clue}周围已有 ${source.flags} 颗旗，剩下的未翻开邻格` :
+        `${clue}看到的未翻开邻格`;
+      return `${lead}${source.cells.length === 1 ? '只有' : '是'}${group}，${group}${tail}。`;
+    }
+    return `已授权的总雷数说明，当前未翻开的${group}${ledgerCountTail(fact)}。`;
+  }
+
+  function ledgerLineText(api, record, atoms) {
+    const a = boardLine(api, record.N, record.step.args.a);
+    const b = boardLine(api, record.N, record.step.args.b);
+    const { relation, flagsA, flagsB, shared } = record.semantics;
+    const lines = [`[B]中，${a}与${b}的雷数相同。`];
+    if (shared.length)
+      lines.push('两线共同的格在两边一样，先一起略去，只看独有部分。');
+    if (flagsA === flagsB) {
+      lines.push(flagsA ? `两边各有 ${flagsA} 面旗，去掉同样多的已知雷后，` :
+        '两边都没有旗，所以');
+    } else {
+      lines.push(`前一条线独有部分有 ${flagsA} 面旗，后一条有 ${flagsB} 面旗。` +
+        '去掉已知雷后，旗少的一边须由未翻开的格补回多出的雷，所以');
+    }
+    lines[lines.length - 1] += `${ledgerRelationSentence(api, relation, atoms)}。`;
+    if (!relation.negative.length || !relation.positive.length)
+      lines.splice(lines.length - 1, 0, '其中一边已没有未翻开的格，只能由另一边补足。');
+    return lines.join('');
+  }
+
+  // Explain equality as a replacement of a visible group, then remove cells
+  // occurring on both sides. The public checker has already validated the
+  // comparison; matching its complete result here prevents a misleading
+  // replacement explanation for a different relation.
+  function ledgerReplacement(semantics) {
+    if (semantics.relations.length !== 2) return null;
+    const result = semantics.result;
+    for (const [baseIndex, equalityIndex] of [[0, 1], [1, 0]]) {
+      const base = semantics.relations[baseIndex].original;
+      const equality = semantics.relations[equalityIndex].original;
+      if (equality.value !== 0 || !equality.positive.length ||
+          !equality.negative.length) continue;
+      for (const [oldCells, newCells] of [
+        [equality.positive, equality.negative],
+        [equality.negative, equality.positive],
+      ]) {
+        for (const side of ['positive', 'negative']) {
+          if (!oldCells.every(cell => base[side].includes(cell))) continue;
+          const remaining = base[side].filter(cell => !oldCells.includes(cell));
+          if (newCells.some(cell => remaining.includes(cell))) continue;
+          const replaced = { positive: base.positive.slice(), negative: base.negative.slice() };
+          replaced[side] = sorted(remaining.concat(newCells));
+          const common = replaced.positive.filter(cell => replaced.negative.includes(cell));
+          const positive = replaced.positive.filter(cell => !common.includes(cell));
+          const negative = replaced.negative.filter(cell => !common.includes(cell));
+          const forward = base.value === result.value &&
+            same(positive, result.positive) && same(negative, result.negative);
+          const backward = -base.value === result.value &&
+            same(positive, result.negative) && same(negative, result.positive);
+          if (forward || backward)
+            return { base, oldCells, newCells, common };
+        }
+      }
+    }
+    return null;
+  }
+
+  function ledgerCompareText(api, record, atoms) {
+    const semantics = record.semantics;
+    const replacement = ledgerReplacement(semantics);
+    if (replacement) {
+      const { base, oldCells, newCells, common } = replacement;
+      const oldGroup = ledgerGroupRef(api, oldCells, atoms);
+      const newGroup = ledgerGroupRef(api, newCells, atoms);
+      let text = `已知${ledgerRelationSentence(api, base, atoms)}；` +
+        `${oldGroup}与${newGroup}的雷数相同。` +
+        `把前一条关系里的${oldGroup}换成${newGroup}，雷数不变。`;
+      if (common.length)
+        text += `两边同有${ledgerGroupRef(api, common, atoms)}，把这些格一起略去，`;
+      else text += '换过之后，';
+      return text + `得到${ledgerRelationSentence(api, semantics.result, atoms)}。`;
+    }
+    const exactGroups = semantics.relations.map(relation => relation.original);
+    if (exactGroups.length === 2 &&
+        exactGroups.every(relation => relation.positive.length && !relation.negative.length) &&
+        exactGroups[0].value === exactGroups[1].value) {
+      let text = exactGroups.map(relation =>
+        ledgerRelationSentence(api, relation, atoms)).join('；') + '。两组的雷数相同，';
+      if (semantics.canceled.length)
+        text += `${ledgerGroupRef(api, semantics.canceled, atoms)}在两组中一样，把这些格一起略去，`;
+      return text + `所以${ledgerRelationSentence(api, semantics.result, atoms)}。`;
+    }
+    const parts = semantics.relations.map((relation, index) =>
+      `第${cnOrdinal(index + 1)}处是${ledgerRelationSentence(api, relation, atoms)}`);
+    let text = parts.join('；') + '。';
+    if (semantics.canceled.length) {
+      const canceled = ledgerGroupRef(api, semantics.canceled, atoms);
+      text += `这些关系里重复出现并能相消的${canceled}，可以一起去掉。`;
+    } else {
+      text += '这些关系里没有需要一起去掉的格。';
+    }
+    text += `只看剩下的格，得到${ledgerRelationSentence(api, semantics.result, atoms)}。`;
+    return text;
+  }
+
+  function ledgerUpperText(api, record, atoms) {
+    const { relation, bound, on } = record.semantics;
+    const target = ledgerGroupRef(api, bound.cells, atoms);
+    const other = on === 'positive' ? relation.negative : relation.positive;
+    // An exact zero count already states that these cells are empty. The
+    // bound conversion and fill remain in the checked chain and card coverage.
+    if (!other.length && bound.value === 0) return null;
+    const limit = bound.value === 0 ? '最多只能放 0 颗雷' :
+      `至多有 ${bound.value} 颗雷`;
+    if (!other.length)
+      return `前面的关系里，另一侧已经没有剩下的未知格，所以${target}${limit}。`;
+    const otherRef = ledgerGroupRef(api, other, atoms);
+    const otherText = other.length === 1 ?
+      `只剩${otherRef}，即使它是雷也只有 1 颗` :
+      `剩${otherRef}这 ${other.length} 格，就算全是雷也只有 ${other.length} 颗`;
+    return `前面的关系里，另一侧${otherText}，所以${target}${limit}。`;
+  }
+
+  function ledgerConclusionTitle(api, changes, atoms) {
+    const cells = unique(changes.map(item => item.cell));
+    if (!cells.length) ledgerFail('图卡没有填格结论');
+    const values = unique(changes.map(item => item.val));
+    if (values.length === 1) {
+      const group = ledgerGroupRef(api, cells, atoms);
+      if (cells.length === 1) return `${group}${values[0] === MINE ? '是雷' : '为空'}`;
+      return `${group}${values[0] === MINE ? '全是雷' : '全为空'}`;
+    }
+    return cells.map(cell => {
+      const val = changes.find(item => item.cell === cell).val;
+      return `${ledgerGroupRef(api, [cell], atoms)}${val === MINE ? '是雷' : '为空'}`;
+    }).join('、');
+  }
+
+  function ledgerRecordTitle(api, record, atoms) {
+    if ([FILL, DERIVE_FILL].includes(record.rawOp))
+      return ledgerConclusionTitle(api, record.changes, atoms);
+    if (record.rawOp === UPPER) {
+      const bound = record.semantics.bound;
+      return ledgerCountStatement(api,
+        { cells: bound.cells, side: bound.side, value: bound.value }, atoms);
+    }
+    const relation = ledgerRelationOf(record);
+    if (relation?.cells)
+      return ledgerCountStatement(api,
+        { cells: relation.cells, side: relation.side, value: relation.value }, atoms);
+    if (relation) return ledgerRelationSentence(api, relation, atoms);
+    return ledgerConclusionTitle(api, record.changes, atoms);
+  }
+
+  function planLedgerCards(records, target) {
+    const last = records.length - 1, fill = records[last];
+    if (![FILL, DERIVE_FILL].includes(fill?.rawOp) || !fill.changes?.length)
+      ledgerFail('最后一步不是填格结论');
+    const fillOwner = fill.premises.length === 1 ? ledgerPremiseOwner(fill.premises[0]) : null;
+    const upper = fillOwner ? records[fillOwner.index] : null;
+    if (!upper || upper.rawOp !== UPPER)
+      ledgerFail('最后一张缺少填格前的上界');
+    let finalStart = upper.index;
+    const relationOwner = upper.premises.length === 1 ?
+      ledgerPremiseOwner(upper.premises[0]) : null;
+    if (relationOwner && relationOwner.index === finalStart - 1 && last - relationOwner.index + 1 <= 3)
+      finalStart = relationOwner.index;
+    const finalSize = last - finalStart + 1;
+    if (finalSize < 2 || finalSize > 3)
+      ledgerFail('最后一张无法同时放入上界和填格');
+    if (!fill.changes.some(item => item.cell === target))
+      ledgerFail('最后一步没有确定目标格');
+    for (let index = 0; index < finalStart; index++)
+      if (records[index].changes.some(item => item.cell === target))
+        ledgerFail('目标格在最后一张之前已经改变');
+    const blocks = [];
+    if (finalStart > 0) {
+      const count = Math.ceil(finalStart / 3);
+      let deficit = 3 * count - finalStart, start = 0;
+      if (deficit < 0 || deficit > count)
+        ledgerFail('目标格之前的原子无法按两到三格完整分卡');
+      for (let index = 0; index < count; index++) {
+        const size = index < deficit ? 2 : 3;
+        blocks.push(Array.from({ length: size }, (_, offset) => start + offset));
+        start += size;
+      }
+      if (start !== finalStart) ledgerFail('图卡没有连续覆盖目标格之前的原子');
+    }
+    blocks.push(Array.from({ length: finalSize }, (_, offset) => finalStart + offset));
+    return blocks;
+  }
+
+  function makeLedgerCards(proof, analysis, options) {
+    const writer = options.writer || Writer.createProofWriter(proof);
+    const records = analysis.records, target = proof.target.cell;
+    const builtAtoms = ledgerAtoms(records, target);
+    const atoms = builtAtoms.atoms, reserved = builtAtoms.reserved;
+    const blocks = planLedgerCards(records, target);
+    const cards = [], items = [], labels = new Map();
+    let number = Number.isInteger(options.number) ? options.number : 1;
+    const banned = /名额|容量|枚举|联立|反证|分类|假设|坐标|矛盾|份雷|计数扣减|占满|容纳|地板|交点|非交点|绿框 [A-Z]|共有 1 格|只有 1 格|[A-Z]中|[A-Z]里|因此|前面的比较已经确定|上限步骤写成|奇偶步骤|紧界步骤|条件步骤|最多只能数到|比这更多|同雷数的整线不能单独多放雷|如果每条|undefined|NaN|[+−≤≥]|\u0001|\u0002/;
+    for (const indices of blocks) {
+      const group = indices.map(index => records[index]), last = group.at(-1);
+      const card = writer.card({
+        number: number++, before: group[0].entry.before.slice(),
+        conclusions: last.changes, reserved,
+        describe: api => {
+          const title = ledgerRecordTitle(api, last, atoms);
+          const text = [];
+          for (const record of group) {
+            if ([FILL, DERIVE_FILL].includes(record.rawOp)) {
+              if (record !== last)
+                text.push(ledgerConclusionTitle(api, record.changes, atoms) + '。');
+            } else if (record.rawOp === SOURCE || record.rawOp === BOUND_SOURCE) {
+              text.push(ledgerSourceText(api, record, atoms));
+            } else if (record.rawOp === LINE) {
+              text.push(ledgerLineText(api, record, atoms));
+            } else if (record.rawOp === COMPARE) {
+              text.push(ledgerCompareText(api, record, atoms));
+            } else if (record.rawOp === UPPER) {
+              const sentence = ledgerUpperText(api, record, atoms);
+              if (sentence) text.push(sentence);
+            } else {
+              ledgerFail('图卡尚不解释这个原子步骤：' + record.rawOp);
+            }
+          }
+          if (group.some(record => record.rawOp === LINE))
+            text.push(`行列关系见${api.wiki('b-line-difference', '两条行列去掉共有格后比较雷数')}。`);
+          return { title, text };
+        },
+        css: 'pcount-card pbalance-source-chain pbalance-ledger',
+      });
+      card.title = card.title.replace(/绿框 (?=<b>)/g, '');
+      card.text = card.text.replace(/绿框 (?=<b>)/g, '');
+      card.before = group[0].entry.before.slice();
+      card.scope = 'root';
+      card.role = 'derive';
+      card.recordIndices = group.map(record => record.index);
+      if (!same(card.after, last.entry.after))
+        ledgerFail('图卡 after 与最后一个原子的公开重放不一致');
+      if (banned.test(strip(card.title + card.text)))
+        ledgerFail('图卡含有方法词、算式或未解释记号：' + strip(card.title + ' ' + card.text));
+      if (/[?？]\s*$/.test(strip(card.title)))
+        ledgerFail('图卡标题必须直接写结论');
+      if (card.references.singles.some(cell => card.before[cell] === MINE))
+        ledgerFail('已知旗必须保持原生旗，不能改画成字母');
+      for (const referenced of card.references.groups) {
+        if (referenced.length > 1 && referenced.some(cell =>
+          !card.opts.regionColors.has(cell) && !card.references.singles.includes(cell)))
+          ledgerFail('多格区域没有完整着色：' + referenced.join(','));
+      }
+      for (const [cell, letter] of card.opts.letters) {
+        if (labels.has(cell) && labels.get(cell) !== letter)
+          ledgerFail('同一格在不同图卡中的字母不稳定');
+        labels.set(cell, letter);
+      }
+      const wantedLines = new Set();
+      for (const record of group) {
+        if (record.rawOp === LINE) {
+          wantedLines.add(JSON.stringify(lineRef(record.step.args.a)));
+          wantedLines.add(JSON.stringify(lineRef(record.step.args.b)));
+        }
+        for (const premise of record.premises) {
+          if (premise.ref.kind === 'clue' &&
+              (!card.references.clues.includes(premise.ref.cell) ||
+               !card.opts.clueBadges.has(premise.ref.cell)))
+            ledgerFail('线索没有显示对应编号');
+        }
+      }
+      const actualLines = new Set(card.references.boardLines.map(line => JSON.stringify(lineRef(line))));
+      for (const line of wantedLines)
+        if (!actualLines.has(line)) ledgerFail('原生整行整列框没有完整画出');
+      cards.push(card);
+      items.push({ records: group, entries: group.map(record => record.entry), card, writer });
+    }
+    const targetBeforeLast = cards.slice(0, -1);
+    for (const card of targetBeforeLast)
+      if (card.after[target] !== UNK) ledgerFail('目标格在最后一张之前已经写出');
+    if (!same(cards.flatMap(card => card.recordIndices), records.map(record => record.index)))
+      ledgerFail('每个原子步骤必须按时序恰好覆盖一次');
+    if (!same(cards.at(-1).after, analysis.trace.after))
+      ledgerFail('最后一张图卡没有到完整重放终点');
+    const usedColors = new Map();
+    for (const atom of atoms.filter(item => item.multi)) {
+      for (const card of cards) {
+        if (!card.references.groups.some(group => same(group, atom.cells))) continue;
+        for (const cell of atom.cells) {
+          if (card.opts.regionColors.get(cell) !== atom.color)
+            ledgerFail('同一多格原子在不同图卡中的颜色不稳定');
+          if (usedColors.has(cell) && usedColors.get(cell) !== card.opts.regionColors.get(cell))
+            ledgerFail('同一多格原子在不同图卡中的颜色不稳定');
+          usedColors.set(cell, card.opts.regionColors.get(cell));
+        }
+      }
+    }
+    analysis.cardCount = cards.length;
+    return { writer, cards, items };
+  }
+
   function render(proof, supplied, options = {}) {
     const trace = checkedTrace(proof, supplied);
     const isCandidate = proof?.balance === true && trace.steps.some(entry =>
-      [LINE, FLOOR].includes(rawName(entry.step)));
+      [LINE, FLOOR, COMPARE].includes(rawName(entry.step)));
     if (!isCandidate) return null;
     const analysis = inspectTrace(proof, trace);
-    const built = makeCards(proof, analysis, options);
+    const built = analysis.ledger ? makeLedgerCards(proof, analysis, options) :
+      makeCards(proof, analysis, options);
     return { analysis, writer: built.writer, cards: built.cards, items: built.items,
       html: built.writer.html(proof, built.cards, options.assumedCells || []),
       text: built.writer.text(built.cards) };
@@ -1180,15 +1823,16 @@
     const trace = checkedTrace(proof, supplied);
     const chain = trace.steps.map(entry => rawName(entry.step));
     const candidate = proof?.balance === true &&
-      chain.some(op => op === LINE || op === FLOOR);
+      chain.some(op => op === LINE || op === FLOOR || op === COMPARE);
     if (!candidate) return {
       status: 'not-applicable', classification: 'not-applicable',
       chain, cardCount: null, cards: [],
-      reason: '完整链不含 b.line-difference 或 b.equal-line-floor',
+      reason: '完整链不含 b.line-difference、b.equal-line-floor 或 count.compare',
     };
     try {
       const analysis = inspectTrace(proof, trace);
-      const built = makeCards(proof, analysis, {});
+      const built = analysis.ledger ? makeLedgerCards(proof, analysis, {}) :
+        makeCards(proof, analysis, {});
       return {
         status: 'accepted', classification: analysis.pattern,
         chain, cardCount: built.cards.length,
@@ -1199,9 +1843,10 @@
         reason: null,
       };
     } catch (error) {
-      const reason = String(error?.message || error)
-        .replace(/^\[B\] 完整来源链图卡：/, '');
-      const classification =
+      const message = String(error?.message || error);
+      const reason = message.replace(/^\[B\] 完整来源链图卡：/, '')
+        .replace(/^\[B\] 多关系账本：/, '');
+      const classification = message.startsWith('[B] 多关系账本：') ||
         reason === '多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解'
           ? 'unsupported-multi-compare-ledger' :
           reason === 'count.compare 没有给出两个前提去掉共同格后的直接关系'
@@ -1217,6 +1862,7 @@
   return Object.freeze({
     handles: op => op === LINE || op === FLOOR,
     inspect, analyze: inspect, inspectTrace: inspect, render, classify,
+    checkLedgerCompare,
     html: (proof, trace, options) => render(proof, trace, options)?.html ?? null,
     text: (proof, trace, options) => render(proof, trace, options)?.text ?? null,
   });

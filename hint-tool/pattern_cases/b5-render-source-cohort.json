@@ -3,18 +3,24 @@
   "view": "hint-tool/proof_balance_source_chain_view.js",
   "certificate": "hint-tool/proof_certificate.js",
   "source": "DATA/frozen-replay-5fd42c8-cohort/runs/B-5/results.jsonl.gz",
-  "scope": "status=error; public Certificate replay plus complete-chain View classification; no Prover re-search",
+  "scope": "status=error; public Certificate replay plus complete-chain View classification (old 11 families and group-ledger); no Prover re-search",
   "counts": {
     "records": 670,
     "verifiedProofs": 670,
-    "accepted": 595,
-    "unsupported": 75,
+    "accepted": 670,
+    "unsupported": 0,
     "cardCounts": {
       "1": 572,
-      "2": 23
+      "2": 23,
+      "3": 58,
+      "4": 7,
+      "5": 3,
+      "7": 6,
+      "9": 1
     },
     "byClassification": {
       "double-floor-remainder-fill": 2,
+      "group-ledger": 75,
       "line-parity-fill": 49,
       "line-source-compare-upper-fill": 33,
       "line-upper-fill": 409,
@@ -24,9 +30,7 @@
       "source-line-project-remainder-fill": 8,
       "source-line-remainder-fill": 9,
       "source-remainder-implication-cover": 2,
-      "two-lines-compare-upper-fill": 2,
-      "unsupported-arithmetic-compare-step": 7,
-      "unsupported-multi-compare-ledger": 68
+      "two-lines-compare-upper-fill": 2
     }
   },
   "records": [
@@ -1170,11 +1174,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 164,
@@ -1388,11 +1415,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 185,
@@ -1543,11 +1593,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 204,
@@ -1681,11 +1754,67 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-arithmetic-compare-step",
-      "cardCount": null,
-      "cards": [],
-      "reason": "count.compare 没有给出两个前提去掉共同格后的直接关系"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 7,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            8,
+            9,
+            10
+          ]
+        },
+        {
+          "number": 5,
+          "recordIndices": [
+            11,
+            12,
+            13
+          ]
+        },
+        {
+          "number": 6,
+          "recordIndices": [
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "number": 7,
+          "recordIndices": [
+            17,
+            18,
+            19
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 223,
@@ -2074,11 +2203,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 280,
@@ -2499,11 +2651,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 337,
@@ -2572,11 +2747,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 341,
@@ -3340,11 +3538,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 449,
@@ -3806,11 +4027,35 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            5,
+            6,
+            7
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 511,
@@ -4229,11 +4474,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 558,
@@ -4332,11 +4600,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-arithmetic-compare-step",
-      "cardCount": null,
-      "cards": [],
-      "reason": "count.compare 没有给出两个前提去掉共同格后的直接关系"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 571,
@@ -4444,11 +4737,67 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 7,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            8,
+            9,
+            10
+          ]
+        },
+        {
+          "number": 5,
+          "recordIndices": [
+            11,
+            12,
+            13
+          ]
+        },
+        {
+          "number": 6,
+          "recordIndices": [
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "number": 7,
+          "recordIndices": [
+            17,
+            18,
+            19
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 583,
@@ -4809,11 +5158,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 624,
@@ -4832,11 +5206,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 630,
@@ -4936,11 +5335,42 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 4,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            7,
+            8,
+            9
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 644,
@@ -4960,11 +5390,42 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 4,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            7,
+            8,
+            9
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 647,
@@ -4983,11 +5444,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 648,
@@ -5004,11 +5490,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 650,
@@ -5051,11 +5560,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 657,
@@ -5231,11 +5763,35 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            5,
+            6,
+            7
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 703,
@@ -5419,11 +5975,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 717,
@@ -5442,11 +6021,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 720,
@@ -5712,11 +6316,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 749,
@@ -5787,11 +6416,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 759,
@@ -5972,11 +6624,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 783,
@@ -6526,11 +7203,67 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-arithmetic-compare-step",
-      "cardCount": null,
-      "cards": [],
-      "reason": "count.compare 没有给出两个前提去掉共同格后的直接关系"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 7,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            8,
+            9,
+            10
+          ]
+        },
+        {
+          "number": 5,
+          "recordIndices": [
+            11,
+            12,
+            13
+          ]
+        },
+        {
+          "number": 6,
+          "recordIndices": [
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "number": 7,
+          "recordIndices": [
+            17,
+            18,
+            19
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 849,
@@ -6826,11 +7559,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 909,
@@ -6939,11 +7697,43 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 4,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            8,
+            9,
+            10
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 920,
@@ -6964,11 +7754,43 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 4,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            8,
+            9,
+            10
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 924,
@@ -7307,11 +8129,43 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 4,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            8,
+            9,
+            10
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 993,
@@ -7631,11 +8485,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1033,
@@ -7862,11 +8739,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1052,
@@ -8662,11 +9562,42 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 4,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            7,
+            8,
+            9
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1172,
@@ -8820,11 +9751,52 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 5,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            9,
+            10,
+            11
+          ]
+        },
+        {
+          "number": 5,
+          "recordIndices": [
+            12,
+            13,
+            14
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1182,
@@ -9332,11 +10304,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1232,
@@ -9651,11 +10646,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1274,
@@ -9698,11 +10716,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1278,
@@ -10231,11 +11272,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1351,
@@ -10492,11 +11556,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1380,
@@ -10941,11 +12030,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1433,
@@ -11074,11 +12188,52 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 5,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            9,
+            10,
+            11
+          ]
+        },
+        {
+          "number": 5,
+          "recordIndices": [
+            12,
+            13,
+            14
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1453,
@@ -11121,11 +12276,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1457,
@@ -11434,11 +12612,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1495,
@@ -11509,11 +12712,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1500,
@@ -12176,11 +13404,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1562,
@@ -12463,11 +13714,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-arithmetic-compare-step",
-      "cardCount": null,
-      "cards": [],
-      "reason": "count.compare 没有给出两个前提去掉共同格后的直接关系"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1596,
@@ -12486,11 +13762,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-arithmetic-compare-step",
-      "cardCount": null,
-      "cards": [],
-      "reason": "count.compare 没有给出两个前提去掉共同格后的直接关系"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1602,
@@ -12695,11 +13996,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1623,
@@ -12846,11 +14172,82 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 9,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            7,
+            8,
+            9
+          ]
+        },
+        {
+          "number": 5,
+          "recordIndices": [
+            10,
+            11,
+            12
+          ]
+        },
+        {
+          "number": 6,
+          "recordIndices": [
+            13,
+            14,
+            15
+          ]
+        },
+        {
+          "number": 7,
+          "recordIndices": [
+            16,
+            17,
+            18
+          ]
+        },
+        {
+          "number": 8,
+          "recordIndices": [
+            19,
+            20,
+            21
+          ]
+        },
+        {
+          "number": 9,
+          "recordIndices": [
+            22,
+            23,
+            24
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1644,
@@ -12879,11 +14276,66 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 7,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            7,
+            8,
+            9
+          ]
+        },
+        {
+          "number": 5,
+          "recordIndices": [
+            10,
+            11,
+            12
+          ]
+        },
+        {
+          "number": 6,
+          "recordIndices": [
+            13,
+            14,
+            15
+          ]
+        },
+        {
+          "number": 7,
+          "recordIndices": [
+            16,
+            17,
+            18
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1646,
@@ -12900,11 +14352,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1650,
@@ -13245,11 +14720,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1696,
@@ -13598,11 +15096,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1729,
@@ -13621,11 +15144,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1732,
@@ -13644,11 +15192,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1733,
@@ -13665,11 +15238,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1735,
@@ -13712,11 +15308,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1742,
@@ -14025,11 +15644,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1786,
@@ -14754,11 +16398,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1874,
@@ -14883,11 +16550,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1890,
@@ -14908,11 +16600,43 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 4,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            8,
+            9,
+            10
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1892,
@@ -14931,11 +16655,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1894,
@@ -15082,11 +16831,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1919,
@@ -15209,11 +16981,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1930,
@@ -15291,11 +17088,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1937,
@@ -15312,11 +17132,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1941,
@@ -15527,11 +17370,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1960,
@@ -15873,11 +17739,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1983,
@@ -15978,11 +17867,50 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 5,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            7,
+            8,
+            9
+          ]
+        },
+        {
+          "number": 5,
+          "recordIndices": [
+            10,
+            11,
+            12
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 1999,
@@ -16289,11 +18217,36 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 2049,
@@ -16337,11 +18290,35 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            5,
+            6,
+            7
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 2056,
@@ -16384,11 +18361,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 2070,
@@ -16563,11 +18563,34 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-multi-compare-ledger",
-      "cardCount": null,
-      "cards": [],
-      "reason": "多次 count.compare 相消网络需要额外的组关系账本，本轮保留未解"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 3,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            4,
+            5,
+            6
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 2087,
@@ -17489,11 +19512,67 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-arithmetic-compare-step",
-      "cardCount": null,
-      "cards": [],
-      "reason": "count.compare 没有给出两个前提去掉共同格后的直接关系"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 7,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            5,
+            6,
+            7
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            8,
+            9,
+            10
+          ]
+        },
+        {
+          "number": 5,
+          "recordIndices": [
+            11,
+            12,
+            13
+          ]
+        },
+        {
+          "number": 6,
+          "recordIndices": [
+            14,
+            15,
+            16
+          ]
+        },
+        {
+          "number": 7,
+          "recordIndices": [
+            17,
+            18,
+            19
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 2176,
@@ -17524,11 +19603,68 @@
         "n.difference-upper-bound",
         "count.fill"
       ],
-      "status": "unsupported",
-      "classification": "unsupported-arithmetic-compare-step",
-      "cardCount": null,
-      "cards": [],
-      "reason": "count.compare 没有给出两个前提去掉共同格后的直接关系"
+      "status": "accepted",
+      "classification": "group-ledger",
+      "cardCount": 7,
+      "cards": [
+        {
+          "number": 1,
+          "recordIndices": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "number": 2,
+          "recordIndices": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "number": 3,
+          "recordIndices": [
+            6,
+            7,
+            8
+          ]
+        },
+        {
+          "number": 4,
+          "recordIndices": [
+            9,
+            10,
+            11
+          ]
+        },
+        {
+          "number": 5,
+          "recordIndices": [
+            12,
+            13,
+            14
+          ]
+        },
+        {
+          "number": 6,
+          "recordIndices": [
+            15,
+            16,
+            17
+          ]
+        },
+        {
+          "number": 7,
+          "recordIndices": [
+            18,
+            19,
+            20
+          ]
+        }
+      ],
+      "reason": null
     },
     {
       "resultLine": 2182,

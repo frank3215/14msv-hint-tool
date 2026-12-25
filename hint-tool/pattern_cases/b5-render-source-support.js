@@ -20,8 +20,13 @@ const Certificate = require('../proof_certificate.js');
 const Source = require('../proof_balance_count_source.js');
 const View = require('../proof_balance_source_chain_view.js');
 
-const DATA = path.resolve(__dirname,
-  '../../../14msv-proof-scan-data/frozen-replay-5fd42c8-cohort/runs/B-5/results.jsonl.gz');
+const DATA_CANDIDATES = [
+  path.resolve(__dirname,
+    '../../../14msv-proof-scan-data/frozen-replay-5fd42c8-cohort/runs/B-5/results.jsonl.gz'),
+  '/home/cgf/文档/GitHub/14msv-proof-scan-data/frozen-replay-5fd42c8-cohort/runs/B-5/results.jsonl.gz',
+];
+const DATA = process.env.B5_RESULTS || DATA_CANDIDATES.find(candidate => fs.existsSync(candidate)) ||
+  DATA_CANDIDATES[0];
 const MANIFEST = path.join(__dirname, 'b5-render-source-cohort.json');
 const BANNED = /名额|容量|枚举|联立|反证|分类|假设|坐标|矛盾|份雷|计数扣减|占满|容纳|地板|交点|非交点|绿框\s+[A-Z]|共有\s*1\s*格|只有\s*1\s*格|[A-Z](?:中|里)|因此|前面的比较已经确定|上限步骤写成|奇偶步骤|紧界步骤|条件步骤|最多只能数到|比这更多|同雷数的整线不能单独多放雷|如果每条|undefined|NaN/;
 const ARITHMETIC = /\d\s*[+\-−=≤≥]\s*\d/;
@@ -325,7 +330,194 @@ function assertPromoted(rendered, proof, trace, input) {
   assert.doesNotMatch(rendered.text, /因此|上限步骤写成|前面的比较已经确定/);
 }
 
+function stableColor(rendered, cells, label) {
+  let color = null;
+  for (const card of rendered.cards) {
+    const present = cells.filter(cell => card.opts.regionColors.has(cell));
+    if (!present.length) continue;
+    assert.equal(present.length, cells.length,
+      label + ': 同一原子必须在卡中完整出现');
+    const now = card.opts.regionColors.get(cells[0]);
+    assert(cells.every(cell => card.opts.regionColors.get(cell) === now),
+      label + ': 同一原子在各卡必须同色');
+    if (color !== null) assert.equal(now, color, label + ': 跨卡颜色必须稳定');
+    color = now;
+  }
+  assert.notEqual(color, null, label + ': 原子从未着色');
+}
+
+function stableLetters(rendered, expected, label) {
+  const seen = new Map();
+  for (const card of rendered.cards) {
+    for (const [cell, letter] of card.opts.letters) {
+      if (seen.has(cell)) assert.equal(seen.get(cell), letter,
+        label + ': 同一格字母必须稳定');
+      seen.set(cell, letter);
+    }
+  }
+  for (const [cell, letter] of expected) {
+    assert.equal(seen.get(cell), letter, label + ': 字母对应不稳');
+  }
+}
+
+function assertLedgerOriginal(rendered, proof, trace, input) {
+  assert.equal(rendered.analysis.pattern, 'group-ledger');
+  assert.equal(rendered.analysis.records.length, 7);
+  assert.equal(rendered.analysis.records.filter(record => record.op === 'compare').length, 2);
+  assert.equal(rendered.cards.length, 3);
+  assert.deepEqual(rendered.cards.map(card => card.recordIndices),
+    [[0, 1], [2, 3], [4, 5, 6]]);
+  assert.equal(plain(rendered.cards[0].title), 'A、B与橙区的雷数相同');
+  assert.equal(plain(rendered.cards[1].title), 'B、蓝区恰有 2 颗雷');
+  assert.equal(plain(rendered.cards[2].title), 'A为空');
+  assert.equal(proof.target.cell, 7);
+  for (const card of rendered.cards.slice(0, -1))
+    assert.equal(card.after[7], -1, '目标 A=cell7 只能在最后卡确定');
+  assert.equal(rendered.cards.at(-1).after[7], 0);
+  stableColor(rendered, [13, 14], '原例 [13,14]');
+  stableColor(rendered, [23, 24], '原例 [23,24]');
+  stableLetters(rendered, [[7, 'A'], [12, 'B']], '原例');
+  const source = rendered.analysis.records.find(record => record.op === 'source');
+  assert.equal(source.semantics.kind, 'clue');
+  assert.deepEqual(source.semantics.clue, { cell: 19, value: 2 });
+  assert(input.evidence.some(item => item.kind === 'clue' &&
+    item.cell === 19 && item.value === 2));
+  assert(rendered.cards.some(card => card.references.clues.includes(19) &&
+    card.opts.clueBadges.has(19)), '真实线索没有显示编号');
+  const text = plain(rendered.text);
+  assert.match(text, /线索/);
+  assert(text.includes('[B]'), '必须交代 [B] 整行整列关系');
+  assert(rendered.cards[0].opts.boardLines.length === 2 &&
+    rendered.cards[1].opts.boardLines.length === 2, '[B] 行列框必须画出');
+  assert.match(text, /共同的格/);
+  assert.match(text, /换成/);
+  assert.match(text, /两组的雷数相同/);
+  assert.match(text, /A为空/);
+  assert.doesNotMatch(text, /反过来看是/);
+  assert(!BANNED.test(text), '原例含 BANNED 措辞');
+  assert(!ARITHMETIC.test(text), '原例含数字算式');
+  assert.doesNotMatch(text, /[A-Z](?:中|里)的雷|共有\s*1\s*格|只有\s*1\s*格/,
+    '原例含单格错误写法');
+}
+
+function assertLedgerPromoted(rendered, proof, trace, input) {
+  assert.equal(rendered.analysis.pattern, 'group-ledger');
+  assert.equal(rendered.analysis.records.length, 9);
+  assert.equal(rendered.analysis.records.filter(record => record.op === 'compare').length, 3);
+  assert.equal(rendered.cards.length, 3);
+  assert.deepEqual(rendered.cards.map(card => card.recordIndices),
+    [[0, 1, 2], [3, 4, 5], [6, 7, 8]]);
+  assert.equal(plain(rendered.cards.at(-1).title), 'A、D全为空');
+  const ledger = rendered.analysis.ledger, nodes = ledger.nodes;
+  assert.equal(nodes.length, 9);
+  const reached = new Set(), stack = [nodes.at(-1).index];
+  while (stack.length) {
+    const index = stack.pop();
+    if (reached.has(index)) continue;
+    reached.add(index);
+    for (const dep of nodes[index].deps) if (!reached.has(dep)) stack.push(dep);
+  }
+  assert.deepEqual([...reached].sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    '所有 9 步都必须进入最终填格的推导链');
+  const compares = nodes.filter(node => node.rawOp === 'count.compare');
+  assert.equal(compares.length, 3, '推广例必须有 3 次 compare');
+  for (const node of compares) {
+    assert(reached.has(node.index), 'compare 不在最终依赖链上');
+    assert.equal(node.record.semantics.relations.length,
+      node.record.premises.length, 'compare 必须保留全部前提关系');
+    for (const relation of node.record.semantics.relations) {
+      assert(Number.isInteger(relation.owner) && relation.owner < node.index,
+        'compare 只能引用此前已发表关系');
+      assert(node.deps.includes(relation.owner), 'compare 依赖与引用不一致');
+      assert(nodes[relation.owner].outputs.includes(relation.ref.id),
+        'compare 引用的已发表事实不存在');
+    }
+  }
+  assert.equal(proof.target.cell, 10);
+  for (const card of rendered.cards.slice(0, -1))
+    assert.equal(card.after[10], -1, '目标 A=cell10 只能在最后卡确定');
+  assert.equal(rendered.cards.at(-1).after[10], 0);
+  stableColor(rendered, [1, 6], '推广例 [1,6]');
+  stableColor(rendered, [17, 18, 19], '推广例 [17,18,19]');
+  stableColor(rendered, [22, 24], '推广例 [22,24]');
+  stableLetters(rendered, [[10, 'A'], [15, 'B'], [21, 'C'], [11, 'D']], '推广例');
+  const clueCells = Array.from(new Set(rendered.cards.flatMap(card => card.references.clues)))
+    .sort((a, b) => a - b);
+  assert.deepEqual(clueCells, [0, 23], '两条真实线索都必须显示');
+  for (const cell of [0, 23]) {
+    assert(input.evidence.some(item => item.kind === 'clue' && item.cell === cell));
+    assert(rendered.cards.some(card => card.references.clues.includes(cell) &&
+      card.opts.clueBadges.has(cell)), '线索没有显示编号：' + cell);
+  }
+  const text = plain(rendered.text);
+  assert.match(text, /线索\s*①/);
+  assert.match(text, /线索\s*②/);
+  assert.doesNotMatch(text, /反过来看是/);
+  assert(!BANNED.test(text), '推广例含 BANNED 措辞');
+  assert(!ARITHMETIC.test(text), '推广例含数字算式');
+}
+
+function checkLedgerCompareBoundaries() {
+  const before = Array(25).fill(-1), ctx = { N: 5 };
+  const count = (cells, value, side = 'exact') =>
+    ({ theory: 'count', body: { cells, side, value } });
+  const diff = (positive, negative, value) =>
+    ({ theory: 'color-difference', body: { positive, negative, side: 'exact', value } });
+  const compare = (premises, signs, claim) => ({
+    rawOp: 'count.compare', before,
+    step: { kind: 'operator', op: 'count.compare', args: { signs } },
+    premises: premises.map(prop => ({ prop })),
+    outputs: [{ id: 1, prop: claim }],
+  });
+  const accepts = rec => assert(View.checkLedgerCompare(ctx, rec),
+    'checkLedgerCompare 应接受合法边界例');
+  const rejects = (rec, detail) => assert.throws(() => View.checkLedgerCompare(ctx, rec),
+    error => String(error?.message).includes('多关系账本'), detail);
+  accepts(compare(
+    [count([0, 1], 1), count([0], 1), count([0, 2], 1)],
+    [1, 1, -1], diff([0, 1], [2], 1)));
+  accepts(compare(
+    [count([0, 1], 1), count([2, 3], 1)],
+    [1, -1], diff([0, 1], [2, 3], 0)));
+  rejects(compare([count([0, 1], 1), count([2, 3], 1)], [1],
+    diff([0, 1], [2, 3], 0)), 'signs 长度不匹配');
+  rejects(compare([count([0, 1], 1), count([2, 3], 1)], [1, 0],
+    diff([0, 1], [2, 3], 0)), 'sign 必须为 ±1');
+  rejects(compare([count([0, 1], 1), count([0, 1], 1)], [1, 1],
+    diff([0, 1], [], 2)), '最终格系数不能为 ±2');
+  rejects(compare([count([0], 1, 'min')], [1], diff([0], [], 1)),
+    'count 前提 side 必须为 exact');
+  rejects(compare([count([0, 1], 1), count([2, 3], 1)], [1, -1],
+    diff([0, 4], [2, 3], 0)), '结论 positive 不符');
+  rejects(compare([count([0, 1], 1), count([2, 3], 1)], [1, -1],
+    diff([0, 1], [2, 4], 0)), '结论 negative 不符');
+  rejects(compare([count([0, 1], 1), count([2, 3], 1)], [1, -1],
+    diff([0, 1], [2, 3], 1)), '结论 value 不符');
+  rejects(compare([count([0, 1], 1)], [1], diff([0, 1], [], 1)),
+    '单前提不能冒充比较');
+  rejects(compare(
+    [count([0, 1], 1), count([0, 1], 1), count([0, 1], 1), count([2, 3], 1)],
+    [1, 1, -1, -1], diff([0, 1], [2, 3], 0)),
+  '可删除的零贡献前提对不能冒充必要关系');
+  rejects(compare(
+    [diff([0], [1], 0), diff([1], [0], 0), count([2], 1)],
+    [1, 1, 1], diff([2], [], 1)),
+  '反向书写的同一条关系仍是重复前提');
+  rejects(compare([
+    diff([0], [1], 1), diff([1], [2], -1), diff([2], [0], 0),
+    count([3], 1), count([4], 1),
+  ], [1, 1, 1, 1, -1], diff([3], [4], 0)),
+  '不同的三条关系整组抵消时仍没有贡献结论');
+}
+
 function checkStrictRejections(proof, trace) {
+  const lineIndex = trace.steps.findIndex(entry =>
+    entry.step.kind === 'operator' && entry.step.op === Source.OP);
+  const premiseIndex = trace.steps.findIndex(entry => entry.premises.length > 0);
+  const rootLineIndex = proof.root.steps.findIndex(step => step.op === Source.OP);
+  assert(lineIndex >= 0, '严格拒绝测试需要一条线差步骤');
+  assert(premiseIndex >= 0, '严格拒绝测试需要一条带前提的步骤');
+  assert(rootLineIndex >= 0, '严格拒绝测试需要一条线差步骤');
   const rejectTrace = (mutate, detail) => {
     const bad = structuredClone(trace);
     mutate(bad);
@@ -413,12 +605,12 @@ function checkStrictRejections(proof, trace) {
     ['entry children', value => { value.steps[0].children = [{}]; }],
     ['entry facts', value => { value.steps[0].facts[0].content.body.value += 1; }],
     ['entry refs', value => { value.steps[0].refs.push({ kind: 'prop', scope: 'root', id: 99 }); }],
-    ['entry premises', value => { value.steps[1].premises = []; }],
+    ['entry premises', value => { value.steps[premiseIndex].premises = []; }],
     ['entry provider', value => { value.steps[0].provider = 'other'; }],
     ['entry variant', value => { value.steps[0].variant = 'other'; }],
     ['entry trust', value => { value.steps[0].trust = 'other'; }],
     ['entry step', value => {
-      const line = value.steps[0].step.args.a;
+      const line = value.steps[lineIndex].step.args.a;
       line.index = (line.index + 1) % proof.N;
     }],
   ];
@@ -451,7 +643,9 @@ function checkStrictRejections(proof, trace) {
     ['root steps descriptor', value => {
       Object.defineProperty(value.root, 'steps', { configurable: false });
     }],
-    ['negative zero line index', value => { value.root.steps[0].args.b.index = -0; }],
+    ['negative zero line index', value => {
+      value.root.steps[rootLineIndex].args.b.index = -0;
+    }],
     ['steps hole', value => { delete value.root.steps[0]; }],
     ['raw cycle', value => { value.root.steps.extra = value; }],
   ];
@@ -476,47 +670,133 @@ function checkStrictRejections(proof, trace) {
     .concat(proof.root.steps.filter(step => Number.isInteger(step.id)).map(step => step.id))
     .reduce((max, id) => Math.max(max, id), 0);
   const existing = new Set(proof.root.steps.flatMap(step =>
-    step.op === Source.OP
-      ? [JSON.stringify(step.claims[0].prop.body)]
-      : []));
+    (step.claims || []).map(claim => JSON.stringify(claim.prop.body))));
   const lines = Array.from({ length: proof.N }, (_, index) =>
     [{ kind: 'row', index }, { kind: 'column', index }]).flat();
-  let extra = null;
-  for (let i = 0; i < lines.length && !extra; i++) {
-    for (let j = i + 1; j < lines.length && !extra; j++) {
-      const args = { a: lines[i], b: lines[j] };
-      const info = Source.analyze({ N: proof.N, balance: true },
-        { st: Array.from(trace.after) }, args);
-      if (!info) continue;
-      const body = {
-        positive: info.positive.slice(), negative: info.negative.slice(),
-        side: 'exact', value: info.value,
-      };
-      if (existing.has(JSON.stringify(body))) continue;
-      extra = {
-        kind: 'operator', op: Source.OP, args,
-        premises: [],
-        claims: [{
-          id: maxId + 1,
-          prop: { theory: 'color-difference', body },
-        }],
-        children: [],
-      };
+  const findExtraLine = state => {
+    for (let i = 0; i < lines.length; i++) {
+      for (let j = i + 1; j < lines.length; j++) {
+        const args = { a: lines[i], b: lines[j] };
+        const info = Source.analyze({ N: proof.N, balance: true },
+          { st: Array.from(state) }, args);
+        if (!info) continue;
+        const body = {
+          positive: info.positive.slice(), negative: info.negative.slice(),
+          side: 'exact', value: info.value,
+        };
+        if (existing.has(JSON.stringify(body))) continue;
+        return { args, body };
+      }
     }
-  }
-  assert(extra, '应能构造一条合法但与目标无关的额外线差');
+    return null;
+  };
+  const makeExtraLine = found => ({
+    kind: 'operator', op: Source.OP, args: found.args,
+    premises: [],
+    claims: [{
+      id: maxId + 1,
+      prop: { theory: 'color-difference', body: found.body },
+    }],
+    children: [],
+  });
+  const appended = findExtraLine(trace.after);
+  assert(appended, '应能构造一条末尾合法但与目标无关的额外线差');
   const extraProof = structuredClone(proof);
-  extraProof.root.steps.push(extra);
+  extraProof.root.steps.push(makeExtraLine(appended));
   const extraReplay = Certificate.verifyProof(extraProof);
   assert.equal(extraReplay.ok, true,
     '额外步骤本身应能公共重放：' + (extraReplay.errors || []).join('；'));
   assert.throws(() => View.render(extraProof, extraReplay.trace), /多余步骤/,
-    '完整 View 不得忽略未进入目标证明的额外步骤');
+    '完整 View 不得忽略末尾未进入目标证明的额外步骤');
+
+  const finalIndex = trace.steps.length - 1;
+  assert.equal(rawOp(trace.steps[finalIndex].step), 'count.fill',
+    '多重关系账本的最后一个 primitive 必须是填格');
+  const beforeFinal = trace.steps[finalIndex].before;
+  const inserted = findExtraLine(beforeFinal);
+  assert(inserted, '应能构造一条在最终填格前合法的额外线差');
+  const insertedProof = structuredClone(proof);
+  const prefixMax = proof.root.steps.slice(0, finalIndex).flatMap(step =>
+    (step.claims || []).map(claim => claim.id))
+    .concat(proof.root.steps.slice(0, finalIndex)
+      .filter(step => Number.isInteger(step.id)).map(step => step.id))
+    .reduce((max, id) => Math.max(max, id), 0);
+  const insertedExtra = makeExtraLine(inserted);
+  insertedExtra.claims[0].id = prefixMax + 1;
+  let nextId = prefixMax + 2;
+  for (const claim of insertedProof.root.steps[finalIndex].claims || [])
+    claim.id = nextId++;
+  insertedProof.root.steps.splice(finalIndex, 0, insertedExtra);
+  const insertedReplay = Certificate.verifyProof(insertedProof);
+  assert.equal(insertedReplay.ok, true,
+    '填格前额外步骤本身应能公共重放：' + (insertedReplay.errors || []).join('；'));
+  assert.throws(() => View.render(insertedProof),
+    /完整链含有未进入目标证明的多余步骤|多余步骤没有进入填格结论的推导链/,
+    '合法但未进入填格结论链的步骤必须拒绝');
+
+  const analysis = View.inspect(proof, trace);
+  const compareRecords = analysis.records.filter(record => record.rawOp === 'count.compare');
+  if (compareRecords.length) {
+    const duplicateProof = structuredClone(proof);
+    const duplicateStep = duplicateProof.root.steps[compareRecords[0].index];
+    const [source, ...otherSources] = duplicateStep.premises;
+    const [sign, ...otherSigns] = duplicateStep.args.signs;
+    duplicateStep.premises = [source, structuredClone(source),
+      structuredClone(source), ...otherSources];
+    duplicateStep.args.signs = [sign, sign, -sign, ...otherSigns];
+    const duplicateReplay = Certificate.verifyProof(duplicateProof);
+    assert.equal(duplicateReplay.ok, true,
+      '删除得掉的重复前提仍须是合法公共证书，才能检验 View 的拒绝边界');
+    assert.throws(() => View.render(duplicateProof, duplicateReplay.trace),
+      /同一条关系不能重复/, 'View 必须拒绝互相抵消的重复前提');
+    const doubleSigns = record => {
+      const current = record.step.args.signs;
+      const candidates = [Array(current.length).fill(1), Array(current.length).fill(-1)];
+      for (let i = 0; i < current.length; i++)
+        candidates.push(current.map((sign, index) => index === i ? -sign : sign));
+      for (const signs of candidates) {
+        if (signs.every((sign, index) => sign === current[index])) continue;
+        const weights = new Map();
+        for (let i = 0; i < record.semantics.relations.length; i++) {
+          const original = record.semantics.relations[i].original;
+          const sign = signs[i];
+          for (const cell of sign === 1 ? original.positive : original.negative)
+            weights.set(cell, (weights.get(cell) || 0) + 1);
+          for (const cell of sign === 1 ? original.negative : original.positive)
+            weights.set(cell, (weights.get(cell) || 0) - 1);
+        }
+        if ([...weights.values()].some(value => Math.abs(value) > 1)) return signs;
+      }
+      return null;
+    };
+    let signMutation = null;
+    for (const record of compareRecords) {
+      const signs = doubleSigns(record);
+      if (signs) { signMutation = { record, signs }; break; }
+    }
+    assert(signMutation, '应能构造一个造成 ±2 系数的 compare signs 变化');
+    const signProof = structuredClone(proof);
+    signProof.root.steps[signMutation.record.index].args.signs = signMutation.signs;
+    assert.equal(Certificate.verifyProof(signProof).ok, false,
+      '造成 ±2 系数的 signs 必须由公共重放拒绝');
+    assert.throws(() => View.render(signProof), /Certificate\.verifyProof 失败/,
+      'View 必须拒绝造成 ±2 系数的 signs');
+
+    const claimProof = structuredClone(proof);
+    claimProof.root.steps[compareRecords[0].index].claims[0].prop.body.value += 1;
+    assert.equal(Certificate.verifyProof(claimProof).ok, false,
+      '改 compare claims body 必须由公共重放拒绝');
+    assert.throws(() => View.render(claimProof), /Certificate\.verifyProof 失败/,
+      'View 必须拒绝被改写的 compare 结论');
+  }
 
   const childTrace = structuredClone(trace);
   childTrace.children = [{}];
   assert.throws(() => View.render(proof, childTrace), /完整 trace 不一致/);
 }
+
+const fixtureSummaries = new WeakMap();
+const fixtureSummary = root => fixtureSummaries.get(root) || null;
 
 function find(fixture, ctx, initial, target) {
   assertFixtureInput(fixture);
@@ -528,10 +808,24 @@ function find(fixture, ctx, initial, target) {
   assert.deepEqual(target, fixture.input.target);
   const proof = proveDefault(fixture.input, fixture.id);
   const checked = verifyView(proof, fixture.expectedOps, fixture.id);
-  if (fixture.id === 'normal:B:5x5/[B]5x5-10-7172@r6')
+  fixtureSummaries.set(proof.root, Object.freeze({
+    primitives: checked.trace.steps.length,
+    cards: checked.rendered.cards.length,
+    compares: checked.trace.steps.filter(entry => entry.step.op === 'count.compare').length,
+  }));
+  if (fixture.id === 'normal:B:5x5/[B]5x5-10-7172@r6') {
     assertOriginal(checked.rendered, proof, checked.trace, fixture.input);
-  else
+  } else if (fixture.id === 'balance:line-upper-fill:6x6-parallel-rows-two-empty') {
     assertPromoted(checked.rendered, proof, checked.trace, fixture.input);
+  } else if (fixture.id === 'normal:B:5x5/[B]5x5-10-12072@r14') {
+    checkLedgerCompareBoundaries();
+    assertLedgerOriginal(checked.rendered, proof, checked.trace, fixture.input);
+  } else if (fixture.id === 'normal:B:5x5/[B]5x5-10-12038@r2') {
+    checkLedgerCompareBoundaries();
+    assertLedgerPromoted(checked.rendered, proof, checked.trace, fixture.input);
+  } else {
+    assert.fail('未知 B5 render fixture：' + fixture.id);
+  }
   if (!strictCache.has(proof)) {
     checkStrictRejections(proof, checked.trace);
     strictCache.add(proof);
@@ -636,6 +930,17 @@ async function buildFrozenCohort() {
     assert.equal(rendered.cards.flatMap(card => card.recordIndices).join(','),
       replay.trace.steps.map(entry => entry.index).join(','), record.id + ': primitive 覆盖不完整');
     assertCardQuality(rendered, proof, replay.trace, record.id);
+    if (classified.classification === 'group-ledger') {
+      assert.equal(rendered.analysis.pattern, 'group-ledger');
+      assert(classified.chain.filter(op => op === 'count.compare').length >= 2,
+        record.id + ': group-ledger 至少需要两次 compare');
+      assert(rendered.cards.every(card =>
+        card.recordIndices.length >= 2 && card.recordIndices.length <= 3),
+      record.id + ': group-ledger 每卡必须含 2–3 个 primitive');
+      assert.deepEqual(Certificate.directGoalSteps(replay.trace, proof.target)
+        .map(entry => entry.index), replay.trace.steps.map(entry => entry.index),
+      record.id + ': group-ledger 的全部步骤必须由目标填格到达');
+    }
     for (const item of rendered.analysis.records.filter(entry => entry.op === 'source')) {
       if (item.semantics.kind === 'clue') {
         assert(input.evidence.some(evidence => evidence.kind === 'clue' &&
@@ -675,21 +980,25 @@ async function buildFrozenCohort() {
     'double-floor-remainder-fill': 2,
     'source-line-parity-compare-remainder-fill': 2,
     'two-lines-compare-upper-fill': 2,
+    'group-ledger': 75,
   };
   assert.deepEqual(byPattern, expectedPatterns);
-  assert.deepEqual(byCards, { 1: 572, 2: 23 });
+  assert.deepEqual(byCards, { 1: 572, 2: 23, 3: 58, 4: 7, 5: 3, 7: 6, 9: 1 });
   assert.deepEqual(byError, {
-    'b.line-difference': { accepted: 563, rejected: 68 },
+    'b.line-difference': { accepted: 631, rejected: 0 },
     'b.equal-line-floor': { accepted: 31, rejected: 0 },
-    'count.compare': { accepted: 0, rejected: 7 },
+    'count.compare': { accepted: 7, rejected: 0 },
     'line-reference': { accepted: 1, rejected: 0 },
   });
+  assert.deepEqual(rejectionReasons, {});
+  assert.equal(total.accepted, 670);
+  assert.equal(total.rejected, 0);
   const manifest = {
     schemaVersion: 1,
     view: 'hint-tool/proof_balance_source_chain_view.js',
     certificate: 'hint-tool/proof_certificate.js',
     source: 'DATA/frozen-replay-5fd42c8-cohort/runs/B-5/results.jsonl.gz',
-    scope: 'status=error; public Certificate replay plus complete-chain View classification; no Prover re-search',
+    scope: 'status=error; public Certificate replay plus complete-chain View classification (old 11 families and group-ledger); no Prover re-search',
     counts: {
       records: entries.length,
       verifiedProofs: entries.length,
@@ -719,9 +1028,13 @@ module.exports = {
   assertFixtureInput,
   assertOriginalHashes,
   assertCardQuality,
+  assertLedgerOriginal,
+  assertLedgerPromoted,
+  checkLedgerCompareBoundaries,
   checkStrictRejections,
   buildFrozenCohort,
   find,
+  fixtureSummary,
   MANIFEST,
   plain,
   proveDefault,
