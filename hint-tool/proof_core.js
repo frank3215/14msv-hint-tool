@@ -1760,6 +1760,27 @@
 
   function isPathCaseSplit(rule) { return rule?.type === 'path-split' || rule?.type === 'path-quota'; }
 
+  // Share the local premises actually shown by wall-chain cards. A relation
+  // used inside one card still counts as an implication dependency.
+  function inspectWallChainReading(ctx, st, rule) {
+    const checked = WallChain.inspect(ctx, st, rule);
+    if (!checked) return null;
+    const runQuota = inspectWallRunQuota(ctx, st, rule);
+    const reasons = checked.log.map(op => runQuota || op.kind === 'remainder' ||
+      op.structure || op.window || op.contact || op.run ? null :
+      WallChain.reasons(ctx, st, op, op.from.map(j => rule.ops[j].fact)));
+    const implications = [];
+    const relation = f => f?.kind === 'same' || f?.kind === 'exclude' &&
+      f.mask > 0 && f.mask < 2 ** f.cells.length - 1;
+    checked.log.forEach((op, step) => {
+      if (relation(op.fact)) implications.push({ step, source: 'conclusion', fact: op.fact });
+      (reasons[step] || []).forEach((facts, clue) => facts.forEach(fact => {
+        if (relation(fact)) implications.push({ step, source: 'clue', clue: op.clues[clue], fact });
+      }));
+    });
+    return { checked, runQuota, reasons, implications, hasImplications: implications.length > 0 };
+  }
+
   return { parseRows, cellName, MINE, SAFE, UNK, PATH_SPLIT_BUDGET, clueInfo, weightedInfo,
     totalPartitionInfo, quadPackingInfo, quadOverlapInfo, quadJointInfo, knownMinesArr, connComps,
     pathSplitCase, pathQuotaInfo, pathQuotaCaps, cluePathDistances, pathSplitReachable, reachableCells,
@@ -1767,6 +1788,6 @@
     buildAdj, validRows, validTarget, clueEvidenceError, quadGroup, findQuadPacking, findCorridor,
     crossRegion: E.crossRegion, crossSum: E.crossSum,
     slimDiff, diffConclusions, cellsName, valText, adjacentClues,
-    wallLocal, wallPair, wallConclusions, inspectWall, wallRunQuotaStep, inspectWallRunQuota, wallOverlapFillStep, inspectWallOverlapFill,
+    wallLocal, wallPair, wallConclusions, inspectWall, inspectWallChainReading, wallRunQuotaStep, inspectWallRunQuota, wallOverlapFillStep, inspectWallOverlapFill,
     wallRunTransferStep, inspectWallRunTransfer, remainingWallRun:remainingRun, wallCaseStep, inspectWallCases, wallFlagRelayStep, inspectWallFlagRelay, WallChain };
 });

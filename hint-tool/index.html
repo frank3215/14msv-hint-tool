@@ -876,14 +876,14 @@
 <script id="proofMineScript" src="mine_rules.js?v=4"></script>
 <script id="proofLiarScript" src="liar_counts.js?v=10"></script>
 <script id="proofWallScript" src="wall_chain.js?v=7"></script>
-<script id="proofCoreScript" src="proof_core.js?v=15"></script>
+<script id="proofCoreScript" src="proof_core.js?v=16"></script>
 <script id="proofPositionsScript" src="wall_position_cases.js?v=2"></script>
 <script id="proofCoverScript" src="wall_group_cover.js?v=1"></script>
 <script id="cancellationProofScript" src="cancellation_proof.js?v=5"></script>
 <script id="crossProofScript" src="cross_proof.js?v=1"></script>
 <script id="proofRulesScript" src="proof_rules.js?v=58"></script>
 <script id="proofWallPlanScript" src="wall_card_plan.js?v=2"></script>
-<script id="proofViewScript" src="proof_view.js?v=79"></script>
+<script id="proofViewScript" src="proof_view.js?v=80"></script>
 <script id="proofWallReadableScript" src="proof_wall_readable.js?v=1"></script>
 <script id="proofWeightedDifferenceScript" src="proof_weighted_difference_view.js?v=1"></script>
 <script id="proofColorDifferenceViewScript" src="proof_color_difference_view.js?v=3"></script>
@@ -898,7 +898,7 @@
 <script id="proofCertificateScript" src="proof_certificate.js?v=51"></script>
 <script id="proofCountScript" src="count_bounds.js?v=52"></script>
 <script id="proofTripleFillGroupsScript" src="proof_triple_fill_groups.js?v=1"></script>
-<script id="proofSearchScript" src="proof_search.js?v=97"></script>
+<script id="proofSearchScript" src="proof_search.js?v=98"></script>
 <script id="proofEyeExtremeViewScript" src="proof_eye_extreme_view.js?v=3"></script>
 <script id="proofEyePrefixViewScript" src="proof_eye_prefix_view.js?v=1"></script>
 <script id="proofWall2SimpleViewScript" src="proof_wall2_simple_view.js?v=1"></script>
@@ -2876,8 +2876,9 @@
           const safe = prove(0);
           if (safe.ok) res = safe;
           else {
+            const preferenceFailure = [mine, safe].find(result => result.code === 'proof-preference-unmet');
             const unsupported = [mine.error, safe.error].find(error => /当前提示尚不支持该证法/.test(error || ''));
-            res = { ok: false, error: unsupported || '当前启用的限制既不能推出目标格必为雷，也不能推出必为空（目标格在反例中可以取两种值）。' + (mine.error ? '（' + mine.error + '）' : '') };
+            res = preferenceFailure || { ok: false, error: unsupported || '当前启用的限制既不能推出目标格必为雷，也不能推出必为空（目标格在反例中可以取两种值）。' + (mine.error ? '（' + mine.error + '）' : '') };
           }
         }
       }

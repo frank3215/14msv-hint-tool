@@ -95,3 +95,59 @@ assert.equal(first.opts.lineSets[0].length,3);
 assert.throws(()=>writer.card({number:9,before,describe:r=>({
   title:r.line([5,6,7,8,9]),text:''})}),/必须引用三格/);
 console.log('PASS: boardLine 严格参数、整行/整列轮廓、引用去重、图下 HTML/文本同源；默认图与三格 line 不变');
+// clueDebit：单格/多格/零旗已知雷前提，保留扣数、线索编号与图引用，文本与 HTML 同源。
+const debitWriter=View.createProofWriter({N,clues:[{cell:0,value:2}],target});
+const singleBefore=Array(25).fill(-1);singleBefore[0]=0;singleBefore[1]=1;
+const singleDebit=debitWriter.card({number:1,before:singleBefore,describe:r=>({title:'扣除来源',
+  text:r.clueDebit({clue:0,value:2,known:[1],unknown:[5,6]})})});
+const singlePlain=singleDebit.text.replace(/<[^>]*>/g,'');
+const singleLetter=singleDebit.opts.letters.get(1);
+assert(singleLetter&&singleLetter!=='A');
+assert(singlePlain.includes(singleLetter+'是盘面已知雷'));
+assert(!singlePlain.includes('合计占'));
+assert(singlePlain.includes('恰有 1 颗雷'));
+assert.deepEqual([...singleDebit.opts.clueBadges],[[0,'①']]);
+assert(singleDebit.references.singles.includes(1));
+assert.equal(singleDebit.opts.regionColors.get(5),'blue');
+assert.equal(singleDebit.opts.regionColors.get(6),'blue');
+const singleProof={N,rows:['2F...','.....','.....','.....','.....'],facts:singleBefore,
+  clues:[{cell:0,value:2}],target,displayFacts:new Map()};
+const singleHtml=debitWriter.html(singleProof,[singleDebit]),singleText=debitWriter.text([singleDebit]);
+assert(singleHtml.includes(`grid-row:1;grid-column:2"><span class="pbadge">${singleLetter}</span>⚑`),
+  '单个已知雷必须把字母标在对应旗格上');
+assert(singleHtml.replace(/<[^>]*>/g,'').includes(singleLetter+'是盘面已知雷'));
+assert(singleText.includes(singleLetter+'是盘面已知雷'));
+const multiWriter=View.createProofWriter({N,clues:[{cell:0,value:3}],target});
+const multiBefore=Array(25).fill(-1);multiBefore[0]=0;multiBefore[1]=1;multiBefore[5]=1;
+const multiDebit=multiWriter.card({number:1,before:multiBefore,describe:r=>({title:'扣除来源',
+  text:r.clueDebit({clue:0,value:3,known:[1,5],unknown:[6]})})});
+const multiPlain=multiDebit.text.replace(/<[^>]*>/g,'');
+const multiLetter=multiDebit.opts.letters.get(6);
+assert(multiPlain.includes('已知雷'));
+assert(!multiPlain.includes('合计占'));
+assert(multiLetter&&multiPlain.includes(multiLetter+'有雷'));
+assert(multiDebit.references.groups.some(g=>g.length===2&&g.includes(1)&&g.includes(5)));
+assert.equal(multiDebit.opts.regionColors.get(1),multiDebit.opts.regionColors.get(5));
+assert.deepEqual([...multiDebit.opts.clueBadges],[[0,'①']]);
+const multiProof={N,rows:['3F...','F....','.....','.....','.....'],facts:multiBefore,
+  clues:[{cell:0,value:3}],target,displayFacts:new Map()};
+const multiHtml=multiWriter.html(multiProof,[multiDebit]),multiText=multiWriter.text([multiDebit]);
+assert(multiHtml.replace(/<[^>]*>/g,'').includes(multiPlain));
+assert(multiText.includes(multiPlain));
+const zeroBefore=Array(25).fill(-1);zeroBefore[0]=0;
+const zeroDebit=debitWriter.card({number:2,before:zeroBefore,describe:r=>({title:'扣除来源',
+  text:r.clueDebit({clue:0,value:2,known:[],derived:[],assumed:[],unknown:[1,5,6]})})});
+const zeroPlain=zeroDebit.text.replace(/<[^>]*>/g,'');
+assert(!zeroPlain.includes('已知雷'));
+assert(!zeroPlain.includes('合计占'));
+assert(zeroPlain.includes('恰有 2 颗雷'));
+assert.deepEqual([...zeroDebit.opts.clueBadges],[[0,'①']]);
+assert.deepEqual(zeroDebit.references.groups,[[1,5,6]]);
+assert.equal(zeroDebit.opts.letters.size,0);
+const zeroProof={N,rows:['2...','.....','.....','.....','.....'],facts:zeroBefore,
+  clues:[{cell:0,value:2}],target,displayFacts:new Map()};
+const zeroHtml=debitWriter.html(zeroProof,[zeroDebit]),zeroText=debitWriter.text([zeroDebit]);
+assert(zeroHtml.replace(/<[^>]*>/g,'').includes(zeroPlain));
+assert(zeroText.includes(zeroPlain));
+assert(!/[\u0001\u0002]|undefined|NaN/.test(singleHtml+singleText+multiHtml+multiText+zeroHtml+zeroText));
+console.log('PASS: clueDebit 单格/多格/零旗文字自然，扣数与线索编号保留，单格已知雷图引用正确，HTML/文本同源');

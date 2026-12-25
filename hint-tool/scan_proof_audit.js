@@ -9,6 +9,7 @@
  */
 
 const P = require('./prover.js');
+const { wallStepImplicationDependencies } = require('./proof_search.js');
 const crypto = require('node:crypto');
 const Certificate = require('./proof_certificate.js');
 const { inspectWeightedCapacity } = require('./proof_algebra_view.js');
@@ -1709,6 +1710,17 @@ function auditProof(input, result) {
 
   for (const record of records) {
     const { name, step, rule, traceEntry } = record;
+    const wallRelations = step.kind === 'derive' &&
+      (name === 'wall-chain' || name === 'wall-unit') && traceEntry.before
+      ? wallStepImplicationDependencies(proof, traceEntry.before, step) : [];
+    const implication = IMPLICATION_OPERATORS.has(name) ||
+      name.startsWith('implication.') || claimsHaveImplication(traceEntry) ||
+      wallRelations.length > 0;
+    if (implication) {
+      operatorAudit.implicationOps.push(name);
+      flags.push(`implication:${name}`);
+      unmet.add('avoidImplications');
+    }
     if(readableRecords.has(record)){
       flags.push('checked-readable-relation:'+name);
       continue;
@@ -1737,14 +1749,6 @@ function auditProof(input, result) {
       operatorAudit.hiddenEnumerationOps.push(name);
       flags.push(`hidden-enumeration:${name}`);
       continue;
-    }
-
-    const implication = IMPLICATION_OPERATORS.has(name) ||
-      name.startsWith('implication.') || claimsHaveImplication(traceEntry);
-    if (implication) {
-      operatorAudit.implicationOps.push(name);
-      flags.push(`implication:${name}`);
-      unmet.add('avoidImplications');
     }
 
     const attention =

@@ -32,6 +32,95 @@
     avoidImplications: true,
   });
 
+  // Shared structured [W] dependency analysis for the selector and audit.
+  // wall-chain reads the parent Core reading API directly; wall-unit keeps
+  // the actual wallCardPlan structure path. Complete visible enumeration is
+  // not an implication.
+  function isWallImplicationFact(fact) {
+    if (!fact || !Array.isArray(fact.cells)) return false;
+    if (fact.kind === 'same') return true;
+    if (fact.kind !== 'exclude' || !Number.isInteger(fact.mask)) return false;
+    return fact.mask > 0 && fact.mask < (2 ** fact.cells.length) - 1;
+  }
+  function wallStepImplicationDependencies(proof, before, step) {
+    if (!proof || !before || !step || step.kind !== 'derive' || !step.rule) return [];
+    const rule = step.rule;
+    if (rule.type === 'wall-chain') {
+      const reading = Core.inspectWallChainReading(proof, before, rule);
+      if (!reading) return [];
+      return (reading.implications || []).map(item => ({
+        op: item.step,
+        source: item.source,
+        ...(item.clue !== undefined ? { clue: item.clue } : {}),
+        fact: item.fact,
+      }));
+    }
+    if (rule.type === 'wall-unit') {
+      // wallCardPlan is null when the readable/enumeration view renders the
+      // step. Those complete visible forms are not implications.
+      const plan = Certificate.wallCardPlan(proof, before, step);
+      if (!Array.isArray(plan)) return [];
+      return plan.filter(card => isWallImplicationFact(card.fact))
+        .map(card => ({ source: 'wall-unit', reason: card.reason?.kind || null, fact: card.fact }));
+    }
+    return [];
+  }
+
+  function proofWallImplicationDependencies(proof) {
+    if (!proof || typeof proof !== 'object') return [];
+    let checked;
+    try { checked = verifyProof(proof); } catch (_) { return []; }
+    if (!checked?.ok) return [];
+    const dependencies = [];
+    const visit = trace => {
+      for (const entry of trace?.steps || []) {
+        const step = entry?.step;
+        if (step?.kind === 'derive' &&
+            (step.rule?.type === 'wall-chain' || step.rule?.type === 'wall-unit')) {
+          for (const item of wallStepImplicationDependencies(proof, entry.before, step))
+            dependencies.push({ ...item, rule: step.rule.type, index: entry.index });
+        }
+        for (const child of entry?.children || []) if (child?.trace) visit(child.trace);
+      }
+      for (const child of trace?.children || []) if (child?.trace) visit(child.trace);
+    };
+    visit(checked.trace);
+    return dependencies;
+  }
+
+  const WALL_PREFERENCE_UNMET_MESSAGE = '当前偏好下暂无满足要求的证明';
+  function wallPreferenceUnmetResult() {
+    return {
+      ok: false,
+      error: WALL_PREFERENCE_UNMET_MESSAGE,
+      code: 'proof-preference-unmet',
+      unmet: ['avoidImplications'],
+      alternatives: [],
+    };
+  }
+  function enforceWallImplicationPreference(result, options) {
+    if (!options || !options.preferences ||
+        options.preferences.avoidImplications !== true) return result;
+    if (!result || result.ok !== true || !result.proof) return result;
+    const hadAlternatives = Array.isArray(result.alternatives);
+    const candidates = [
+      { method: result.method, proof: result.proof },
+      ...(hadAlternatives ? result.alternatives : []),
+    ].filter(item => item && item.proof && typeof item.proof === 'object');
+    const clean = candidates.filter(item =>
+      proofWallImplicationDependencies(item.proof).length === 0);
+    if (!clean.length) return wallPreferenceUnmetResult();
+    const chosen = clean[0];
+    const alternatives = clean.slice(1);
+    return {
+      ...result,
+      ok: true,
+      proof: chosen.proof,
+      ...(chosen.method !== undefined ? { method: chosen.method } : {}),
+      ...(hadAlternatives ? { alternatives } : {}),
+    };
+  }
+
   // Normalize explicit selection preferences. forceEnumeration and
   // forceRefutation are mutually exclusive; if a caller supplies both true,
   // forceEnumeration wins deterministically. forceEnumeration never disables
@@ -254,11 +343,13 @@
   function proveHint(input, options = {}) {
     const localRules=['p','e','snake'].filter(key=>input[key]===true||
       (input.evidence||[]).some(ev=>ev.kind===key||ev[key]===true));
-    if(localRules.length)return proveUnifiedHint(input,{...options,avoidRefutation:true,maxDepth:0});
-    if((input.evidence||[]).some(ev=>ev.kind==='balance'))
-      return proveUnifiedHint(input,{...options,avoidRefutation:true,maxDepth:0});
-    if(options.atomicOnly)return proveUnifiedHint(input,options);
-    return searchProof(input, false, options.alternatives === true, options.preferences || null);
+    let result;
+    if(localRules.length)result=proveUnifiedHint(input,{...options,avoidRefutation:true,maxDepth:0});
+    else if((input.evidence||[]).some(ev=>ev.kind==='balance'))
+      result=proveUnifiedHint(input,{...options,avoidRefutation:true,maxDepth:0});
+    else if(options.atomicOnly)result=proveUnifiedHint(input,options);
+    else result=searchProof(input, false, options.alternatives === true, options.preferences || null);
+    return enforceWallImplicationPreference(result, options);
   }
 
   function proveUnifiedHint(input,options={}) {
@@ -340,6 +431,7 @@
     const requested = normalizePreferences(proofPreferences);
     if (requested?.forceRefutation) requested.avoidRefutation = false;
     const preferenceSnapshot = requested || comparedPreferences;
+    const strictWallPreference = requested?.avoidImplications === true;
     const tStart = Date.now();
     const N = input.N, n = N * N;
     const rows = Array.isArray(input.rows) ? input.rows.slice() : String(input.rows).trim().split(/\r?\n/);
@@ -391,7 +483,7 @@
     function argumentCost(node){
       if(!argumentCosts.has(node)){
         const checked=verifyProof({...ctx,facts:Array.from(facts),version:node.finish?2:1,mode:node.direct?'direct':'refutation',root:node});
-        const style={arithmetic:false,implication:false};
+        const style={arithmetic:false,implication:false,wallImplication:false};
         function walk(trace){
           for(const e of trace?.steps||[]){
             if(e.step.op==='bool.count-combination'){
@@ -407,6 +499,12 @@
               // 多组线索/搭档名额沿共享格连续扣减，属于“很多加减”。
               // 单次总量扣减是特例，不在此标记；focus 步只取一颗锚点，按单次定格处理。
               style.arithmetic=true;
+            }
+            if(preferenceSnapshot.avoidImplications&&e.step.kind==='derive'&&
+                (e.step.rule?.type==='wall-chain'||e.step.rule?.type==='wall-unit')&&
+                wallStepImplicationDependencies(ctx,e.before,e.step).length){
+              style.implication=true;
+              style.wallImplication=true;
             }
             for(const child of e.children||[])walk(child.trace);
           }
@@ -1439,7 +1537,8 @@
       const effort=argumentCost(node),style=displayTraits.get(node);
       const traits={avoidArithmetic:style?.arithmetic,avoidRefutation:refutation,avoidCases:cost.branches>lemmas||enumerates(node),avoidAttention:attention,
         avoidImplications:preferenceSnapshot.avoidImplications&&(style?.implication||style?.['slot-cover']||usesImplications(node))};
-      return {node,unmet:preferenceKeys.filter(k=>preferenceSnapshot[k]&&traits[k]),cost,effort,excludesPath};
+      return {node,unmet:preferenceKeys.filter(k=>preferenceSnapshot[k]&&traits[k]),cost,effort,excludesPath,
+        wallImplication:preferenceSnapshot.avoidImplications===true&&style?.wallImplication===true};
     }
     function compareMethods(a,b){
       return a.unmet.length-b.unmet.length||Number(a.unmet.includes('avoidCases'))-Number(b.unmet.includes('avoidCases'))||
@@ -1479,11 +1578,14 @@
       const choices = [...new Set(pool.filter(Boolean))].map(pruneCandidate).filter(node => !requested?.forceRefutation || !node.direct &&
         node.assume?.cell === target.cell && node.assume.val === rootAssume.val).map(node => ({ node, ...methodTraits(node) }))
         .sort(compareMethods);
+      const selectable = strictWallPreference
+        ? choices.filter(choice => !choice.wallImplication) : choices;
       let selected = false;
-      for (const choice of choices) {
+      for (const choice of selectable) {
         if (!certify(choice.node, 1).verified) continue;
         root = choice.node; selected = true; break;
       }
+      if (strictWallPreference && !selected) return wallPreferenceUnmetResult();
       if (requested?.forceRefutation && !selected) return unifiedFallback('强制反证：本次搜索未找到可校验的反证证明。可关闭“强制使用反证法”后尝试其他证法。');
       if (alternatives) considered.push(...pool.filter(Boolean));
     }
@@ -1566,6 +1668,7 @@
       if(seen.has(label))return;
       const candidate = certify(node, 1);
       if (!candidate.verified) return;
+      if (strictWallPreference && proofWallImplicationDependencies(candidate).length) return;
       const cost = nodeComplexity(ctx, facts, node, true, true);
       const shortRefutation = !node.direct && !cost.branches && cost.steps <= Math.max(6, nodeComplexity(ctx, facts, root, true, true).steps);
       if (requested && candidate.selection.unmet.length > proof.selection.unmet.length && !['小线索枚举与无三连占位','局部雷位枚举'].includes(label)) return;
@@ -1685,5 +1788,5 @@
     }
   }
 
-  return { proveHint, hasOneStepProof, proveUnifiedHint };
+  return { proveHint, hasOneStepProof, proveUnifiedHint, wallStepImplicationDependencies };
 });

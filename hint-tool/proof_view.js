@@ -618,13 +618,16 @@
       clueDebit({clue,value,known=[],derived=[],assumed=[],unknown,items}) {
         const all=[...known,...derived,...assumed];
         if(new Set(all).size!==all.length||unknown.some(c=>all.includes(c)))throw new Error('线索扣数来源重复或与未定格重叠');
+        const named=(cells,text)=>cells.length===1?`${r.cell(cells[0])}${text}`:`${r.group(cells)}${text}`;
         const parts=[];
-        if(known.length)parts.push(`盘面已知雷${known.map(r.cell).join('、')}`);
-        if(derived.length)parts.push(`此前推出的雷${derived.map(r.cell).join('、')}`);
-        if(assumed.length)parts.push(`本分支条件${assumed.map(c=>r.cell(c)+'有雷').join('、')}`);
+        if(known.length)parts.push(named(known,'是盘面已知雷'));
+        if(derived.length)parts.push(named(derived,'是此前推出的雷'));
+        if(assumed.length)parts.push(assumed.length===1?`本分支条件下${r.cell(assumed[0])}有雷`:
+          `本分支条件下${r.group(assumed)}有雷`);
         const need=value-all.length;
         const fact={cells:unknown,side:'exact',value:need};
-        return `由${r.clue(clue)}（数值 ${value}），${parts.length?parts.join('，')+`合计占 ${all.length} 颗雷，扣除后`:''}${r.count(fact)}。`;
+        const lead=parts.length?parts.join('，')+(parts.length===1?'，扣除后':`，合计占 ${all.length} 颗雷，扣除后`):'';
+        return `由${r.clue(clue)}（数值 ${value}），${lead}${r.count(fact)}。`;
       },
       deductCount({source,whole,parts,result,formula=false,compact=false,reasons=[],capSource,partSource}) {
         if(!formula&&parts.length===1&&result.cells.length) {
