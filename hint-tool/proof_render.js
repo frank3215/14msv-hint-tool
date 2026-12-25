@@ -2695,12 +2695,15 @@ const {xs,ps,reason} = best;
     }catch(_){return null;}
   }
 
-  function readableCountRelay(proof){
+  function readableCountRelay(proof, input){
     if(proof?.version!==1||proof.mode!=='direct')return null;
     try{
       const checked=Certificate.verifyProof(proof);
-      return checked.ok?CountRelayView?.render(proof,checked.trace):null;
-    }catch(_){return null;}
+      return checked.ok?CountRelayView?.render(proof,checked.trace,input===undefined?undefined:{input}):null;
+    }catch(error){
+      if(input!==undefined&&error?.inputBinding===true)throw error;
+      return null;
+    }
   }
 
   function readableCrossDisjointGroups(proof){
@@ -2738,7 +2741,7 @@ const {xs,ps,reason} = best;
     }
     const noNeighbor=readableNoMineNeighbor(proof);
     if(noNeighbor)return noNeighbor.html;
-    const relay=readableCountRelay(proof);
+    const relay=readableCountRelay(proof,input);
     if(relay)return relay.html;
     const zeroPairs=readableZeroPairs(proof);
     if(zeroPairs)return zeroPairs.html;
@@ -2869,7 +2872,7 @@ const {xs,ps,reason} = best;
     }
     const noNeighbor=readableNoMineNeighbor(proof);
     if(noNeighbor)return noNeighbor.text;
-    const relay=readableCountRelay(proof);
+    const relay=readableCountRelay(proof,input);
     if(relay)return relay.text;
     const zeroPairs=readableZeroPairs(proof);
     if(zeroPairs)return zeroPairs.text;
