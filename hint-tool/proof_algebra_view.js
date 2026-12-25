@@ -1149,6 +1149,10 @@
       }
       if(proof.cancellation===true){
         try{
+          const readable=ColorDifferenceView?.renderChain(proof,trace);
+          if(readable)return {writer:readable.writer,cards:readable.cards};
+        }catch(_){} // Other N chains retain their own checked presentation.
+        try{
           const readable=NZeroPairsView?.render(proof,trace);
           if(readable)return {writer:readable.writer,cards:readable.cards};
         }catch(_){} // Other N chains retain their own checked presentation.
