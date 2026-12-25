@@ -5,7 +5,7 @@ for(const cell of [0,1,2,3,4,5]){
   const value=Number(cell!==3),r=P.proveHint({N:5,rows,evidence,target:{cell,value}});
   assert(r.ok,r.error);const p=r.proof,s=p.root.steps[0];assert.equal(p.mode,'direct');assert.equal(s.op,'bool.unique-intersection');
   assert.deepEqual(P.proofComplexity(p),{steps:1,branches:0});assert.equal(s.claims.length,6);
-  assert.equal((P.renderProofHtml(p).match(/data-proof-title/g)||[]).length,1);
+  assert.equal((P.renderProofHtml(p,{N:5,rows,evidence,target:{cell,value}}).match(/data-proof-title/g)||[]).length,1);
   for(const mutate of [q=>q.root.steps[0].premises.pop(),q=>q.root.steps[0].args.val^=1,q=>q.root.steps[0].claims[0].prop.body.val^=1]){
     const bad=structuredClone(p);mutate(bad);assert(!P.verifyProof(bad).ok);
   }

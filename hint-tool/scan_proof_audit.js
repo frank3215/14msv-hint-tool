@@ -46,10 +46,11 @@ const CrossDisjointGroupsView = require('./proof_cross_disjoint_groups_view.js')
 const LiarSourceChainView = require('./proof_liar_source_chain_view.js');
 const BalanceSourceChainView = require('./proof_balance_source_chain_view.js');
 const WeightedGroupBoundsView = require('./proof_weighted_group_bounds_view.js');
+const UniqueIntersectionChainView = require('./proof_unique_intersection_chain_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 34;
+const CARD_METRIC_RENDERER_VERSION = 35;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -463,7 +464,7 @@ function measureRenderedCards(proof, options = {}) {
   let renderError = null;
   if (html == null) {
     try {
-      html = P.renderProofHtml(proof);
+      html = P.renderProofHtml(proof, options.input);
     } catch (error) {
       renderError = error && error.message ? error.message : String(error);
     }
@@ -1001,13 +1002,14 @@ function auditProof(input, result) {
   let proofText = '';
   let renderError = null;
   try {
-    proofText = P.renderProofText(proof);
+    proofText = P.renderProofText(proof, input);
   } catch (error) {
     renderError = error && error.message ? error.message : String(error);
   }
   let cardMetric = cachedCardMetric(selected.check, proof);
   if (!cardMetric) {
     cardMetric = measureRenderedCards(proof, {
+      input,
       proofText: renderError === null ? proofText : null,
     });
   }
@@ -1030,6 +1032,23 @@ function auditProof(input, result) {
   // Approve only the checked relation that has a matching readable view.
   // No operator name alone exempts a proof from the evidence/text audit.
   const readableRecords=new Set();
+  if(proof.version===2&&proof.mode==='direct'&&proof.root?.direct===true&&
+      trace.steps.length===1&&records.length===1&&records[0].traceEntry?.index===0){
+    try{
+      const shown=UniqueIntersectionChainView.renderChain(proof,trace,{input});
+      const cards=Array.isArray(shown?.cards)?shown.cards:[];
+      const covered=cards.flatMap(card=>Array.isArray(card.recordIndices)?card.recordIndices:[]);
+      const items=Array.isArray(shown?.items)?shown.items:[];
+      if(cards.length===1&&
+          Array.isArray(shown.recordIndices)&&shown.recordIndices.length===1&&shown.recordIndices[0]===0&&
+          covered.length===1&&covered[0]===0&&
+          items.length===1&&items[0]?.entry?.index===0&&
+          Array.isArray(items[0].entries)&&items[0].entries.length===1&&
+          items[0].entries[0]?.index===0&&items[0].card===cards[0]&&
+          shown.analysis?.cardCount===1&&shown.analysis?.inputBound===true)
+        readableRecords.add(records[0]);
+    }catch(_){} // Only a complete single-record [0] explanation grants this check.
+  }
   if(proof.liar===true&&proof.mode==='direct'){
     try{
       const shown=LiarSourceChainView.render(proof,trace);

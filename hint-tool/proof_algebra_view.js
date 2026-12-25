@@ -2,12 +2,12 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
-      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'),require('./proof_conn_reach_group_view.js'),require('./proof_cancellation_zero_fill_view.js'),require('./proof_outside_neighbor_cover_view.js'),require('./proof_weighted_side_comparison_view.js'),require('./proof_balance_count_view.js'),require('./proof_conn_capacity_partition_view.js'),require('./proof_balance_line_fill_view.js'),require('./proof_x_overlap_tight_view.js'),require('./proof_balance_parity_view.js'),require('./proof_domino_partner_exclusion_view.js'),require('./proof_domino_known_mine_contact_view.js'),require('./proof_n_zero_pairs_view.js'),require('./proof_balance_equal_line_floor_view.js'),require('./proof_balance_difference_fill_view.js'),require('./proof_p_arc_saturation_view.js'),require('./proof_domino_partner_exclusion_chain_view.js'),require('./proof_connected_small_region_view.js'),require('./proof_eye_visible_relation_view.js'),require('./proof_mine_neighbor_cover_chain_view.js'),require('./proof_no_mine_neighbor_view.js'),require('./proof_connected_region_bounds_view.js'),require('./proof_snake_separator_chain_view.js'),require('./proof_p_segment_groups_view.js'),require('./proof_liar_source_chain_view.js'),require('./proof_balance_source_chain_view.js'),require('./proof_weighted_group_bounds_view.js'));
+      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'),require('./proof_conn_reach_group_view.js'),require('./proof_cancellation_zero_fill_view.js'),require('./proof_outside_neighbor_cover_view.js'),require('./proof_weighted_side_comparison_view.js'),require('./proof_balance_count_view.js'),require('./proof_conn_capacity_partition_view.js'),require('./proof_balance_line_fill_view.js'),require('./proof_x_overlap_tight_view.js'),require('./proof_balance_parity_view.js'),require('./proof_domino_partner_exclusion_view.js'),require('./proof_domino_known_mine_contact_view.js'),require('./proof_n_zero_pairs_view.js'),require('./proof_balance_equal_line_floor_view.js'),require('./proof_balance_difference_fill_view.js'),require('./proof_p_arc_saturation_view.js'),require('./proof_domino_partner_exclusion_chain_view.js'),require('./proof_connected_small_region_view.js'),require('./proof_eye_visible_relation_view.js'),require('./proof_mine_neighbor_cover_chain_view.js'),require('./proof_no_mine_neighbor_view.js'),require('./proof_connected_region_bounds_view.js'),require('./proof_snake_separator_chain_view.js'),require('./proof_p_segment_groups_view.js'),require('./proof_liar_source_chain_view.js'),require('./proof_balance_source_chain_view.js'),require('./proof_weighted_group_bounds_view.js'),require('./proof_unique_intersection_chain_view.js'));
   } else {
     root.HintProofAlgebraView = factory(root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules,
-      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView,root.HintProofConnReachGroupView,root.HintProofCancellationZeroFillView,root.HintProofOutsideNeighborCoverView,root.HintProofWeightedSideComparisonView,root.HintProofBalanceCountView,root.HintConnCapacityPartitionView,root.HintProofBalanceLineFillView,root.HintProofXOverlapTightView,root.HintProofBalanceParityView,root.HintProofDominoPartnerExclusionView,root.HintProofDominoKnownMineContactView,root.HintProofNZeroPairsView,root.HintProofBalanceEqualLineFloorView,root.HintProofBalanceDifferenceFillView,root.HintProofPArcSaturationView,root.HintProofDominoPartnerExclusionChainView,root.HintProofConnectedSmallRegionView,root.HintProofEyeVisibleRelationView,root.HintProofMineNeighborCoverChainView,root.HintProofNoMineNeighborView,root.HintProofConnectedRegionBoundsView,root.HintProofSnakeSeparatorChainView,root.HintProofPSegmentGroupsView,root.HintProofLiarSourceChainView,root.HintProofBalanceSourceChainView,root.HintProofWeightedGroupBoundsView);
+      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView,root.HintProofConnReachGroupView,root.HintProofCancellationZeroFillView,root.HintProofOutsideNeighborCoverView,root.HintProofWeightedSideComparisonView,root.HintProofBalanceCountView,root.HintConnCapacityPartitionView,root.HintProofBalanceLineFillView,root.HintProofXOverlapTightView,root.HintProofBalanceParityView,root.HintProofDominoPartnerExclusionView,root.HintProofDominoKnownMineContactView,root.HintProofNZeroPairsView,root.HintProofBalanceEqualLineFloorView,root.HintProofBalanceDifferenceFillView,root.HintProofPArcSaturationView,root.HintProofDominoPartnerExclusionChainView,root.HintProofConnectedSmallRegionView,root.HintProofEyeVisibleRelationView,root.HintProofMineNeighborCoverChainView,root.HintProofNoMineNeighborView,root.HintProofConnectedRegionBoundsView,root.HintProofSnakeSeparatorChainView,root.HintProofPSegmentGroupsView,root.HintProofLiarSourceChainView,root.HintProofBalanceSourceChainView,root.HintProofWeightedGroupBoundsView,root.HintProofUniqueIntersectionChainView);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView,ConnReachGroupView,CancellationZeroFillView,OutsideNeighborCoverView,WeightedSideComparisonView,BalanceCountView,ConnCapacityPartitionView,BalanceLineFillView,XOverlapTightView,BalanceParityView,DominoPartnerExclusionView,DominoKnownMineContactView,NZeroPairsView,BalanceEqualLineFloorView,BalanceDifferenceFillView,PArcSaturationView,DominoPartnerExclusionChainView,ConnectedSmallRegionView,EyeVisibleRelationView,MineNeighborCoverChainView,NoMineNeighborView,ConnectedRegionBoundsView,SnakeSeparatorChainView,PSegmentGroupsView,LiarSourceChainView,BalanceSourceChainView,WeightedGroupBoundsView) {
+})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView,ConnReachGroupView,CancellationZeroFillView,OutsideNeighborCoverView,WeightedSideComparisonView,BalanceCountView,ConnCapacityPartitionView,BalanceLineFillView,XOverlapTightView,BalanceParityView,DominoPartnerExclusionView,DominoKnownMineContactView,NZeroPairsView,BalanceEqualLineFloorView,BalanceDifferenceFillView,PArcSaturationView,DominoPartnerExclusionChainView,ConnectedSmallRegionView,EyeVisibleRelationView,MineNeighborCoverChainView,NoMineNeighborView,ConnectedRegionBoundsView,SnakeSeparatorChainView,PSegmentGroupsView,LiarSourceChainView,BalanceSourceChainView,WeightedGroupBoundsView,UniqueIntersectionChainView) {
   'use strict';
   const { MINE, SAFE, cellsName, valText, adjacentClues, sameCells } = Core;
   const {
@@ -1114,7 +1114,7 @@
     return { writer, cards };
   }
 
-  function unifiedProofCards(proof) {
+  function unifiedProofCards(proof, input) {
     if (!proof || proof.version !== 2) throw new Error('不支持的证明版本');
     const checked = (Certificate.inspectProof || Certificate.verifyProof)(proof);
     const trace = checked.trace;
@@ -1133,6 +1133,16 @@
       }
     }
     if(proof.mode==='direct'&&trace.steps.every(entry=>!entry.children?.length)){
+      if(proof.root?.steps?.some(step=>step.op==='bool.unique-intersection')){
+        if(!input)throw new Error('唯一交集图卡需要该轮原始提示 input，以核对最小证据');
+        const readable=UniqueIntersectionChainView?.renderChain(proof,trace,{input});
+        const covered=readable?.cards?.flatMap(card=>Array.isArray(card.recordIndices)?card.recordIndices:[]);
+        if(readable?.cards.length===1&&covered?.length===1&&covered[0]===0&&
+            readable.recordIndices?.length===1&&readable.recordIndices[0]===0&&
+            readable.analysis?.inputBound===true)
+          return {writer:readable.writer,cards:readable.cards};
+        throw new Error('唯一交集图卡未完整覆盖该轮原始提示');
+      }
       for(const view of [SnakeSeparatorChainView,ConnectedRegionBoundsView,ConnectedSmallRegionView,EyeVisibleRelationView,MineNeighborCoverChainView,NoMineNeighborView]){
         try{
           const readable=view?.render(proof,trace);
@@ -1242,16 +1252,16 @@
     }).join('');
   }
 
-  function renderUnifiedProofHtml(proof) {
-    const { writer, cards } = unifiedProofCards(proof);
+  function renderUnifiedProofHtml(proof, input) {
+    const { writer, cards } = unifiedProofCards(proof, input);
     const result = `目标必${proof.target.value ? '为雷' : '为空'}。`;
     const body = checkedCardsHtml(proof, writer, cards);
     return `<div class="phtml"><div class="ptheorem">定理：${result}</div>${body}` +
       `<div class="pconclude">${proof.mode === 'direct' ? '综上，' : '反设不成立，因此'}${result}</div></div>`;
   }
 
-  function renderUnifiedProofText(proof) {
-    const { writer, cards } = unifiedProofCards(proof);
+  function renderUnifiedProofText(proof, input) {
+    const { writer, cards } = unifiedProofCards(proof, input);
     const result = `目标必${proof.target.value ? '为雷' : '为空'}。`;
     return `定理：${result}\n${writer.text(cards)}\n${proof.mode === 'direct' ? '综上，' : '反设不成立，因此'}${result}`;
   }

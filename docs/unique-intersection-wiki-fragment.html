@@ -1,0 +1,108 @@
+<!-- 唯一交集 Wiki 正文片段；目录项与作用域样式已并入 proof-wiki.html，无独立目录或字号覆盖。 -->
+<article id="unique-intersection" class="unique-intersection-wiki" aria-labelledby="unique-intersection-title">
+  <div class="kicker">[V] 普通计数 · 唯一交集</div>
+  <h2 id="unique-intersection-title">唯一空格或唯一雷必在共同格</h2>
+
+  <p>普通数字表示周围八格中共有几颗雷。图中的“?”表示尚未确定的未知格，“空”表示已经翻开的已知安全格；推理后带底色写出的“雷”“空”才是新结论。</p>
+  <p>下面的完整三乘三小盘里，中间一行两边都是 <strong>1</strong>，上方三格未定，其余六格都已知为空。蓝括线两格属于左边的 1，橙括线两格属于右边的 1。<strong>全盘只有 1 颗雷时，上方中格是什么？全盘有 2 颗雷时又是什么？</strong></p>
+
+  <h3>总雷数为 1 时，上方中格是雷</h3>
+  <figure class="figure">
+    <div class="uiw-pair">
+      <div class="uiw-panel">
+        <div class="uiw-panel-title">推理前</div>
+        <div class="uiw-board-shell">
+          <span class="uiw-bracket uiw-bracket-blue" aria-hidden="true"></span>
+          <span class="uiw-bracket uiw-bracket-orange" aria-hidden="true"></span>
+          <div class="mini-board uiw-board" role="img" aria-label="总雷数为一的推理前小盘。上方三格都是未定的问号；蓝括线覆盖上方左格与上方中格，橙括线覆盖上方中格与上方右格，上方中格另有金色圈。中间一行是数字一、已知空、数字一；下方一行全是已知空。">
+            <span class="uiw-unknown">?</span>
+            <span class="uiw-unknown uiw-common">?</span>
+            <span class="uiw-unknown">?</span>
+            <span class="uiw-clue">1</span>
+            <span class="uiw-safe">空</span>
+            <span class="uiw-clue">1</span>
+            <span class="uiw-safe">空</span>
+            <span class="uiw-safe">空</span>
+            <span class="uiw-safe">空</span>
+          </div>
+        </div>
+      </div>
+      <div class="uiw-arrow" aria-hidden="true">→</div>
+      <div class="uiw-panel">
+        <div class="uiw-panel-title">推理后</div>
+        <div class="uiw-board-shell">
+          <span class="uiw-bracket uiw-bracket-blue" aria-hidden="true"></span>
+          <span class="uiw-bracket uiw-bracket-orange" aria-hidden="true"></span>
+          <div class="mini-board uiw-board" role="img" aria-label="总雷数为一的推理后小盘。共有的上方中格推出为雷，上方左格和上方右格推出为空；其余数字一和已知空保持不变。">
+            <span class="uiw-derived-empty">空</span>
+            <span class="uiw-derived-mine uiw-common">雷</span>
+            <span class="uiw-derived-empty">空</span>
+            <span class="uiw-clue">1</span>
+            <span class="uiw-safe">空</span>
+            <span class="uiw-clue">1</span>
+            <span class="uiw-safe">空</span>
+            <span class="uiw-safe">空</span>
+            <span class="uiw-safe">空</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <p>全盘只有一颗雷，其余六格都已知为空，所以上方三格中恰有一颗雷。左边 1 看到的蓝括线两格中恰有一颗雷，右边 1 看到的橙括线两格中也恰有一颗雷。上方三格只有这一颗雷，两边必须含的是同一颗，因此它只能落在两组共有的上方中格：<strong>上方中格是雷，上方左格和上方右格都是空</strong>。</p>
+
+  <h3>总雷数为 2 时，上方中格是空</h3>
+  <figure class="figure">
+    <div class="uiw-pair">
+      <div class="uiw-panel">
+        <div class="uiw-panel-title">推理前</div>
+        <div class="uiw-board-shell">
+          <span class="uiw-bracket uiw-bracket-blue" aria-hidden="true"></span>
+          <span class="uiw-bracket uiw-bracket-orange" aria-hidden="true"></span>
+          <div class="mini-board uiw-board" role="img" aria-label="总雷数为二的推理前小盘。上方三格都是未定的问号；蓝括线覆盖上方左格与上方中格，橙括线覆盖上方中格与上方右格，上方中格另有金色圈。中间一行是数字一、已知空、数字一；下方一行全是已知空。">
+            <span class="uiw-unknown">?</span>
+            <span class="uiw-unknown uiw-common">?</span>
+            <span class="uiw-unknown">?</span>
+            <span class="uiw-clue">1</span>
+            <span class="uiw-safe">空</span>
+            <span class="uiw-clue">1</span>
+            <span class="uiw-safe">空</span>
+            <span class="uiw-safe">空</span>
+            <span class="uiw-safe">空</span>
+          </div>
+        </div>
+      </div>
+      <div class="uiw-arrow" aria-hidden="true">→</div>
+      <div class="uiw-panel">
+        <div class="uiw-panel-title">推理后</div>
+        <div class="uiw-board-shell">
+          <span class="uiw-bracket uiw-bracket-blue" aria-hidden="true"></span>
+          <span class="uiw-bracket uiw-bracket-orange" aria-hidden="true"></span>
+          <div class="mini-board uiw-board" role="img" aria-label="总雷数为二的推理后小盘。共有的上方中格推出为空，上方左格和上方右格推出为雷；其余数字一和已知空保持不变。">
+            <span class="uiw-derived-mine">雷</span>
+            <span class="uiw-derived-empty uiw-common">空</span>
+            <span class="uiw-derived-mine">雷</span>
+            <span class="uiw-clue">1</span>
+            <span class="uiw-safe">空</span>
+            <span class="uiw-clue">1</span>
+            <span class="uiw-safe">空</span>
+            <span class="uiw-safe">空</span>
+            <span class="uiw-safe">空</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </figure>
+  <p>全盘有两颗雷，其余六格都已知为空，所以上方三格中恰有两颗雷，只剩一处空。左边 1 的蓝括线两格中恰有一颗雷，因此其中恰有一处空；右边 1 的橙括线两格中也恰有一颗雷，因此其中也恰有一处空。上方三格只有这一处空，两边必须含的是同一处，因此它只能落在两组共有的上方中格：<strong>上方中格是空，上方左格和上方右格都是雷</strong>。</p>
+
+  <div class="legend-row" aria-label="图例">
+    <span><i class="uiw-key uiw-key-blue" aria-hidden="true"></i>蓝括线：左边数字 1 看到的两格</span>
+    <span><i class="uiw-key uiw-key-orange" aria-hidden="true"></i>橙括线：右边数字 1 看到的两格</span>
+    <span><i class="uiw-key uiw-key-common" aria-hidden="true"></i>金色高亮：两组共有格</span>
+  </div>
+
+  <h3>格组更多、共同格不止一格时仍成立</h3>
+  <p>一般地，一个较大格组中已知只有唯一的一颗雷（或唯一的一个空），而多个较小格组都在它内，每个小组都至少含有一颗雷（或至少含有一个空）。大组里这样的目标只出现一次，所有小组必定包含的其实是同一颗雷（或同一个空）；它必须同时属于每个小组，因此落在各小组的共同部分。</p>
+  <p>唯一雷落在共同部分时，外面的格全为空；唯一空落在共同部分时，外面的格全为雷。共同部分只有一格时，这一格本身就是那一处唯一；共同部分有多格时，只能确定它在共同部分中，不能逐格判断。</p>
+  <p>小组的数量、大小、形状和重叠方式都可以改变，盘面大小也不受三乘三限制。上面两例只借助两条数字线索和全盘总数，分别展示唯一雷和唯一空。</p>
+  <p class="rule"><strong>通用结论：</strong>大组里唯一的一颗雷或唯一的一个空，必须在每个必定包含它的组内，因此落在这些组的共同部分；唯一雷在其中则外面全空；唯一空在其中则外面全雷。共同部分只有一格时，这一格本身就是那一处唯一；共同部分有多格时，只能确定它在共同部分之中。</p>
+</article>

@@ -931,14 +931,15 @@
 <script id="proofLiarSourceChainViewScript" src="proof_liar_source_chain_view.js?v=1"></script>
 <script id="proofBalanceSourceChainViewScript" src="proof_balance_source_chain_view.js?v=2"></script>
 <script id="proofWeightedGroupBoundsViewScript" src="proof_weighted_group_bounds_view.js?v=3"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=163"></script>
+<script id="proofUniqueIntersectionChainViewScript" src="proof_unique_intersection_chain_view.js?v=1"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=165"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofTripleFillGroupsViewScript" src="proof_triple_fill_groups_view.js?v=1"></script>
 <script id="proofConnGateSingleViewScript" src="proof_conn_gate_single_view.js?v=1"></script>
 <script id="proofClueOverlapUnitViewScript" src="proof_clue_overlap_unit_view.js?v=2"></script>
 <script id="proofCountRelayViewScript" src="proof_count_relay_view.js?v=1"></script>
 <script id="proofCrossDisjointGroupsViewScript" src="proof_cross_disjoint_groups_view.js?v=1"></script>
-<script id="proofRenderScript" src="proof_render.js?v=107"></script>
+<script id="proofRenderScript" src="proof_render.js?v=108"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
 <script id="proofMainScript" src="prover.js?v=76"></script>
 <script src="replay.js?v=14"></script>
@@ -2480,6 +2481,7 @@
     ['proofXOverlapTightViewScript', () => typeof window.HintProofXOverlapTightView?.render === 'function'],
     ['proofConnGateSingleViewScript', () => typeof window.HintConnGateSingleView?.render === 'function'],
     ['proofClueOverlapUnitViewScript', () => typeof window.HintProofClueOverlapUnitView?.render === 'function'],
+    ['proofUniqueIntersectionChainViewScript', () => typeof window.HintProofUniqueIntersectionChainView?.renderChain === 'function'],
     ...['Search', 'AlgebraView', 'LiarView', 'Render']
       .map(name => ['proof' + name + 'Script', () => !!window['HintProof' + name]]),
     ['proofPropertiesScript',()=>typeof window.HintProperties?.search==='function'],
@@ -2851,9 +2853,14 @@
     if (!current()) return null;
     const t0 = Date.now();
     let res;
+    const proofInputs = new Map();
     try {
-      const prove = value => prover.proveHint({ N, rows, evidence: info.evidence, multi: info.multi, liar: info.liar, wall: info.wall, p: info.p === true, e: info.e === true, snake: info.snake === true, balance: info.balance === true, cancellation: info.cancellation === true, coloring: info.coloring || 'checker', cross: info.cross === true, reach: Number.isInteger(info.reach) ? info.reach : 2, domino: info.domino === true, target: { cell: info.ti, value } },
-        { alternatives: true, preferences: { ...proofPreferences } });
+      const prove = value => {
+        const input = structuredClone({ N, rows, evidence: info.evidence, multi: info.multi, liar: info.liar, wall: info.wall, p: info.p === true, e: info.e === true, snake: info.snake === true, balance: info.balance === true, cancellation: info.cancellation === true, coloring: info.coloring || 'checker', cross: info.cross === true, reach: Number.isInteger(info.reach) ? info.reach : 2, domino: info.domino === true, target: { cell: info.ti, value } });
+        proofInputs.set(value, input);
+        return prover.proveHint(structuredClone(input),
+          { alternatives: true, preferences: { ...proofPreferences } });
+      };
       if (info.targetVal === 0 || info.targetVal === 1) res = prove(info.targetVal);
       else {
         const mine = prove(1);
@@ -2865,8 +2872,8 @@
       }
     } catch (e) { res = { ok: false, error: String(e.message || e) }; }
     const elapsed = Date.now() - t0, proof = res.proof;
-    const proofHtml = p => prover.renderProofHtml(p) +
-      `<details class="proof-debug"><summary>调试：旧版纯文字坐标证明（无图）</summary><pre>${escapeHtml(prover.renderProofText(p))}</pre></details>`;
+    const proofHtml = p => prover.renderProofHtml(p, proofInputs.get(p.target.value)) +
+      `<details class="proof-debug"><summary>调试：旧版纯文字坐标证明（无图）</summary><pre>${escapeHtml(prover.renderProofText(p, proofInputs.get(p.target.value)))}</pre></details>`;
     const fitProofEquations = root => {
       root.querySelectorAll('.peq-body').forEach(el => {
         const box = el.closest('.peq');

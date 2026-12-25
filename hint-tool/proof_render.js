@@ -2711,9 +2711,9 @@ const {xs,ps,reason} = best;
     }catch(_){return null;}
   }
 
-  function renderProofHtml(proof) {
+  function renderProofHtml(proof, input) {
     if (proof && Object.prototype.hasOwnProperty.call(proof, 'version') && proof.version !== 1) {
-      return AlgebraView.renderUnifiedProofHtml(proof);
+      return AlgebraView.renderUnifiedProofHtml(proof, input);
     }
     const noNeighbor=readableNoMineNeighbor(proof);
     if(noNeighbor)return noNeighbor.html;
@@ -2829,9 +2829,9 @@ const {xs,ps,reason} = best;
   }
 
   // ---------- legacy coordinate-only text proof (debugging aid) ----------
-  function renderProofText(proof) {
+  function renderProofText(proof, input) {
     if (proof && Object.prototype.hasOwnProperty.call(proof, 'version') && proof.version !== 1) {
-      return AlgebraView.renderUnifiedProofText(proof);
+      return AlgebraView.renderUnifiedProofText(proof, input);
     }
     const noNeighbor=readableNoMineNeighbor(proof);
     if(noNeighbor)return noNeighbor.text;

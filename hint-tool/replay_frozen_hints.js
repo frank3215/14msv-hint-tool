@@ -323,7 +323,7 @@ async function replayOneRecord(record, context) {
   if (proof !== null) {
     const textStarted = performance.now();
     try {
-      text = P.renderProofText(structuredClone(proof));
+      text = P.renderProofText(structuredClone(proof), input);
       if (typeof text !== 'string') {
         textRenderInvalid = true;
         addError(errors, 'P.renderProofText 未返回字符串');
@@ -343,7 +343,7 @@ async function replayOneRecord(record, context) {
   if (proof !== null) {
     const htmlStarted = performance.now();
     try {
-      html = P.renderProofHtml(structuredClone(proof));
+      html = P.renderProofHtml(structuredClone(proof), input);
       if (typeof html !== 'string') {
         htmlRenderInvalid = true;
         addError(errors, 'P.renderProofHtml 未返回字符串');

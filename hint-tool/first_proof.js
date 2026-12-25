@@ -9,13 +9,14 @@ async function main(args){
   const file=args[0],result=/\.json$/i.test(file)?JSON.parse(await fs.readFile(file,'utf8')):await firstHint(file);
   const board=boardFromFirstHint(result),{evidence}=result.firstHint;
   const {rows,target,multi,liar,wall,domino,cancellation,coloring,cross,crossShape,reach,snake,total:evidenceTotal}=board;
-  const total=evidenceTotal ?? result.board.total ?? null;
-  const r=P.proveHint({N:rows.length,rows,target,evidence,total,multi,liar,wall,domino,cancellation,coloring,cross,crossShape,reach,snake},{alternatives:true,
+  const total=evidenceTotal ?? null;
+  const input={N:rows.length,rows,target,evidence,total,multi,liar,wall,domino,cancellation,coloring,cross,crossShape,reach,snake};
+  const r=P.proveHint(structuredClone(input),{alternatives:true,
     preferences:{avoidRefutation:true,avoidArithmetic:true,avoidCases:true,avoidImplications:true,avoidAttention:true}});
   if(!r.ok)throw Error(r.error||'引擎未找到证明');
   const checked=P.verifyProof(r.proof);
   if(!checked.ok)throw Error(checked.errors.join('；'));
-  console.log(JSON.stringify({...result,proof:{method:r.method,mode:r.proof.mode,text:P.renderProofText(r.proof),
+  console.log(JSON.stringify({...result,proof:{method:r.method,mode:r.proof.mode,text:P.renderProofText(r.proof,input),
     steps:r.proof.root?.steps||r.proof.steps}},null,2));
 }
 if(require.main===module)main(process.argv.slice(2)).catch(err=>{console.error(err.message);process.exitCode=1;});
