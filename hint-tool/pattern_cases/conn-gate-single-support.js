@@ -10,7 +10,8 @@ const Engine = require('../engine');
 const P = require('../prover');
 const View = require('../proof_conn_gate_single_view');
 
-const BANNED = /假设|反证|分类|矛盾|名额|容量|份雷|计数扣减|联立|枚举|坐标|切口|若|undefined|NaN|\u0001|\u0002/;
+const BANNED = /假设|反证|分类|矛盾|名额|容量|份雷|计数扣减|联立|枚举|坐标|切口|遮住|若|undefined|NaN|\u0001|\u0002/;
+const ROUTE_BANNED = /假设|反证|分类|矛盾|名额|容量|份雷|计数扣减|联立|枚举|坐标|切口|窄口|遮住|挡住|移除|若|undefined|NaN|\u0001|\u0002/;
 const MAX_CARD_TEXT_CHARS = 240;
 const plain = value => String(value).replace(/<[^>]*>/g, '');
 
@@ -194,10 +195,14 @@ function assertWitnessCard(card, page) {
     if (witness.kind === 'known') {
       assert(shownByCard(card, witness.a) && shownByCard(card, witness.b),
         '已知雷见证必须标出实际使用的两面旗');
-      assert(plain(card.text).includes('被已知空格隔开，没有绕路'),
-        'known 见证正文应收口为“被已知空格隔开，没有绕路”');
+      assert(plain(card.text).includes('连接路线都经过'),
+        'known 见证正文应正向说明每条连接路线都要经过这组格');
+      assert(plain(card.text).includes('没有绕开通路'),
+        'known 见证正文应说明其余可走格没有绕开通路');
       assert(plain(card.text).includes('雷路必经这组格'),
         'known 见证正文应直证雷路必经该组');
+      assert(!plain(card.text).includes('遮住'),
+        'known 见证正文不能再使用遮住措辞');
     } else if (witness.kind === 'clue') {
       assert(card.references.clues.includes(witness.clue.cell) &&
         card.opts.clueBadges.has(witness.clue.cell),
@@ -353,11 +358,198 @@ function assertPaginatedCards(name, board, checked, rendered, expected = {}) {
 }
 
 function assertCards(fixture, board, checked, rendered) {
-  assert.equal(rendered.cards.length, 2, '≤3 个全 known 见证应仍为两卡');
-  return assertPaginatedCards(fixture.id, board, checked, rendered, {
-    cardCount: 2,
-    cardTitles: fixture.cardTitles,
+  const cards = rendered.cards;
+  const analysis = rendered.analysis;
+  const route = analysis.route;
+  const target = board.target.cell;
+  const quota = board.clues[0];
+  assert.equal(analysis.mode, 'route', '原盘与推广应自动选择路线表示');
+  assert(route && typeof route === 'object', '路线表示必须带独立路线分析');
+  assert.equal(cards.length, 2, '路线表示应恰为路线卡和结论卡两张');
+  assert.equal(analysis.cardCount, cards.length, '分析的卡数必须等于实际卡数');
+  assert.deepEqual(cards.map(card => plain(card.title)), fixture.cardTitles,
+    `${fixture.id}: 路线卡片标题不符`);
+  const expected = fixture.expectedShape.route;
+  assert.equal(route.flags.length, expected.flags, '路线结构必须有两面已知旗');
+  assert.equal(route.blueSize, expected.blueSize, '蓝区未定格数不符');
+  assert.equal(route.blue.length, route.blueSize, '蓝区格数必须一致');
+  assert.equal(route.clueFlags, expected.clueFlags, '线索周围已有旗数不符');
+  assert.equal(route.cap, expected.cap, '线索剩余雷数不符');
+  assert.equal(route.path.length, route.blueSize + 2, '路线应经过两面旗和全部蓝区格');
+  assert.equal(new Set(route.path).size, route.path.length, '路线格不能重复');
+  assert.deepEqual(sorted([route.path[0], route.path.at(-1)]), sorted(route.flags),
+    '路线两端必须是两面已知旗');
+  assert.deepEqual(sorted(route.path.slice(1, -1)), route.blue,
+    '路线内部必须恰好是蓝区未定格');
+  assert(Array.isArray(route.throughPath) && route.throughPath.length >= 3,
+    '必须给出经过A的代表路线');
+  assert.equal(new Set(route.throughPath).size, route.throughPath.length,
+    '经过A的代表路线不能重复格');
+  assert.deepEqual(sorted([route.throughPath[0], route.throughPath.at(-1)]),
+    sorted(route.flags), '经过A的代表路线两端必须是两面已知旗');
+  assert(route.throughPath.includes(target),
+    '经过A的代表路线必须包含目标A');
+  const routeAdj = Core.buildAdj(board.rows.length);
+  for (let index = 1; index < route.throughPath.length; index++)
+    assert(routeAdj[route.throughPath[index - 1]].includes(route.throughPath[index]),
+      '经过A的代表路线必须逐格相邻');
+  assert.equal(route.clue.cell, quota.cell);
+  assert.equal(route.clue.value, quota.value);
+  assert(route.avoidingPaths >= 1, '必须存在经过蓝区的连接路线');
+  assert(route.throughAPaths >= 1, '必须存在经过A的连接路线');
+  assert(route.budgets.graphWork === View.ROUTE_BUDGETS.graphWork &&
+    route.budgets.pathNodes === View.ROUTE_BUDGETS.pathNodes,
+  '路线搜索必须使用独立预算');
+  assert(route.budgets.graphUsed <= route.budgets.graphWork &&
+    route.budgets.pathUsed <= route.budgets.pathNodes,
+  '路线搜索不能超出预算');
+
+  const [routeCard, finalCard] = cards;
+  assert.deepEqual(Array.from(routeCard.before), Array.from(checked.trace.steps[0].before));
+  assert.deepEqual(Array.from(routeCard.after), Array.from(checked.trace.steps[0].before));
+  assert.deepEqual(Array.from(finalCard.before), Array.from(checked.trace.steps[0].before));
+  assert.deepEqual(Array.from(finalCard.after), Array.from(checked.trace.steps[0].after));
+  assert.equal(routeCard.before[target], Core.UNK);
+  assert.equal(routeCard.after[target], Core.UNK);
+  assert.equal(finalCard.before[target], Core.UNK);
+  assert.equal(finalCard.after[target], Core.MINE);
+
+  for (const card of cards) {
+    assert.deepEqual(sorted(card.references.clues), [quota.cell],
+      '路线卡必须且只能引用授权线索');
+    assert(card.opts.clueBadges.has(quota.cell), '路线卡缺少线索编号');
+    assert.deepEqual(card.references.groups, [route.blue],
+      '路线卡必须只引用蓝区格组');
+    assert.deepEqual(sorted(card.references.singles), [target],
+      '路线卡只能给目标单格标字母');
+    assert.deepEqual(sorted(Array.from(card.opts.regionColors.keys())), route.blue,
+      '路线卡只能染蓝区格');
+    assert([...card.opts.regionColors.values()].every(color => color === 'blue'),
+      '蓝区必须统一染成蓝色');
+    assert.deepEqual(card.opts.routeSets, [
+      sorted([...route.flags, ...route.blue]),
+      sorted(route.throughPath),
+    ], '路线图必须标出蓝区路线和经过A的代表路线');
+    assert.deepEqual(card.opts.routePaths, [
+      { id: 'detour', color: '#4ea3ff', cells: route.path },
+      { id: 'through-a', color: '#ff9f43', cells: route.throughPath },
+    ], '路线图必须画出完整蓝绕路和经过A的短橙路');
+    assert.equal(card.opts.letters.get(target), 'A', '目标必须固定显示为A');
+    assert.equal(card.opts.letters.size, 1, '路线图只应出现目标单格字母A');
+    assert.equal(card.figureCaption,
+      '可走路线：蓝线是绕路，橙线是经过A的一条路线。');
+    assertCardCoverage(card);
+    for (const content of [card.title, card.text, card.figureCaption])
+      assert.doesNotMatch(plain(content), ROUTE_BANNED,
+        '路线卡含有禁用措辞或坐标');
+    assert(!/[?？]\s*$/.test(plain(card.title)), '标题必须直接写结论');
+    const textLength = plain(card.text).length;
+    assert(textLength <= MAX_CARD_TEXT_CHARS,
+      `${fixture.id}: 第 ${card.number} 张卡正文 ${textLength} 字，超过 ${MAX_CARD_TEXT_CHARS}`);
+  }
+
+  const fullText = plain(rendered.text);
+  assert(fullText.includes('连接两面旗的雷路'), '正文必须直接说明连接雷路');
+  assert(fullText.includes('所有雷横、竖、斜相邻都连成一片'),
+    '第一卡必须直接说明 [C] 的八邻连通规则');
+  assert(fullText.includes('或走遍蓝区'),
+    '正文必须正向说明经过A或走遍蓝区');
+  assert(fullText.includes('沿蓝线连接两面旗，需要依次走过蓝区全部' +
+    `${route.blueSize}格，中间没有跳过其中一格的连线`),
+  '路线卡必须说明蓝线路线依次走过全部蓝区格且没有跳过连线');
+  assert(fullText.includes('线索 ①'), '正文应显示授权线索编号');
+  assert(fullText.includes('A是雷'), '结论卡必须写A是雷');
+  if (route.clueFlags === 0) {
+    assert(fullText.includes('线索 ①周围没有已知雷'));
+    assert(!fullText.includes('0面旗'));
+  } else {
+    assert(fullText.includes(`线索 ①周围已有${route.clueFlags}面旗`));
+  }
+  assert(fullText.includes(`读数是${route.clue.value}`));
+  assert(fullText.includes(`蓝区恰有${route.cap}颗雷`));
+  assert(fullText.includes(`${route.blueSize}个未定格`));
+  assert(fullText.includes(`这${route.blueSize}个未定格不能全是雷`));
+  assert(fullText.includes(
+    '所以完整走过蓝区全部格的这条路线不能全是雷'));
+  assert(!fullText.includes('经过蓝区的路线不能全是雷'),
+    '不能把只经过蓝区部分格的雷路一并排除');
+  assert(!fullText.includes('经过蓝区的路线不能全雷'),
+    '不能把只经过蓝区部分格的雷路一并排除');
+  assert(fullText.includes('因此连接雷路经过A，A是雷'));
+  assert.doesNotMatch(fullText, ROUTE_BANNED);
+  assert.doesNotMatch(rendered.html, ROUTE_BANNED);
+  assert(!/每个窄口|窄口|遮住|挡住|移除|名额|容量|扣减|联立/.test(fullText),
+    '路线卡不能退回窄口、格组扣减或遮住措辞');
+  assert(rendered.html.includes('href="proof-wiki.html#conn-gate-quota"'),
+    '正文应保留共享 Wiki 链接');
+  assert(rendered.html.includes('>雷路</a>'), 'Wiki 链接文字应为雷路');
+  assert(rendered.html.includes('class="proute"'), '路径图应显示路线颜色');
+  assert(rendered.html.includes('#4ea3ff') && rendered.html.includes('#ff9f43'),
+    '路径图应使用蓝、橙两种路线颜色');
+  const detourSegments =
+    (rendered.html.match(/class="proute-seg" data-route-path="detour"/g) || []).length;
+  const throughSegments =
+    (rendered.html.match(/class="proute-seg" data-route-path="through-a"/g) || []).length;
+  assert.equal(detourSegments, (route.path.length - 1) * 2,
+    '两张卡都应画出完整蓝绕路的实际连线');
+  assert.equal(throughSegments, (route.throughPath.length - 1) * 2,
+    '两张卡都应画出经过A的代表路线实际连线');
+  assert(rendered.html.includes('class="proute-content"'),
+    '路线卡必须把格内文字与标记置于连线之上');
+  assert(rendered.html.includes('z-index:4') && rendered.html.includes('z-index:6'),
+    '路线连线应位于格内文字和标记之下');
+  assert(rendered.html.includes('pfig-caption'), '路径图应带路线图例');
+  for (let number = 1; number <= cards.length; number++)
+    assert(rendered.html.includes(`data-proof-number="${number}"`),
+      `HTML 缺少第 ${number} 张卡的编号`);
+  assert.match(rendered.html, /class="pfig"/);
+  return cards.map(cardMetrics);
+}
+
+function assertRouteRejections(proof, checked, rendered) {
+  const info = View.analyze(proof, checked.trace);
+  assert(info, '路线视图基础分析失败');
+  const route = View.analyzeRoute(proof, info);
+  assert(route, '路线视图未识别路线结构');
+  const mutateInfo = (message, mutate) => {
+    const bad = structuredClone(info);
+    bad.before = Array.from(bad.before);
+    mutate(bad);
+    assert.equal(View.analyzeRoute(proof, bad), null, message);
+  };
+  mutateInfo('蓝区一格改为已知空格后路线前提不成立', bad => {
+    bad.before[route.blue[0]] = Core.SAFE;
   });
+  mutateInfo('蓝区一格改为已知雷后路线前提不成立', bad => {
+    bad.before[route.blue[0]] = Core.MINE;
+  });
+  mutateInfo('盘面出现额外未定格后路线前提不成立', bad => {
+    const extra = bad.before.findIndex((value, cell) =>
+      value === Core.SAFE && !proof.clues.some(clue => clue.cell === cell));
+    assert(extra >= 0);
+    bad.before[extra] = Core.UNK;
+  });
+  mutateInfo('线索剩余雷数等于蓝区格数后路线前提不成立', bad => {
+    bad.quotaCap = route.blueSize;
+  });
+  mutateInfo('线索已有旗数被改写后路线前提不成立', bad => {
+    bad.quotaM += 1;
+  });
+  mutateInfo('目标改为已知旗后路线前提不成立', bad => {
+    bad.target = route.flags[0];
+  });
+  mutateInfo('目标移入蓝区后路线前提不成立', bad => {
+    bad.target = route.blue[0];
+  });
+
+  const badProof = structuredClone(proof);
+  const badTrace = structuredClone(checked.trace);
+  badProof.root.steps[0].rule.quotaU =
+    badProof.root.steps[0].rule.quotaU.slice(0, -1);
+  badTrace.steps[0].step = structuredClone(badProof.root.steps[0]);
+  assert.equal(View.render(badProof, badTrace), null,
+    '配额线索未知邻格被删去后路线视图必须返回 null');
+  assert(rendered.analysis.route, '原路线渲染仍应保留分析结果');
 }
 
 function assertStrictRejections(proof, checked) {
@@ -484,9 +676,13 @@ function checkSample(name, fixture) {
   assertMathematicallyNecessary(board);
 
   const started = performance.now();
-  const found = P.proveHint(publicInput(board));
+  const input = publicInput(board);
+  const inputBefore = structuredClone(input);
+  const found = P.proveHint(input);
   const searchMs = Math.round(performance.now() - started);
   assert(found.ok, `${name}: 默认 P.proveHint 失败：${found.error}`);
+  assert.deepEqual(input, inputBefore,
+    '生产搜索不得改写输入、evidence 或其顺序');
   const proof = found.proof;
   const checked = P.verifyProof(proof);
   assert(checked.ok, checked.errors.join('；'));
@@ -515,11 +711,19 @@ function checkSample(name, fixture) {
 
   const rendered = View.render(proof, checked.trace);
   assert(rendered, `${name}: 独立单线索窄口视图未识别默认证明`);
+  assert.equal(P.renderProofText(proof), rendered.text,
+    '公共文本渲染应与路线视图一致');
+  assert.equal(P.renderProofHtml(proof), rendered.html,
+    '公共 HTML 渲染应与路线视图一致');
   const metrics = assertCards(fixture, board, checked, rendered);
   assertStrictRejections(proof, checked);
+  assertRouteRejections(proof, checked, rendered);
   const threshold = assertThresholdParticipates(board, fixture);
 
   console.log(`C-gate-single ${name}: ${entry.step.rule.gates.length} gates; ` +
+    `route blue=${rendered.analysis.route.blueSize}, ` +
+    `flags=${rendered.analysis.route.flags.length}, ` +
+    `cap=${rendered.analysis.route.cap}; ` +
     `${searchMs} ms; public replay ok; ${rendered.cards.length} cards; ` +
     `strict witness and trace ok; ${formatMetrics(metrics)}`);
   return { proof, checked, rendered, searchMs, threshold };
@@ -551,6 +755,9 @@ function checkMixedProductionWitnesses() {
     '既有盘应覆盖多格独有残组的染色');
   const rendered = View.render(result.proof, checked.trace);
   assert(rendered, '视图未识别混合见证的单线索 conn-gate-quota');
+  assert.equal(rendered.analysis.mode, 'gate',
+    '混合见证盘不属于简洁路线边界，应继续原视图');
+  assert.equal(rendered.analysis.route, null);
   const known = rule.gates.filter(gate => gate.witness.kind === 'known').length;
   const special = rule.gates.filter(gate => gate.witness.kind !== 'known').length;
   const expectedCards = 1 + special + Math.ceil(known / 3);
@@ -576,9 +783,12 @@ function checkMixedProductionWitnesses() {
 }
 
 function checkKnownPagination() {
+  // 这是原四 known 盘的额外未知格变体：首行 cell 0 由已知安全 `?`
+  // 改为路线外未定格 `.`，因此不再满足“全部未知格恰为 A∪U”的路线边界，
+  // 用于保留原 gate View 的 3+1 见证分页回归。原盘见 checkFourKnownRoute。
   const board = {
     rows: [
-      '???F.?',
+      '.??F.?',
       '???.?F',
       '???.4.',
       '????.?',
@@ -610,6 +820,9 @@ function checkKnownPagination() {
 
   const rendered = View.render(proof, checked.trace);
   assert(rendered, '视图未识别 6×6 四个 known 窄口的默认证明');
+  assert.equal(rendered.analysis.mode, 'gate',
+    '多出一个路线外未定格的四窄口盘应继续原视图');
+  assert.equal(rendered.analysis.route, null);
   const metrics = assertPaginatedCards('four-known', board, checked, rendered, {
     cardCount: 3,
   });
@@ -621,6 +834,60 @@ function checkKnownPagination() {
   assert.equal(plain(rendered.cards[2].title), 'A是雷');
   assert(plain(rendered.cards[2].text).includes('前2张卡已经说明'));
   console.log(`PASS four-known pagination · 3+1 witness cards + final · ` +
+    formatMetrics(metrics));
+  return { rendered, metrics };
+}
+
+function checkFourKnownRoute() {
+  const board = {
+    rows: [
+      '???F.?',
+      '???.?F',
+      '???.4.',
+      '????.?',
+      '??????',
+      '??????',
+    ],
+    conn: true,
+    clues: [{ cell: 16, value: 4 }],
+    evidence: [
+      { kind: 'clue', cell: 16, value: 4 },
+      { kind: 'conn' },
+    ],
+    target: { cell: 4, value: 1 },
+  };
+  const result = P.proveHint(publicInput(board));
+  assert(result.ok, '6×6 四蓝格路线盘默认证明失败：' + result.error);
+  const proof = result.proof;
+  const checked = P.verifyProof(proof);
+  assert(checked.ok, checked.errors.join('；'));
+  const rule = checked.trace.steps[0].step.rule;
+  assert.equal(rule.type, 'conn-gate-quota');
+  assert.equal(rule.cap, 3);
+  assert.equal(rule.gates.length, 4);
+  assert(rule.gates.every(gate => gate.witness.kind === 'known'),
+    '6×6 四蓝格原盘应保留四个 known 见证');
+  const rendered = View.render(proof, checked.trace);
+  assert(rendered, '视图未识别 6×6 四蓝格路线盘的默认证明');
+  assert.equal(rendered.analysis.mode, 'route',
+    '四蓝格路线盘应由同一路线视图自动识别');
+  const route = rendered.analysis.route;
+  assert.equal(route.blueSize, 4);
+  assert.equal(route.clueFlags, 1);
+  assert.equal(route.cap, 3);
+  assert.equal(rendered.cards.length, 2);
+  assert.deepEqual(rendered.cards.map(card => plain(card.title)),
+    ['连接雷路经过A，或走遍蓝区', 'A是雷']);
+  const fullText = plain(rendered.text);
+  assert(fullText.includes('或走遍蓝区'));
+  assert(fullText.includes('线索 ①周围已有1面旗'));
+  assert(fullText.includes('蓝区恰有3颗雷'));
+  assert(fullText.includes('4个未定格'));
+  assert(fullText.includes('这4个未定格不能全是雷'));
+  assert(fullText.includes('所以完整走过蓝区全部格的这条路线不能全是雷'));
+  assert.doesNotMatch(fullText, ROUTE_BANNED);
+  const metrics = rendered.cards.map(cardMetrics);
+  console.log(`PASS four-known route · 4 blue cells + 2 cards · ` +
     formatMetrics(metrics));
   return { rendered, metrics };
 }
@@ -687,8 +954,9 @@ function main() {
   const second = checkSample('c-gate-single-promoted', promoted);
   checkMixedProductionWitnesses();
   checkKnownPagination();
+  checkFourKnownRoute();
   checkMultiQuotaRejected();
-  console.log('PASS conn-gate-single-view · 原盘 + 真推广 + 见证分页 + 见证类型 + 多配额拒绝');
+  console.log('PASS conn-gate-single-view · 原盘 + 真推广 + 路线表示 + 见证分页 + 见证类型 + 多配额拒绝');
   return { first, second };
 }
 
@@ -699,6 +967,7 @@ module.exports = {
   checkSample,
   checkMixedProductionWitnesses,
   checkKnownPagination,
+  checkFourKnownRoute,
   checkMultiQuotaRejected,
   find,
   main,

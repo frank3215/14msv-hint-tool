@@ -20,13 +20,15 @@
     module.exports = factory(require('./engine.js'), require('./proof_core.js'),
       require('./proof_view.js'), require('./proof_certificate.js'),
       require('./proof_weighted_group_bounds.js'),
-      require('./proof_unique_intersection_chain_view.js'));
+      require('./proof_unique_intersection_chain_view.js'),
+      require('./proof_composition.js'));
   else
     root.HintProofWeightedGroupBoundsView = factory(root.HintEngine,
       root.HintProofCore, root.HintProofView, root.HintProofCertificate,
-      root.HintProofWeightedGroupBounds, root.HintProofUniqueIntersectionChainView);
+      root.HintProofWeightedGroupBounds, root.HintProofUniqueIntersectionChainView,
+      root.HintProofComposition);
 })(typeof self !== 'undefined' ? self : this,
-function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) {
+function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, Composition) {
   'use strict';
 
   const OP = GroupBounds.OPERATOR;
@@ -39,8 +41,13 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
     'liar', 'wall', 'cancellation', 'cross', 'p', 'e', 'snake',
     'domino', 'quad', 'triple', 'conn', 'outside', 'balance',
   ]);
-  const BANNED = /名额|容量|份雷|联立|反证|反设|假设|分类|枚举|矛盾|搜索|重格|轻格|点数|坐标|undefined|NaN|\u0001|\u0002/u;
+  const BANNED = /名额|容量|份雷|联立|反证|反设|假设|分类|枚举|矛盾|搜索|轻格|点数|坐标|undefined|NaN|\u0001|\u0002/u;
   const ARITHMETIC = /[=+×÷−≤≥]/u;
+  const withoutWeightMark = value =>
+    String(value).replace(/(^|[^0-9零一二三四五六七八九十])×2/gu, '$1');
+  const NEW_WEIGHT_KINDS = new Set([
+    'empty-heavy', 'light-source', 'light-upper',
+  ]);
 
   const fail = message => {
     throw new Error('M 均匀组图卡：' + message);
@@ -67,6 +74,15 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
         fail('原 proof 的类型、原型、数组字段或属性描述符不符合完整证书');
       fail(message);
     }
+  }
+  function compositionGuard() {
+    if (Composition && typeof Composition.uniqueIntersection === 'function')
+      return Composition;
+    const globalRoot = typeof self !== 'undefined' ? self :
+      (typeof globalThis !== 'undefined' ? globalThis : null);
+    const candidate = globalRoot?.HintProofComposition;
+    return candidate && typeof candidate.uniqueIntersection === 'function'
+      ? candidate : null;
   }
   const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
   const plain = value => value !== null &&
@@ -329,24 +345,40 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
     return added;
   }
 
-  function classifyGroupBounds(info, premises, step, N) {
-    if (info.knownScore !== 0) fail('简单图卡不接受线索旁已有旗的计次');
-    const claim = countBody(step.claims[0].prop);
-    if (!claim || claim.cells.join(',') !== info.group.join(','))
+  function classifyGroupBounds(info, premises, step, context, entry) {
+    const claims = step.claims.map(claim => countBody(claim.prop));
+    if (claims.some(claim => !claim ||
+        claim.cells.join(',') !== info.group.join(',')))
       fail('结论格组不是本步推出的同组格');
+    const N = context.N;
     const weightOf = cells => cells.map(cell => weightAt(N, cell));
     const group = info.group, rest = info.rest;
+    const around = Core.buildAdj(N)[info.clue.cell] || [];
+    const knownFlags = around
+      .filter(cell => entry.before[cell] === MINE)
+      .map(cell => ({ cell, weight: weightAt(N, cell) }))
+      .sort((a, b) => a.cell - b.cell);
+    const knownScore = knownFlags.reduce((sum, flag) => sum + flag.weight, 0);
+    if (knownScore !== info.knownScore)
+      fail('已知旗计次与独立分析不一致');
+    const base = {
+      group, rest, weight: info.weight, residual: info.residual,
+      knownFlags, clueReading: info.clue.value, knownScore,
+      minGroup: info.minGroup, maxGroup: info.maxGroup,
+      lowerRest: info.lowerRest, upperRest: info.upperRest,
+    };
+    const oldClaim = claims.length === 1 ? claims[0] : null;
 
-    // A. No premise: one-count rest cells cap how much a heavy group can
-    // contribute, and one more heavy mine exceeds the reading.
-    if (!premises.length) {
-      if (info.weight !== 2 || weightOf(rest).some(weight => weight !== 1))
-        fail('无前提步骤只接受“重格组加计一次余格”的相邻夹定');
+    // A. Old no-premise squeeze/upper-heavy family, unchanged when it applies.
+    if (!premises.length && info.knownScore === 0 && info.weight === 2 &&
+        weightOf(rest).every(weight => weight === 1)) {
+      if (!oldClaim) fail('无前提步骤只接受一条结论');
+      const claim = oldClaim;
       if (claim.side === 'max' && claim.value === info.maxGroup &&
           claim.value > 0 && claim.value < group.length &&
           2 * (claim.value + 1) > info.residual)
         return {
-          kind: 'upper-heavy', group, rest, weight: 2, count: claim.value,
+          ...base, kind: 'upper-heavy', count: claim.value,
         };
       if (claim.side !== 'exact' || info.minGroup !== info.maxGroup ||
           claim.value !== info.minGroup)
@@ -359,14 +391,80 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
       if (k < length && highMin <= info.residual)
         fail('多一颗重雷时仍未超过读数');
       return {
-        kind: 'squeeze', group, rest, weight: 2, count: k,
-        lowMax, highMin,
+        ...base, kind: 'squeeze', count: k, lowMax, highMin,
+      };
+    }
+
+    // New 1: heavy group, remaining reading below 2, so the group is empty.
+    if (!premises.length && info.weight === 2 && info.residual < 2) {
+      if (claims.length !== 1) fail('重格组空结论只接受一条结论');
+      const claim = claims[0];
+      if (!['exact', 'max'].includes(claim.side) || claim.value !== 0 ||
+          info.minGroup !== 0 || info.maxGroup !== 0)
+        fail('重格组空结论必须由余下读数不足 2 直接给出');
+      return {
+        ...base, kind: 'empty-heavy', count: 0, claimSide: claim.side,
+        fillable: true,
+      };
+    }
+
+    // New 3: light subgroup, remaining reading 1, so at most one mine.
+    if (!premises.length && info.weight === 1 && info.residual === 1 &&
+        claims.length === 1 && claims[0].side === 'max' &&
+        claims[0].value === 1) {
+      if (info.maxGroup !== 1 || group.length <= 1)
+        fail('余下读数 1 只接受计一次子组的至多一颗结论');
+      return { ...base, kind: 'light-upper', count: 1 };
+    }
+
+    // New 2: after known flags, every remaining unknown cell counts once.
+    if (info.weight === 1 &&
+        weightOf([...group, ...rest]).every(weight => weight === 1)) {
+      if (claims.length < 1 || claims.length > 2)
+        fail('全计一次来源步骤只接受一至两条结论');
+      const sides = new Set();
+      for (const claim of claims) {
+        if (sides.has(claim.side))
+          fail('全计一次来源步骤不得重复同一侧结论');
+        sides.add(claim.side);
+        if (claim.side === 'exact') {
+          if (info.minGroup !== info.maxGroup ||
+              claim.value !== info.minGroup)
+            fail('恰有结论与读数范围不一致');
+        } else if (claim.side === 'min') {
+          if (claim.value !== info.minGroup || claim.value <= 0)
+            fail('至少结论与读数范围不一致');
+        } else {
+          if (claim.value !== info.maxGroup || claim.value >= group.length)
+            fail('至多结论与读数范围不一致');
+        }
+      }
+      if (claims.length === 2 && !(sides.has('min') && sides.has('max')))
+        fail('两条来源结论只能分别写至少和至多');
+      if (claims.length === 2) {
+        const min = claims.find(claim => claim.side === 'min');
+        const max = claims.find(claim => claim.side === 'max');
+        if (min.value >= max.value) fail('来源结论上下界范围无效');
+      }
+      let fillable = false, count = null;
+      if (claims.length === 1 && claims[0].side === 'exact' &&
+          (claims[0].value === 0 || claims[0].value === group.length)) {
+        fillable = true;
+        count = claims[0].value;
+      }
+      return {
+        ...base, kind: 'light-source',
+        claimBodies: claims.map(claim => clone(claim)),
+        fillable, count,
       };
     }
 
     if (premises.length !== 1) fail('简单图卡每步只消费一条当前计数事实');
+    if (!oldClaim) fail('带前提的简单图卡只接受一条结论');
+    if (info.knownScore !== 0) fail('简单图卡不接受线索旁已有旗的计次');
     const premise = premises[0], body = premise.fact;
     if (!body) fail('前提不是普通雷数事实');
+    const claim = oldClaim;
 
     // B. One exact heavy-subgroup fact; uncovered light cells count at most
     // once each, so a heavy group needs at least one mine.
@@ -386,8 +484,8 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
       if (info.residual - maxRest < 1 || info.residual - maxRest > 2)
         fail('至少一颗的步骤必须只差一次计雷');
       return {
-        kind: 'min-heavy', group, heavier: heavy, lighter: light,
-        premiseCount: body.value, maxRest, weight: 2,
+        ...base, kind: 'min-heavy', heavier: heavy, lighter: light,
+        premiseCount: body.value, maxRest,
       };
     }
 
@@ -403,16 +501,16 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
       if (remaining !== 0 && remaining !== group.length)
         fail('恰有前提只能把这一组全填雷或全填空');
       return {
-        kind: 'finish-group', group, covered: rest, premiseSide: 'exact',
+        ...base, kind: 'finish-group', covered: rest, premiseSide: 'exact',
         premiseCount: body.value, count: remaining,
-        mode: remaining === 0 ? 'empty' : 'fill', weight: 1,
+        mode: remaining === 0 ? 'empty' : 'fill',
       };
     }
     if (body.side === 'min' && info.residual === 2 * body.value &&
         claim.value === 0)
       return {
-        kind: 'finish-group', group, covered: rest, premiseSide: 'min',
-        premiseCount: body.value, count: 0, mode: 'empty', weight: 1,
+        ...base, kind: 'finish-group', covered: rest, premiseSide: 'min',
+        premiseCount: body.value, count: 0, mode: 'empty',
       };
     fail('收束步骤的前提只能是恰有，或正好够读数的至少');
   }
@@ -432,8 +530,8 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
     ]) || step.kind !== 'operator' || step.op !== OP ||
         !empty(step.children) || !exactKeys(step.args, ['clue', 'group']) ||
         !Array.isArray(step.premises) || step.premises.length > 1 ||
-        !Array.isArray(step.claims) ||
-        step.claims.length !== 1 ||
+        !Array.isArray(step.claims) || step.claims.length < 1 ||
+        step.claims.length > 2 ||
         entry.provider !== 'composition' || entry.variant !== OP ||
         entry.trust !== 'atomic')
       fail('weighted.group-bounds 步骤形状不合法');
@@ -463,20 +561,56 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
     const info = GroupBounds.analyzeWithPremises(
       ctx, snapshot, step.args, premises);
     if (!info) fail('独立分析没有得到可用范围');
-    const classification = classifyGroupBounds(info, premises, step, context.N);
+    const classification = classifyGroupBounds(
+      info, premises, step, context, entry);
     if (!sameState(entry.after, entry.before))
       fail('计数步骤不能改变格子状态');
+    const oldKinds = new Set([
+      'squeeze', 'upper-heavy', 'min-heavy', 'finish-group',
+    ]);
+    if (oldKinds.has(classification.kind)) {
+      const added = publishClaims(entry, step, published, records, index);
+      if (added.length !== 1 || !added[0].body)
+        fail('本 View 每步只解释一条普通计数结论');
+      const record = added[0];
+      Object.assign(record, classification, {
+        op: OP, clue: step.args.clue, residual: info.residual,
+        premiseRecords: premises.map(item => item.record),
+        premiseFacts: premises.map(item => item.fact),
+        claimKey: record.key, cardNumber: null,
+      });
+      return {
+        record, usedClue: step.args.clue, reads: actualReads,
+      };
+    }
+    const start = records.length;
     const added = publishClaims(entry, step, published, records, index);
-    if (added.length !== 1 || !added[0].body)
-      fail('本 View 每步只解释一条普通计数结论');
-    const record = added[0];
-    Object.assign(record, classification, {
-      op: OP, clue: step.args.clue, residual: info.residual,
+    if (added.length !== step.claims.length)
+      fail('来源步骤没有完整发布全部结论');
+    const wrapper = {
+      ...classification,
+      op: OP,
+      clue: step.args.clue,
+      residual: info.residual,
+      ref: added[0].ref,
+      key: added[0].key,
+      prop: added[0].prop,
+      body: added[0].body,
+      claimRecords: added,
       premiseRecords: premises.map(item => item.record),
-      claimKey: record.key, cardNumber: null,
-    });
+      premiseFacts: premises.map(item => item.fact),
+      claimKey: added[0].key,
+      entry, index, step, cardNumber: null,
+    };
+    for (const claimRecord of added) {
+      claimRecord.stepRecord = wrapper;
+      claimRecord.kind = classification.kind;
+      claimRecord.classification = classification;
+    }
+    records.length = start;
+    records.push(wrapper);
     return {
-      record, usedClue: step.args.clue, reads: actualReads,
+      record: wrapper, usedClue: step.args.clue, reads: actualReads,
     };
   }
 
@@ -574,7 +708,11 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
 
   function readFill(context, entry, step, index, expected, published, records,
     previous) {
-    if (!previous || previous.kind !== 'finish-group')
+    const fillable = previous && (previous.kind === 'finish-group' ||
+      ((previous.kind === 'empty-heavy' || previous.kind === 'light-source') &&
+        previous.fillable === true &&
+        (previous.count === 0 || previous.count === previous.group.length)));
+    if (!fillable)
       fail('填格必须紧接在收束一组格之后');
     const cells = previous.group.slice(), val = previous.count === 0 ? SAFE : MINE;
     const expectedConclusions = cells.map(cell => ({ cell, val }));
@@ -674,17 +812,113 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
     return { fill, after };
   }
 
+  function readUniqueStep(context, entry, step, index, expected, published, records) {
+    if (!exactKeys(step, [
+      'kind', 'op', 'args', 'premises', 'claims', 'children',
+    ]) || step.kind !== 'operator' || step.op !== 'bool.unique-intersection' ||
+        !empty(step.children) || !exactKeys(step.args, ['val']) ||
+        ![SAFE, MINE].includes(step.args.val) ||
+        !Array.isArray(step.premises) || step.premises.length < 2 ||
+        !Array.isArray(step.claims) || !step.claims.length)
+      fail('唯一交集步骤形状不合法');
+    if (entry.provider !== 'composition' ||
+        entry.variant !== 'bool.unique-intersection' ||
+        entry.trust !== 'atomic' || !same(entry.refs, step.premises))
+      fail('唯一交集步骤的提供者或引用记录不合法');
+    const premises = resolvePremises(entry, step, published);
+    const declaredReads = normalizeReads(entry.reads);
+    if (!declaredReads || declaredReads.length)
+      fail('唯一交集步骤不应读取新的盘面格');
+    const facts = premises.map(premise => {
+      const body = premise.fact;
+      if (!body) fail('唯一交集前提不是普通雷数事实');
+      const knownMines = body.cells.filter(cell =>
+        entry.before[cell] === MINE).length;
+      const cells = body.cells.filter(cell =>
+        entry.before[cell] === UNK);
+      const value = body.value - knownMines;
+      if (!cells.length || value < 0 || value > cells.length)
+        fail('唯一交集前提不能形成当前未定格的计数');
+      return { cells, side: body.side, value };
+    });
+    const composition = compositionGuard();
+    if (!composition) fail('公共 Composition.uniqueIntersection 不可用');
+    const derived = composition.uniqueIntersection(facts, step.args.val);
+    if (!derived || !Array.isArray(derived.common) || !derived.common.length ||
+        !Array.isArray(derived.items) || !derived.items.length)
+      fail('独立重算的唯一交集为空或不成立');
+    if (step.claims.length !== derived.items.length)
+      fail('唯一交集步骤必须发布全部推导结论');
+    if (!Array.isArray(entry.facts) || entry.facts.length !== step.claims.length)
+      fail('唯一交集步骤公开事实数量不符');
+    const claimRecords = [], conclusions = [], usedIds = new Set();
+    for (let j = 0; j < step.claims.length; j++) {
+      const claim = step.claims[j], item = derived.items[j];
+      if (!exactKeys(claim, ['id', 'prop']) ||
+          !Number.isSafeInteger(claim.id) || claim.id < 1 ||
+          usedIds.has(claim.id) ||
+          !exactKeys(claim.prop, ['theory', 'body']) ||
+          claim.prop.theory !== 'bool' ||
+          !exactKeys(claim.prop.body, ['cell', 'val']) ||
+          !Number.isSafeInteger(claim.prop.body.cell) ||
+          claim.prop.body.cell < 0 || claim.prop.body.cell >= context.n ||
+          ![SAFE, MINE].includes(claim.prop.body.val) ||
+          claim.prop.body.cell !== item.cell || claim.prop.body.val !== item.val)
+        fail('唯一交集步骤的全部结论必须与独立推导一致');
+      usedIds.add(claim.id);
+      const fact = entry.facts[j];
+      if (!exactKeys(fact, ['kind', 'scope', 'id', 'content']) ||
+          fact.kind !== 'prop' || fact.scope !== 'root' ||
+          fact.id !== claim.id || !same(fact.content, claim.prop))
+        fail('唯一交集步骤公开事实与结论不一致');
+      const ref = { kind: 'prop', scope: 'root', id: claim.id };
+      const key = refKey(ref);
+      if (published.has(key)) fail('唯一交集步骤重复发布事实');
+      const claimRecord = {
+        kind: 'unique-conclusion', ref, key, prop: clone(claim.prop),
+        body: null, entry, index, claim, cardNumber: null,
+      };
+      published.set(key, claimRecord);
+      claimRecords.push(claimRecord);
+      conclusions.push({ cell: item.cell, val: item.val });
+    }
+    const expectedAfter = Array.from(entry.before);
+    for (const item of conclusions) {
+      if (expectedAfter[item.cell] !== UNK)
+        fail('唯一交集结论不得改写已知格');
+      expectedAfter[item.cell] = item.val;
+    }
+    if (!sameState(entry.after, expectedAfter))
+      fail('唯一交集步骤后的盘面与结论不一致');
+    if (!conclusions.some(item => item.cell === context.target.cell &&
+        item.val === context.target.value))
+      fail('唯一交集步骤没有推出目标格结论');
+    const record = {
+      kind: 'unique-intersection',
+      val: step.args.val,
+      whole: facts[0], parts: facts.slice(1), common: derived.common.slice(),
+      conclusions, claims: step.claims,
+      premiseRecords: premises.map(item => item.record),
+      premiseFacts: premises.map(item => item.fact),
+      entry, index, step, cardNumber: null, claimRecords,
+    };
+    records.push(record);
+    return { record };
+  }
+
   function validateChain(context, trace) {
     const published = new Map(), records = [], steps = [];
     const usedClues = new Set();
     let expected = context.initial.slice();
     let fill = null;
+    let uniqueRecord = null;
     for (let index = 0; index < trace.steps.length; index++) {
       const entry = trace.steps[index], step = entry?.step;
       checkEntryShape(entry, step, index, expected, context.n);
       if (!same(step, context.root.steps[index]))
         fail('trace 步骤与根证明不一致');
       if (fill) fail('填格后还有多余步骤');
+      if (uniqueRecord) fail('唯一交集后还有多余步骤');
       const isFill = step.kind === 'derive' && step.rule?.type === 'count-fill' ||
         step.kind === 'operator' && step.op === 'count.fill';
       if (isFill) {
@@ -718,8 +952,48 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
         steps.push(parsed.record);
         continue;
       }
+      if (step.kind === 'operator' && step.op === 'bool.unique-intersection') {
+        if (index !== trace.steps.length - 1)
+          fail('唯一交集必须是完整链的最后一步');
+        const parsed = readUniqueStep(context, entry, step, index, expected,
+          published, records);
+        uniqueRecord = parsed.record;
+        expected = entry.after.slice();
+        steps.push(parsed.record);
+        continue;
+      }
       fail('完整链含有本 View 不解释的步骤：' +
         String(step.op || step.rule?.type || step.kind));
+    }
+    if (uniqueRecord) {
+      if (fill) fail('唯一交集链不得再填格');
+      if (!sameState(expected, trace.after))
+        fail('唯一交集链没有推出目标状态');
+      if (usedClues.size !== context.clues.length ||
+          context.clues.some(clue => !usedClues.has(clue.cell)))
+        fail('线索目录含有未参与证明的额外来源');
+      const before = steps.slice(0, -1);
+      if (!before.length) fail('唯一交集链缺少已校验的计数事实');
+      const allowedUniqueSources = new Set([
+        'squeeze', 'upper-heavy', 'empty-heavy', 'light-source',
+        'light-upper', 'min-heavy', 'remainder', 'partition',
+      ]);
+      if (before.some(record => !allowedUniqueSources.has(record.kind)))
+        fail('唯一交集链含有本 View 不解释的步骤');
+      const consumed = new Set(uniqueRecord.premiseRecords.map(item =>
+        refKey(item.ref)));
+      for (const record of before) {
+        const refs = record.claimRecords
+          ? record.claimRecords.map(item => refKey(item.ref))
+          : [refKey(record.ref)];
+        if (!refs.some(key => consumed.has(key)))
+          fail('完整链含有未被后续使用的额外计数结论');
+      }
+      return {
+        records: steps, fill: null, unique: uniqueRecord,
+        prefix: before, bridge: null, lastFinish: uniqueRecord,
+        nonfill: steps, usedClues, published,
+      };
     }
     if (!fill || !sameState(expected, trace.after))
       fail('完整链没有以目标填格收束');
@@ -728,8 +1002,41 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
       fail('线索目录含有未参与证明的额外来源');
 
     const nonfill = steps.slice();
-    if (!nonfill.length || nonfill.at(-1).kind !== 'finish-group')
+    const lastRecord = nonfill.at(-1);
+    const oldFinish = lastRecord?.kind === 'finish-group';
+    const newFinish = lastRecord &&
+      (lastRecord.kind === 'empty-heavy' ||
+        lastRecord.kind === 'light-source') &&
+      lastRecord.fillable === true;
+    if (!oldFinish && !newFinish)
       fail('说明链缺少最后的整组收束');
+    if (newFinish) {
+      if (fill.source !== lastRecord)
+        fail('填格没有紧接在来源结论之后');
+      const prefix = nonfill.slice(0, -1);
+      const allowed = new Set([
+        'squeeze', 'upper-heavy', 'empty-heavy', 'light-source',
+        'light-upper', 'min-heavy', 'remainder', 'partition',
+      ]);
+      if (prefix.some(record => !allowed.has(record.kind)))
+        fail('只支持可读来源结论与最后整组收束');
+      const consumed = new Set([refKey(fill.source.ref)]);
+      for (const record of steps)
+        for (const premise of record.premiseRecords || [])
+          consumed.add(refKey(premise.ref));
+      for (const record of steps) {
+        if (record === lastRecord) continue;
+        const refs = record.claimRecords
+          ? record.claimRecords.map(item => refKey(item.ref))
+          : [refKey(record.ref)];
+        if (!refs.some(key => consumed.has(key)))
+          fail('完整链含有未被后续使用的额外计数结论');
+      }
+      return {
+        records: steps, fill, prefix, bridge: null, lastFinish: lastRecord,
+        nonfill, usedClues, published,
+      };
+    }
     let prefix = nonfill.slice(0, -1);
     let bridge = null;
     if (prefix.length && ['min-heavy', 'remainder', 'partition'].includes(prefix.at(-1).kind))
@@ -774,16 +1081,62 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
     };
   }
 
-  function analyze(proof, supplied) {
+  function validateInputBinding(proof, input) {
+    if (!plain(input))
+      fail('原始输入不是普通对象');
+    if (input.N !== proof.N || !Array.isArray(input.rows) ||
+        input.rows.length !== proof.rows.length ||
+        input.rows.some((row, index) => row !== proof.rows[index]))
+      fail('证明盘面与原始输入不一致');
+    if (!plain(input.target) || input.target.cell !== proof.target.cell ||
+        input.target.value !== proof.target.value)
+      fail('证明目标与原始输入不一致');
+    if (input.multi !== true)
+      fail('原始输入没有启用 [M]');
+    if (!Array.isArray(input.evidence))
+      fail('原始输入缺少最小 evidence');
+    const clues = new Map();
+    for (const item of input.evidence) {
+      if (!plain(item) || item.kind !== 'clue' ||
+          !Number.isSafeInteger(item.cell) || !Number.isInteger(item.value) ||
+          clues.has(item.cell))
+        fail('原始输入 evidence 只接受不重复的线索');
+      clues.set(item.cell, item.value);
+    }
+    if (proof.clues.length !== clues.size ||
+        proof.clues.some(clue => clues.get(clue.cell) !== clue.value))
+      fail('证明授权线索与原始输入最小 evidence 不一致');
+    if (own(input, 'total') && input.total !== null && input.total !== undefined)
+      fail('原始输入不得携带未使用总雷数');
+    for (const flag of FORBIDDEN_FLAGS) {
+      if (own(input, flag) && input[flag] !== undefined && input[flag] !== false)
+        fail('原始输入启用了未使用规则：' + flag);
+    }
+  }
+
+  function analyze(proof, supplied, options = {}) {
     const trace = verifiedTrace(proof, supplied);
     const context = proofContext(proof, trace);
     context.rows = proof.rows.slice();
     const chain = validateChain(context, trace);
+    const hasUnique = chain.records.some(record =>
+      record.kind === 'unique-intersection');
+    if (options && own(options, 'input') && options.input !== undefined) {
+      if (hasUnique) {
+        try {
+          UniqueIntersectionChainView.validateChain(
+            proof, supplied, { input: options.input });
+        } catch (error) {
+          fail(error?.message || String(error));
+        }
+      }
+      validateInputBinding(proof, options.input);
+    }
     return { proof, trace, context, ...chain };
   }
 
-  function inspect(proof, supplied) {
-    return analyze(proof, supplied);
+  function inspect(proof, supplied, options = {}) {
+    return analyze(proof, supplied, options);
   }
 
   function recordSets(record) {
@@ -796,6 +1149,16 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
       return [record.whole.cells, record.part.cells, record.result.cells];
     if (record.kind === 'partition')
       return [record.whole.cells, ...record.caps.map(body => body.cells)];
+    if (record.kind === 'empty-heavy')
+      return [record.group, record.rest];
+    if (record.kind === 'light-upper')
+      return [record.group, record.rest];
+    if (record.kind === 'light-source')
+      return [record.group, record.rest,
+        ...(record.premiseFacts || []).map(fact => fact.cells)];
+    if (record.kind === 'unique-intersection')
+      return [record.whole.cells, ...record.parts.map(part => part.cells),
+        record.common];
     return [];
   }
 
@@ -884,10 +1247,10 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
   }
 
   function groupName(api, cells, coloring) {
-    if (cells.length === 1) return api.cell(cells[0]);
+    if (cells.length === 1) return api.letter(cells[0]);
     const parts = coloring.parts(cells);
     return parts.map(atom => atom.cells.length === 1
-      ? api.cell(atom.cells[0]) : api.group(atom.cells)).join('、');
+      ? api.letter(atom.cells[0]) : api.group(atom.cells)).join('、');
   }
 
   function exactTitle(api, cells, count, coloring) {
@@ -1023,6 +1386,276 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
               : `${u}里的雷只计一次`}`
             : '') +
           '。',
+      };
+    };
+  }
+
+  function recordNumber(record) {
+    if (!record) return null;
+    if (Number.isInteger(record.cardNumber)) return record.cardNumber;
+    if (record.stepRecord && Number.isInteger(record.stepRecord.cardNumber))
+      return record.stepRecord.cardNumber;
+    return null;
+  }
+
+  function sourceSideText(side) {
+    return side === 'exact' ? '恰有' : side === 'min' ? '至少有' : '至多有';
+  }
+
+  function knownFlagLines(api, record, clue) {
+    if (!record.knownFlags || !record.knownFlags.length) return [];
+    const clauses = record.knownFlags.map(flag =>
+      `${api.cell(flag.cell)} 是${flag.weight === 2 ? '重格' : '普通格'}，` +
+      `在${clue}中计${flag.weight === 2 ? '两' : '一'}次`);
+    const flagNames = record.knownFlags
+      .map(flag => `旗 ${api.cell(flag.cell)}`).join('、');
+    return [
+      `旗 ${clauses.join('，旗 ')}。`,
+      `${clue}的读数是 ${record.clueReading}，扣去${flagNames} 计到的 ${record.knownScore} 次后，余下读数是 ${record.residual}。`,
+    ];
+  }
+
+  function weightRuleLines() {
+    return [
+      '在 [M] 中，数字显示周围八格中雷的计次数：普通格的一颗雷计一次，重格的一颗雷计两次。',
+      '重格在盘面上像棋盘格一样交替分布：左上角是普通格，横竖相邻的格一重一普通，斜对角的格同重。',
+      '当前图中，每格右下角标着“×2”的角标表示重格，没有角标的是普通格。',
+    ];
+  }
+
+  function claimRangeTitle(api, cells, claims, coloring) {
+    const name = groupName(api, cells, coloring);
+    if (claims.length === 1) {
+      const claim = claims[0];
+      if (claim.side === 'exact') return exactTitle(api, cells, claim.value, coloring);
+      if (claim.side === 'min') return `${name}至少有${word(claim.value)}颗雷`;
+      return `${name}至多有${word(claim.value)}颗雷`;
+    }
+    const min = claims.find(claim => claim.side === 'min');
+    const max = claims.find(claim => claim.side === 'max');
+    return `${name}至少有${word(min.value)}颗雷，至多有${word(max.value)}颗雷`;
+  }
+
+  function emptyHeavyContent(record, fill, context, coloring) {
+    return api => {
+      const g = groupName(api, record.group, coloring);
+      const clue = api.clue(record.clue);
+      const title = exactTitle(api, record.group, 0, coloring);
+      const lines = knownFlagLines(api, record, clue);
+      if (!record.knownFlags.length)
+        lines.push(`${clue}的读数是 ${record.residual}。`);
+      const heavy = record.group.length === 1 ? '是重格' : '都是重格';
+      lines.push(
+        `${g} ${heavy}，也就是每颗雷计两次的格子；` +
+        `读数只剩 ${record.residual}，所以 ${g} 为空。`,
+      );
+      if (fill && !(record.group.length === 1 &&
+          record.group[0] === context.target.cell))
+        lines.push(`最后，${api.letter(context.target.cell)}${fill.val === MINE ? '是雷' : '为空'}。`);
+      return {
+        title,
+        text: lines,
+        figureCaption:
+          `${g} ${heavy}；右下角 ×2 表示计两次。`,
+      };
+    };
+  }
+
+  function lightUpperContent(record, context, coloring) {
+    return api => {
+      const g = groupName(api, record.group, coloring);
+      const clue = api.clue(record.clue);
+      const title = `${g}至多有${word(record.count)}颗雷`;
+      const lines = knownFlagLines(api, record, clue);
+      if (!record.knownFlags.length)
+        lines.push(`${clue}的读数是 ${record.residual}。`);
+      lines.push(
+        `${g}是普通格，里面的雷在${clue}中都只计一次。`,
+        `余下读数是 ${record.residual}；每颗雷只计一次，` +
+          `读数 ${record.residual} 最多只够${g}里的一颗雷，` +
+          `所以${g}至多有一颗雷。`,
+      );
+      return {
+        title,
+        text: lines,
+        figureCaption:
+          `${g}是普通格；右下角 ×2 标出重格。`,
+      };
+    };
+  }
+
+  function lightSourceContent(record, fill, context, coloring) {
+    return api => {
+      const g = groupName(api, record.group, coloring);
+      const r = record.rest.length
+        ? groupName(api, record.rest, coloring) : '';
+      const clue = api.clue(record.clue);
+      const claims = record.claimBodies;
+      const title = claimRangeTitle(api, record.group, claims, coloring);
+      const lines = knownFlagLines(api, record, clue);
+      if (!record.knownFlags.length)
+        lines.push(`${clue}的读数是 ${record.clueReading}。`);
+      const identityCells = [...record.group, ...record.rest];
+      const targetCell = context.target.cell;
+      const identityParts = [];
+      if (record.rest.length) identityParts.push(r);
+      identityParts.push(g);
+      const addTargetIdentity = !identityCells.includes(targetCell) &&
+        weightAt(context.N, targetCell) === 1;
+      if (addTargetIdentity) identityParts.push(api.letter(targetCell));
+      const identityNames = identityParts.join('、');
+      lines.push(
+        `${identityNames}是普通格。`,
+      );
+      const flagLabel = record.knownFlags.length
+        ? record.knownFlags.map(flag => `旗 ${api.cell(flag.cell)}`).join('、')
+        : '';
+      lines.push(record.knownFlags.length
+        ? `扣去${flagLabel} 后，剩下未定的格每颗雷都只计一次。`
+        : '剩下未定的格每颗雷都只计一次。');
+      const premiseFacts = record.premiseFacts || [];
+      const premiseRecords = record.premiseRecords || [];
+      const premiseNames = premiseFacts.map(fact =>
+        `${groupName(api, fact.cells, coloring)}` +
+        `${sourceSideText(fact.side)}${word(fact.value)}颗雷`);
+      for (let index = 0; index < premiseFacts.length; index++) {
+        const fact = premiseFacts[index];
+        const number = recordNumber(premiseRecords[index]);
+        const name = groupName(api, fact.cells, coloring);
+        lines.push(
+          `第 ${number} 张图卡已推出${name}` +
+          `${sourceSideText(fact.side)}${word(fact.value)}颗雷。`,
+        );
+      }
+      const premiseCells = new Set(premiseFacts.flatMap(fact => fact.cells));
+      const uncovered = record.rest.filter(cell => !premiseCells.has(cell));
+      const uncoveredName = uncovered.length
+        ? groupName(api, uncovered, coloring) : '';
+      if (!record.rest.length) {
+        lines.push(
+          `其余未定格都在${g}里；余下读数 ${record.residual} 正好由这组里的雷提供。`,
+        );
+      } else if (!premiseFacts.length) {
+        lines.push(
+          `其余未定格还有${r}这 ${record.rest.length} 格，每颗雷也只计一次，` +
+          `最多占去 ${record.rest.length} 次读数。`,
+        );
+      } else {
+        const exactZero = claims.length === 1 &&
+          claims[0].side === 'exact' && claims[0].value === 0;
+        lines.push(exactZero
+          ? `这条线索还看到${r}，里面每颗雷也只计一次。`
+          : `这条线索还看到${r}，里面每颗雷也只计一次。` +
+            `${premiseNames.join('、')}已经确定；` +
+            (uncoveredName ? `${uncoveredName}即使有雷，每颗也只计一次。` : '') +
+            `所以${r}合计最少计 ${record.lowerRest} 次、最多计 ${record.upperRest} 次。`);
+      }
+      if (claims.length === 1) {
+        const claim = claims[0];
+        if (claim.side === 'exact' && claim.value === 0 && premiseFacts.length) {
+          if (premiseFacts.length === 1 && premiseFacts[0].side === 'exact') {
+            const fact = premiseFacts[0];
+            lines.push(
+              `${groupName(api, fact.cells, coloring)}的${word(fact.value)}颗雷已经满足剩下的读数，` +
+              `所以 ${g} 没有雷。`,
+            );
+          } else {
+            lines.push(
+              `${premiseNames.join('、')}已经确定；` +
+              (uncoveredName ? `${uncoveredName} 仍是未定格；` : '') +
+              `余下读数是 ${record.residual}，${g}里的雷每颗再计一次，所以${g}为空。`,
+            );
+          }
+        } else {
+          lines.push(claim.side === 'exact'
+            ? claim.value === 0
+              ? `所以${g}为空。`
+              : claim.value === record.group.length
+                ? `所以${g}全是雷。`
+                : `所以${g}恰有${word(claim.value)}颗雷。`
+            : claim.side === 'min'
+              ? `所以${g}至少有${word(claim.value)}颗雷。`
+              : `所以${g}至多有${word(claim.value)}颗雷。`);
+        }
+      } else {
+        const min = claims.find(claim => claim.side === 'min');
+        const max = claims.find(claim => claim.side === 'max');
+        lines.push(
+          `所以${g}至少有${word(min.value)}颗雷，` +
+          `至多有${word(max.value)}颗雷。`,
+        );
+      }
+      if (fill && !(record.group.length === 1 &&
+          record.group[0] === context.target.cell))
+        lines.push(`最后，${api.letter(context.target.cell)}${fill.val === MINE ? '是雷' : '为空'}。`);
+      const flagCaption = record.knownFlags.map(flag =>
+        `旗 ${api.cell(flag.cell)} 是${flag.weight === 2 ? '重格' : '普通格'}`).join('，');
+      return {
+        title,
+        text: lines,
+        figureCaption:
+          (flagCaption ? `${flagCaption}；` : '') +
+          `${identityNames}是普通格；右下角 ×2 标出重格。`,
+      };
+    };
+  }
+
+  function uniqueContent(record, context, coloring) {
+    return api => {
+      const whole = record.whole;
+      const parts = record.parts;
+      const wholeName = groupName(api, whole.cells, coloring);
+      const partNames = parts.map(part => groupName(api, part.cells, coloring));
+      const commonName = groupName(api, record.common, coloring);
+      const title = record.conclusions.map(item =>
+        `${api.letter(item.cell)}${item.val === MINE ? '是雷' : '为空'}`).join('，');
+      const lines = [];
+      const wholeNumber = recordNumber(record.premiseRecords[0]);
+      const emptyCount = whole.cells.length - whole.value;
+      lines.push(
+        `第 ${wholeNumber} 张图卡已推出整组${wholeName}共 ${whole.cells.length} 格` +
+        `${sourceSideText(whole.side)}${word(whole.value)}颗雷，` +
+        `所以只有${word(emptyCount)}格为空。`,
+      );
+      for (let index = 0; index < parts.length; index++) {
+        const part = parts[index];
+        const number = recordNumber(record.premiseRecords[index + 1]);
+        const partName = partNames[index];
+        lines.push(
+          `第 ${number} 张图卡已推出其中${partName}共 ${part.cells.length} 格` +
+          `${sourceSideText(part.side)}${word(part.value)}颗雷，` +
+          (record.val === 0
+            ? `因此${partName}里至少有一格为空。`
+            : `因此${partName}里至少有一颗雷。`),
+        );
+      }
+      const outsideCells = whole.cells.filter(cell =>
+        !record.common.includes(cell));
+      const outsideName = outsideCells.length
+        ? groupName(api, outsideCells, coloring) : '';
+      const conclusions = record.conclusions.map(item =>
+        `${api.letter(item.cell)} ${item.val === MINE ? '是雷' : '为空'}`).join('、');
+      if (record.val === 0) {
+        lines.push(
+          `整组唯一的空格在公共格${commonName}里` +
+          (outsideName ? `，${outsideName} 不能为空` : '') +
+          `，因此 ${conclusions}。`,
+        );
+      } else {
+        lines.push(
+          `整组唯一的雷在公共格${commonName}里` +
+          (outsideName ? `，${outsideName} 不能为雷` : '') +
+          `，因此 ${conclusions}。`,
+        );
+      }
+      const allLight = whole.cells.every(cell =>
+        weightAt(context.N, cell) === 1);
+      return {
+        title,
+        text: lines,
+        figureCaption:
+          (allLight ? `${wholeName}是普通格；` : '') +
+          '右下角 ×2 标出重格。',
       };
     };
   }
@@ -1163,6 +1796,12 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
       if (record.kind === 'finish-group') {
         groups.push({ record, fill: chain.fill });
         index++;
+      } else if ((record.kind === 'empty-heavy' ||
+          record.kind === 'light-source') &&
+          record.fillable === true && chain.fill &&
+          chain.fill.source === record) {
+        groups.push({ record, fill: chain.fill });
+        index++;
       } else if (record.kind === 'upper-heavy' &&
           chain.records[index + 1]?.kind === 'partition' &&
           chain.records[index + 1].premiseRecords.includes(record)) {
@@ -1180,11 +1819,16 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
     const writer = options.writer || View.createProofWriter(proof);
     const groups = cardGroups(analysis);
     const coloring = stableColoring(records);
+    const weightBadges = records.some(record =>
+      NEW_WEIGHT_KINDS.has(record.kind));
     let number = Number.isInteger(options.number) ? options.number : 1;
     const cards = [];
     for (const group of groups) {
       const record = group.record;
+      const firstCard = cards.length === 0;
       record.cardNumber = number;
+      for (const claimRecord of record.claimRecords || [])
+        claimRecord.cardNumber = number;
       if (group.preparation) group.preparation.cardNumber = number;
       const before = (group.preparation || record).entry.before.map(value => value);
       let content, conclusions = [], stepIndex = record.index;
@@ -1192,6 +1836,24 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
         conclusions = group.fill.conclusions.map(item => ({ ...item }));
         content = finishContent(record, group.fill, context, coloring);
         stepIndex = group.fill.index;
+      } else if (record.kind === 'empty-heavy') {
+        if (group.fill) {
+          conclusions = group.fill.conclusions.map(item => ({ ...item }));
+          stepIndex = group.fill.index;
+        }
+        content = emptyHeavyContent(record, group.fill, context, coloring);
+      } else if (record.kind === 'light-source') {
+        if (group.fill) {
+          conclusions = group.fill.conclusions.map(item => ({ ...item }));
+          stepIndex = group.fill.index;
+        }
+        content = lightSourceContent(record, group.fill, context, coloring);
+      } else if (record.kind === 'light-upper') {
+        content = lightUpperContent(record, context, coloring);
+      } else if (record.kind === 'unique-intersection') {
+        conclusions = record.conclusions.map(item => ({ ...item }));
+        content = uniqueContent(record, context, coloring);
+        stepIndex = record.index;
       } else if (record.kind === 'squeeze') {
         content = squeezeContent(record, context, coloring);
       } else if (record.kind === 'min-heavy') {
@@ -1211,21 +1873,46 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
         conclusions,
         reserved: coloring.reserved,
         css: 'pweighted pweighted-group-bounds',
+        weightBadges,
+        weightLegend: weightBadges && firstCard,
         describe: api => {
           const description = content(api);
-          if (record.kind === 'remainder') return description;
+          let text = description.text;
+          if (weightBadges && firstCard) {
+            const intro = weightRuleLines();
+            text = Array.isArray(text) ? intro.concat(text) : intro.concat([text]);
+          }
+          let figureCaption = description.figureCaption || '';
+          if (weightBadges && !figureCaption.includes('×2')) {
+            const note = '图中右下角 ×2 标出重格。';
+            figureCaption = figureCaption ? figureCaption + note : note;
+          }
+          if (record.kind === 'remainder')
+            return { ...description, text, figureCaption };
+          if (record.kind === 'unique-intersection') {
+            return {
+              ...description,
+              text: (Array.isArray(text) ? text : [text]).concat(
+                `通用规律见${api.wiki('unique-intersection', '唯一空格或唯一雷必在共同格')}。`),
+              figureCaption,
+            };
+          }
           return {
             ...description,
-            text: description.text.concat(
+            text: (Array.isArray(text) ? text : [text]).concat(
               `计雷关系见${api.wiki('m-uniform-group-counts', '计一次与计两次的格组')}。`),
+            figureCaption,
           };
         },
       });
       card.scope = 'root';
-      card.role = record.kind === 'finish-group' ? 'derive-end' : 'derive';
+      card.role = record.kind === 'finish-group' || group.fill ||
+        record.kind === 'unique-intersection' ? 'derive-end' : 'derive';
       card.recordIndices = record.kind === 'finish-group'
-        ? [record.index, group.fill.index] : group.preparation
-          ? [group.preparation.index, record.index] : [record.index];
+        ? [record.index, group.fill.index]
+        : group.fill ? [record.index, group.fill.index]
+          : group.preparation
+            ? [group.preparation.index, record.index] : [record.index];
       cards.push(card);
       number++;
     }
@@ -1240,7 +1927,8 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
       if (/[?？]/u.test(title)) fail('结论标题不能写成问句');
       if (BANNED.test(title) || BANNED.test(text))
         fail('证明卡含抽象术语或未解析引用');
-      if (ARITHMETIC.test(title) || ARITHMETIC.test(text))
+      if (ARITHMETIC.test(withoutWeightMark(title)) ||
+          ARITHMETIC.test(withoutWeightMark(text)))
         fail('证明卡不能写成算式');
       if (/[=+×÷−≤≥]/u.test(String(card.after)))
         fail('卡片状态无效');
@@ -1261,7 +1949,7 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
   }
 
   function render(proof, supplied, options = {}) {
-    const analysis = analyze(proof, supplied);
+    const analysis = analyze(proof, supplied, options);
     const built = buildCards(analysis, options);
     const cards = built.cards;
     const rendered = {
@@ -1270,7 +1958,8 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) 
       html: built.writer.html(proof, cards),
       text: built.writer.text(cards),
       chain: analysis.records.map(record =>
-        record.kind === 'finish-group'
+        record.kind === 'finish-group' ||
+          (analysis.fill && analysis.fill.source === record)
           ? `${record.kind}+fill` : record.kind),
     };
     assertPlain(rendered);

@@ -82,7 +82,7 @@ function proveTarget({ N, rows, target, evidence, options }) {
   return input;
 }
 
-function inspectCandidate(proof, method, index, isDefault, proverError) {
+function inspectCandidate(proof, method, index, isDefault, proverError, input) {
   const certificate = proof || null;
   let check = null;
   let cardMetric = unavailableCardMetric('候选尚未通过公共证明回放');
@@ -104,7 +104,9 @@ function inspectCandidate(proof, method, index, isDefault, proverError) {
   let renderError = null;
   if (certificate) {
     try {
-      text = Prover.renderProofText(certificate);
+      text = input === undefined
+        ? Prover.renderProofText(certificate)
+        : Prover.renderProofText(certificate, input);
     } catch (error) {
       renderError = 'renderProofText 异常：' + (error.message || String(error));
     }
@@ -112,6 +114,7 @@ function inspectCandidate(proof, method, index, isDefault, proverError) {
   if (certificate && check && check.ok === true) {
     cardMetric = measureRenderedCards(certificate, {
       proofText: renderError === null ? text : null,
+      ...(input === undefined ? {} : { input }),
     });
     if (cardMetric.available) {
       const digest = certificateDigest(certificate);
@@ -260,13 +263,13 @@ function runRound(request, onSelected = () => {}) {
   const addCandidate = (proof, method, isDefault, error) => {
     if (!proof) {
       if (isDefault && error) {
-        candidates.push(inspectCandidate(null, method, candidates.length, true, error));
+        candidates.push(inspectCandidate(null, method, candidates.length, true, error, proofInput));
       }
       return;
     }
     if (seenProofs.has(proof)) return;
     seenProofs.add(proof);
-    candidates.push(inspectCandidate(proof, method, candidates.length, isDefault, error));
+    candidates.push(inspectCandidate(proof, method, candidates.length, isDefault, error, proofInput));
   };
   addCandidate(
     proverResult && proverResult.proof,

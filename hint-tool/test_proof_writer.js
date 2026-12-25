@@ -151,3 +151,38 @@ assert(zeroHtml.replace(/<[^>]*>/g,'').includes(zeroPlain));
 assert(zeroText.includes(zeroPlain));
 assert(!/[\u0001\u0002]|undefined|NaN/.test(singleHtml+singleText+multiHtml+multiText+zeroHtml+zeroText));
 console.log('PASS: clueDebit 单格/多格/零旗文字自然，扣数与线索编号保留，单格已知雷图引用正确，HTML/文本同源');
+
+// Opt-in M weight badges: only cards requesting them change; flags, known
+// safe/mine conclusions, letters and clue badges stay visible; legend uses the
+// real board cell styles.
+const badgeWriter=View.createProofWriter({N,clues,target});
+const badgeBefore=Array(N*N).fill(-1);
+badgeBefore[0]=0;badgeBefore[4]=0;badgeBefore[1]=1;badgeBefore[5]=0;badgeBefore[7]=1;
+const badgeProof={N,rows:['1F..1','.....','.....','.....','.....'],facts:badgeBefore,
+  clues,target,multi:true,displayFacts:new Map()};
+const badgeCard=badgeWriter.card({number:1,before:badgeBefore,weightBadges:true,weightLegend:true,
+  describe:r=>({title:'重格对照',text:['重格一颗雷计两次。',r.cell(1)+'与'+r.clue(0)+'。'],figureCaption:'图中右下角 ×2 标出重格。'})});
+assert.equal(badgeCard.opts.weightBadges,true);
+assert.equal(badgeCard.opts.weightLegend,true);
+const plainCard=badgeWriter.card({number:2,before:badgeBefore,describe:r=>({title:'默认图',text:'默认不加角标。'})});
+assert.equal(plainCard.opts.weightBadges,undefined);
+assert.equal(plainCard.opts.weightLegend,undefined);
+const badgeHtml=badgeWriter.html(badgeProof,[badgeCard]);
+const plainHtml=badgeWriter.html(badgeProof,[plainCard]);
+assert.equal((badgeHtml.match(/data-weight-badge="2"/g)||[]).length,12);
+assert.equal((badgeHtml.match(/data-weight-legend="1"/g)||[]).length,1);
+assert(badgeHtml.includes('重格：每颗雷计两次')&&badgeHtml.includes('普通格：每颗雷计一次'));
+assert(badgeHtml.includes('class="pc blank weight-two"')&&badgeHtml.includes('class="pc blank"'));
+assert(!plainHtml.includes('data-weight-badge')&&!plainHtml.includes('data-weight-legend'));
+assert(plainHtml.includes(View.renderFigure(badgeProof,badgeBefore,plainCard.opts)),
+  '未启用 opt-in 时默认图保持不变');
+const cellChunk=(html,row,col)=>new RegExp(`<div class="([^"]*)" style="grid-row:${row+1};grid-column:${col+1}[^"]*"[^>]*>([\\s\\S]*?)<\\/div>`).exec(html);
+const clueCell=cellChunk(badgeHtml,0,0),flagCell=cellChunk(badgeHtml,0,1),
+  safeCell=cellChunk(badgeHtml,1,0),mineCell=cellChunk(badgeHtml,1,2);
+assert(clueCell&&clueCell[2].includes('class="pbadge c"')&&!clueCell[2].includes('data-weight-badge'));
+assert(flagCell&&flagCell[1].includes('flag')&&flagCell[2].includes('⚑')&&
+  flagCell[2].includes('class="pbadge"')&&flagCell[2].includes('data-weight-badge'));
+assert(safeCell&&safeCell[1].includes('safe')&&safeCell[2].includes('空')&&safeCell[2].includes('data-weight-badge'));
+assert(mineCell&&mineCell[1].includes('mine')&&mineCell[2].includes('雷')&&mineCell[2].includes('data-weight-badge'));
+assert(badgeHtml.includes('right:0;bottom:0;'),'×2 角标位于右下角，不占字母/线索圈号区域');
+console.log('PASS: opt-in ×2 重格角标只标重格、保留旗/空/雷与字母线索角标，图例用真实格底色；默认 writer 不变');

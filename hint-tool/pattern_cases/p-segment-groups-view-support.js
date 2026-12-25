@@ -745,8 +745,8 @@ function checkStandaloneModule() {
   console.log('PASS standalone UMD view: Four P atoms exposed; default registry untouched');
 }
 
-function checkWikiFragment() {
-  const file = path.resolve(__dirname,
+function checkWikiFragment(filePath) {
+  const file = filePath || path.resolve(__dirname,
     '../../docs/p-segment-groups-wiki-fragment.html');
   assert.equal(fs.existsSync(file), true, '缺少 P Wiki fragment');
   const html = fs.readFileSync(file, 'utf8');
@@ -809,4 +809,8 @@ module.exports = {
   main,
   checkFixture,
   checkZeroCopyRegression,
+  checkStandaloneModule,
+  checkWikiFragment,
+  rejectBadTraces,
+  rejectExtraAndUnsupported,
 };

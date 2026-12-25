@@ -1063,49 +1063,65 @@
     return `已授权的总雷数说明，当前未翻开的${cells}${tail}。`;
   }
 
+  const LINE_NAMING = new WeakMap();
+
   function lineSentence(api, record) {
-    const a = boardLine(api, record.N, record.step.args.a);
-    const b = boardLine(api, record.N, record.step.args.b);
+    let naming = LINE_NAMING.get(api);
+    if (!naming) {
+      naming = { order: [], names: new Map() };
+      LINE_NAMING.set(api, naming);
+    }
+    const nameOf = line => {
+      const key = JSON.stringify([line.kind === 'column' ? 'col' : 'row', line.index]);
+      let item = naming.names.get(key);
+      const first = !item;
+      if (!item) {
+        const index = naming.order.length;
+        naming.order.push(key);
+        item = {
+          index,
+          short: index === 0 ? '绿线' : index === 1 ? '紫线' : null,
+          full: boardLine(api, record.N, line),
+          introduced: false,
+        };
+        naming.names.set(key, item);
+      }
+      return { item, first };
+    };
+    const A = nameOf(record.step.args.a), B = nameOf(record.step.args.b);
+    const aLabel = A.item.short && A.first ? `${A.item.full}（${A.item.short}）` :
+      A.item.short && A.item.introduced ? A.item.short : A.item.full;
+    const bLabel = B.item.short && B.first ? `${B.item.full}（${B.item.short}）` :
+      B.item.short && B.item.introduced ? B.item.short : B.item.full;
+    A.item.introduced = true;
+    B.item.introduced = true;
+    const a = A.item.short || A.item.full;
+    const b = B.item.short || B.item.full;
     const { relation, flagsA, flagsB, shared } = record.semantics;
-    const lines = [`[B]说明${a}与${b}都有同样多的雷。`];
-    if (shared.length)
-      lines.push('两线的共同格同时算在两边里，先一起撇开，只看两线独有的格。');
+    const lines = [`[B]要求每行、每列都有同样多的雷，所以${aLabel}与${bLabel}雷数相同。`];
+    const sharedUnknown = shared.filter(cell => record.before[cell] === UNK);
+    if (sharedUnknown.length)
+      lines.push(`两线共同的未知格${groupRef(api, sharedUnknown)}同时算在两边，先一起抵消，只看两线各自剩下的格。`);
+    else if (shared.length)
+      lines.push('两线的共同格同时算在两边，先一起撇开，只看两线各自剩下的格。');
     else
       lines.push('这两条线没有共同格，直接看各自剩下的格。');
-    const sideA = shared.length ? `${a}独有部分` : a;
-    const sideB = shared.length ? `${b}独有部分` : b;
-    const flagText = count => count ? `已有 ${count} 颗旗` : '没有旗';
-    lines.push(`${sideA}${flagText(flagsA)}，${sideB}${flagText(flagsB)}。`);
-    if (flagsA === flagsB) {
-      lines.push('两边已有的旗一样多。');
-    } else if (flagsA < flagsB) {
-      lines.push(`${a}的旗比${b}少 ${flagsB - flagsA} 颗。`);
-    } else {
-      lines.push(`${b}的旗比${a}少 ${flagsA - flagsB} 颗。`);
-    }
-    const left = relation.positive.length ? groupRef(api, relation.positive) : '没有余下未知格';
-    const right = relation.negative.length ? groupRef(api, relation.negative) : '没有余下未知格';
-    if (relation.positive.length && relation.negative.length)
-      lines.push(`${sideA}剩下的未知格是${left}，${sideB}剩下的未知格是${right}。`);
-    else if (relation.positive.length)
-      lines.push(`${sideA}剩下的未知格是${left}，${sideB}已经没有剩下的未知格。`);
-    else
-      lines.push(`${sideA}已经没有剩下的未知格，${sideB}剩下的未知格是${right}。`);
-    if (!relation.negative.length && relation.positive.length) {
-      const reason = flagsA === flagsB ?
-        '从相同的总雷数里去掉同样多的旗后，余下未知格里的雷数也应相同' :
-        `从相同的总雷数里去掉各自的旗后，旗少的${a}在余下未知格里要多出 ${Math.abs(flagsB - flagsA)} 颗雷`;
-      lines.push(`${reason}；另一边没有剩下未知格，雷数只能是 0，所以` +
-        `${countStatement(api, { cells: relation.positive, side: 'exact', value: relation.value })}。`);
+    const flagText = count => count ? `已有 ${count} 面旗` : '没有旗';
+    const prefix = shared.length ? '去掉共同格后，' : '';
+    lines.push(`${prefix}${a}${flagText(flagsA)}，${b}${flagText(flagsB)}。`);
+    if (relation.positive.length && !relation.negative.length) {
+      lines.push(`${b}已经没有未定格，${a}只剩${groupRef(api, relation.positive)}未定。` +
+        `两线雷数相同，所以${countStatement(api,
+          { cells: relation.positive, side: 'exact', value: relation.value })}。`);
     } else if (!relation.positive.length && relation.negative.length) {
-      const reason = flagsA === flagsB ?
-        '从相同的总雷数里去掉同样多的旗后，余下未知格里的雷数也应相同' :
-        `从相同的总雷数里去掉各自的旗后，旗少的${b}在余下未知格里要多出 ${Math.abs(flagsB - flagsA)} 颗雷`;
-      lines.push(`${reason}；另一边没有剩下未知格，雷数只能是 0，所以` +
-        `${countStatement(api, { cells: relation.negative, side: 'exact', value: -relation.value })}。`);
+      lines.push(`${a}已经没有未定格，${b}只剩${groupRef(api, relation.negative)}未定。` +
+        `两线雷数相同，所以${countStatement(api,
+          { cells: relation.negative, side: 'exact', value: -relation.value })}。`);
     } else {
-      lines.push(`从相同的总雷数里去掉各自的旗后，${relationSentence(api,
-        relation.positive, relation.negative, relation.value)}。`);
+      lines.push(`${a}剩下的未知格是${groupRef(api, relation.positive)}，` +
+        `${b}剩下的未知格是${groupRef(api, relation.negative)}。` +
+        `两线雷数相同，去掉各自的旗后，${relationSentence(api,
+          relation.positive, relation.negative, relation.value)}。`);
     }
     return lines.join('');
   }

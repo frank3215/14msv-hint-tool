@@ -26,7 +26,13 @@
     'multi', 'liar', 'wall', 'cancellation', 'cross', 'domino',
     'outside', 'quad', 'triple', 'p', 'e', 'snake', 'balance',
   ];
-  const BANNED = /假设|反证|分类|矛盾|名额|容量|份雷|计数扣减|联立|枚举|坐标|切口|若|undefined|NaN|\u0001|\u0002/;
+  const BANNED = /假设|反证|分类|矛盾|名额|容量|份雷|计数扣减|联立|枚举|坐标|切口|遮住|若|undefined|NaN|\u0001|\u0002/;
+  const ROUTE_BANNED = /假设|反证|分类|矛盾|名额|容量|份雷|计数扣减|联立|枚举|坐标|切口|窄口|遮住|挡住|移除|若|undefined|NaN|\u0001|\u0002/;
+  // Independent refusal budgets for the optional route reader.  They are not
+  // mathematical upper bounds.  graphWork counts only explicit loop work in
+  // analyzeRoute; Core.buildAdj and Core.connComps internal work is not
+  // itemized here.
+  const ROUTE_BUDGETS = Object.freeze({ graphWork: 4096, pathNodes: 2048 });
   const fail = message => { throw new Error('单线索窄口图卡：' + message); };
 
   const sorted = cells => Array.from(cells).sort((a, b) => a - b);
@@ -373,6 +379,189 @@
     }
   }
 
+  /*
+   * Read the route structure directly from the checked board and the
+   * authorized quota clue.  No fixture name, board size, orientation or
+   * absolute cell coordinate is used.
+   *
+   * Accepted boundary (a conservative readable subset):
+   *   - exactly two known flags;
+   *   - the only unknown cells are the target A and the quota clue's unknown
+   *     neighbours U;
+   *   - in the non-safe graph with A omitted, the flags and every cell of U
+   *     form one simple path from one flag to the other;
+   *   - A touches at least two distinct vertices of that path;
+   *   - the clue's remaining mine count is smaller than |U|.
+   *
+   * Then every all-mine route joining the flags either contains A or uses
+   * every cell of U.  Since U is exactly the clue's unknown neighbourhood,
+   * it contains only `cap < |U|` mines, so a route through U cannot consist
+   * entirely of mines.  Therefore every connecting mine route contains A,
+   * and A is a mine.  Graphs outside this boundary keep the old gate view.
+   * This is an internal reader: it assumes `info` was produced by
+   * analyze(proof, checked.trace) and does not by itself revalidate
+   * proof.conn, evidence, or the complete proof.  Production render calls
+   * it only after analyze.
+   */
+  function analyzeRoute(proof, info) {
+    if (!proof || !info || !Array.isArray(info.before) && !ArrayBuffer.isView(info.before))
+      return null;
+    const N = proof.N, n = N * N;
+    const before = Array.from(info.before);
+    if (before.length !== n || !Number.isInteger(N) || N < 1) return null;
+    const target = info.target;
+    if (!Number.isInteger(target) || target < 0 || target >= n ||
+        before[target] !== UNK || !info.quota ||
+        !Number.isInteger(info.quota.cell) || !Number.isInteger(info.quota.value))
+      return null;
+
+    const adj = Core.buildAdj(N);
+    let remaining = ROUTE_BUDGETS.graphWork;
+    const take = (cost = 1) => {
+      remaining -= cost;
+      return remaining >= 0;
+    };
+
+    const quotaInfo = Core.clueInfo(before, info.quota, adj);
+    const blue = sorted(quotaInfo.U);
+    const cap = info.quota.value - quotaInfo.m;
+    if (!take() ||
+        !sameCells(blue, sorted(info.quotaU || [])) ||
+        quotaInfo.m !== info.quotaM || cap !== info.quotaCap ||
+        cap < 0 || cap >= blue.length || blue.includes(target))
+      return null;
+
+    const flags = [], unknown = [];
+    for (let cell = 0; cell < n; cell++) {
+      if (!take()) return null;
+      if (before[cell] === MINE) flags.push(cell);
+      else if (before[cell] === UNK) unknown.push(cell);
+    }
+    if (flags.length !== 2) return null;
+    const expectedUnknown = sorted([target, ...blue]);
+    if (new Set(expectedUnknown).size !== expectedUnknown.length ||
+        !sameCells(unknown, expectedUnknown))
+      return null;
+
+    const pathCells = new Set([...flags, ...blue]);
+    const fullComps = Core.connComps(before, -1, adj, n);
+    if (!take() || fullComps[flags[0]] < 0 ||
+        fullComps[flags[0]] !== fullComps[flags[1]] ||
+        fullComps[target] !== fullComps[flags[0]])
+      return null;
+    const withoutTarget = Core.connComps(before, new Set([target]), adj, n);
+    const component = withoutTarget[flags[0]];
+    if (!take() || component < 0) return null;
+    for (const cell of pathCells)
+      if (!take() || withoutTarget[cell] !== component) return null;
+
+    const degree = new Map();
+    for (const cell of pathCells) {
+      let count = 0;
+      for (const next of adj[cell]) {
+        if (!take()) return null;
+        if (pathCells.has(next)) count++;
+      }
+      degree.set(cell, count);
+    }
+    const flagSet = new Set(flags);
+    for (const cell of pathCells) {
+      if (degree.get(cell) !== (flagSet.has(cell) ? 1 : 2)) return null;
+    }
+
+    // Walk the unique path in the graph with A omitted, and verify that it
+    // visits every blue cell exactly once.
+    const path = [flags[0]];
+    const seen = new Set(path);
+    let previous = -1, current = flags[0];
+    while (current !== flags[1]) {
+      if (!take()) return null;
+      const next = adj[current].filter(cell =>
+        pathCells.has(cell) && cell !== previous && !seen.has(cell));
+      if (next.length !== 1) return null;
+      previous = current;
+      current = next[0];
+      if (seen.has(current)) return null;
+      seen.add(current);
+      path.push(current);
+      if (path.length > pathCells.size + 1) return null;
+    }
+    if (path.length !== pathCells.size ||
+        path[path.length - 1] !== flags[1] ||
+        !blue.every(cell => seen.has(cell)))
+      return null;
+
+    const targetNeighbors = sorted(adj[target].filter(cell => pathCells.has(cell)));
+    if (new Set(targetNeighbors).size < 2) return null;
+
+    // Small bounded enumeration for discovery/validation only.  The card
+    // does not claim a total number of routes; it states the covering fact
+    // above.  Exceeding this separate budget declines the route reader.
+    const graphCells = new Set([...pathCells, target]);
+    const blueSet = new Set(blue);
+    let pathNodes = 0, avoidingPaths = 0, throughAPaths = 0;
+    let avoidingMinBlue = Infinity, enumerationOk = true;
+    const currentPath = [flags[0]];
+    let throughPath = null;
+    const visit = (cell, visited, hasTarget, blueCount) => {
+      if (!enumerationOk) return;
+      if (++pathNodes > ROUTE_BUDGETS.pathNodes) {
+        enumerationOk = false;
+        return;
+      }
+      if (cell === flags[1]) {
+        if (hasTarget) {
+          throughAPaths++;
+          if (!throughPath || currentPath.length < throughPath.length)
+            throughPath = currentPath.slice();
+        } else {
+          avoidingPaths++;
+          avoidingMinBlue = Math.min(avoidingMinBlue, blueCount);
+          if (blueCount !== blue.length) enumerationOk = false;
+        }
+        return;
+      }
+      for (const next of adj[cell]) {
+        if (!graphCells.has(next) || visited.has(next)) continue;
+        visited.add(next);
+        currentPath.push(next);
+        visit(next, visited, hasTarget || next === target,
+          blueCount + (blueSet.has(next) ? 1 : 0));
+        currentPath.pop();
+        visited.delete(next);
+        if (!enumerationOk) return;
+      }
+    };
+    visit(flags[0], new Set([flags[0]]), false, 0);
+    if (!enumerationOk || avoidingPaths < 1 || throughAPaths < 1 ||
+        avoidingMinBlue !== blue.length || blue.length <= cap ||
+        !throughPath || throughPath[0] !== flags[0] ||
+        throughPath[throughPath.length - 1] !== flags[1] ||
+        !throughPath.includes(target))
+      return null;
+
+    return {
+      flags: sorted(flags),
+      target,
+      blue,
+      blueSize: blue.length,
+      path: path.slice(),
+      clue: { cell: info.quota.cell, value: info.quota.value },
+      clueFlags: quotaInfo.m,
+      cap,
+      targetNeighbors,
+      avoidingPaths,
+      throughAPaths,
+      throughPath: throughPath.slice(),
+      budgets: {
+        graphWork: ROUTE_BUDGETS.graphWork,
+        pathNodes: ROUTE_BUDGETS.pathNodes,
+        graphUsed: ROUTE_BUDGETS.graphWork - remaining,
+        pathUsed: pathNodes,
+      },
+    };
+  }
+
   function cellName(api, cells) {
     return cells.length === 1 ? api.letter(cells[0]) : api.group(cells);
   }
@@ -391,7 +580,7 @@
     const witness = gate.witness;
     if (witness.kind === 'known') {
       const a = api.letter(witness.a), b = api.letter(witness.b);
-      return `遮住${name}后，两面旗${a}与${b}被已知空格隔开，没有绕路；` +
+      return `两面旗${a}与${b}的连接路线都经过${name}，其余可走格没有绕开通路；` +
         `按 [C]，雷路必经这组格，所以${name}中至少有一颗雷。`;
     }
     if (witness.kind === 'clue') {
@@ -432,7 +621,7 @@
           const target = targetName(api);
           const names = page.map(gate => gateName(api, info, gate));
           const intro = index === 0
-            ? [`按 [C]，所有雷必须连成一片；只保留未定格和已知雷时，安全格会挡住绕路。` +
+            ? [`按 [C]，所有雷必须连成一片；只保留未定格和已知雷时，已翻开的空格不能通行。` +
                 `把相关雷路必经的格组叫作${api.wiki('conn-gate-quota', '窄口')}；` +
                 `每个窄口都含有共同格${target}。`]
             : [];
@@ -489,10 +678,160 @@
     return [...witnessCards, finalCard];
   }
 
+  function routeFlagSentence(clue, knownFlags) {
+    return knownFlags === 0
+      ? `${clue}周围没有已知雷`
+      : `${clue}周围已有${knownFlags}面旗`;
+  }
+
+  function routeCardList(proof, info, route, writer) {
+    const targetName = api => api.letter(info.target);
+    const blueName = api => api.group(route.blue);
+    const routeCard = writer.card({
+      number: 1,
+      before: info.before,
+      conclusions: [],
+      css: 'punified-card pconn-gate-single-route',
+      describe: api => {
+        const target = targetName(api);
+        const blue = blueName(api);
+        const clue = api.clue(info.quota.cell);
+        const k = route.blue.length;
+        const ruleLink = api.wiki('conn-gate-quota', '雷路');
+        return {
+          title: `连接雷路经过${target}，或走遍${blue}`,
+          text: [
+            `按 [C]（${ruleLink}），所有雷横、竖、斜相邻都连成一片；两面旗之间有雷路相连。`,
+            `盘面的未定格只有${target}和${blue}这${k}个未定格；` +
+              `${blue}的这${k}个未定格都在${clue}周围，并连成两面旗之间的一条路线。`,
+            `沿蓝线连接两面旗，需要依次走过${blue}全部${k}格，中间没有跳过其中一格的连线。`,
+            `连接两面旗的雷路经过${target}，或走遍${blue}。`,
+          ],
+        };
+      },
+    });
+    routeCard.before = info.before.slice();
+    routeCard.scope = info.entry.scope || 'root';
+    routeCard.role = 'derive';
+    const routeSets = [
+      sorted([...route.flags, ...route.blue]),
+      sorted(route.throughPath),
+    ];
+    const routePaths = [
+      { id: 'detour', color: '#4ea3ff', cells: route.path.slice() },
+      { id: 'through-a', color: '#ff9f43', cells: route.throughPath.slice() },
+    ];
+    const targetLetter = routeCard.opts.letters.get(info.target) || 'A';
+    routeCard.figureCaption = `可走路线：蓝线是绕路，橙线是经过${targetLetter}的一条路线。`;
+    routeCard.opts.routeSets = routeSets.map(cells => cells.slice());
+    routeCard.opts.routePaths = routePaths.map(path => ({
+      ...path, cells: path.cells.slice(),
+    }));
+
+    const finalCard = writer.card({
+      number: 2,
+      before: info.before,
+      conclusions: [{ cell: info.target, val: MINE }],
+      css: 'punified-card pconn-gate-single-mine',
+      describe: api => {
+        const target = targetName(api);
+        const blue = blueName(api);
+        const clue = api.clue(info.quota.cell);
+        const k = route.blue.length, cap = route.cap, m = route.clueFlags;
+        const countText = cap === 0
+          ? `${blue}没有雷`
+          : `${blue}恰有${cap}颗雷`;
+        const limitText = cap === 0
+          ? `${blue}有${k}个未定格，所以完整走过${blue}全部格的这条路线不能全是雷。`
+          : `${blue}有${k}个未定格，这${k}个未定格不能全是雷，` +
+            `所以完整走过${blue}全部格的这条路线不能全是雷。`;
+        return {
+          title: `${target}是雷`,
+          text: [
+            `前一张卡已经说明，连接两面旗的雷路经过${target}，或走遍${blue}。`,
+            `${routeFlagSentence(clue, m)}，读数是${info.quota.value}，` +
+              `${countText}。${limitText}`,
+            `因此连接雷路经过${target}，${target}是雷。`,
+          ],
+        };
+      },
+    });
+    finalCard.before = info.before.slice();
+    finalCard.scope = info.entry.scope || 'root';
+    finalCard.role = 'derive';
+    finalCard.figureCaption = routeCard.figureCaption;
+    finalCard.opts.routeSets = routeSets.map(cells => cells.slice());
+    finalCard.opts.routePaths = routePaths.map(path => ({
+      ...path, cells: path.cells.slice(),
+    }));
+    return [routeCard, finalCard];
+  }
+
+  function renderRoute(proof, info, route, writer, options = {}) {
+    const cards = routeCardList(proof, info, route, writer);
+    const routeCard = cards[0], finalCard = cards[1];
+    const target = info.target;
+    if (cards.length !== 2 || !same(routeCard.after, info.before) ||
+        !same(finalCard.before, info.before) || !same(finalCard.after, info.after))
+      fail('路线图卡状态与重放结果不一致');
+    if (routeCard.before[target] !== UNK || routeCard.after[target] !== UNK ||
+        finalCard.before[target] !== UNK || finalCard.after[target] !== MINE)
+      fail('路线图卡提前改变了目标格');
+
+    for (const card of cards) {
+      if (!sameCells(sorted(card.references.clues), [info.quota.cell]) ||
+          !card.opts.clueBadges.has(info.quota.cell))
+        fail('路线图卡必须且只能引用授权线索');
+      if (!sameCells(sorted(card.references.singles), [target]))
+        fail('路线图卡只能给目标单格标字母');
+      if (card.references.groups.length !== 1 ||
+          !sameCells(sorted(card.references.groups[0]), route.blue))
+        fail('路线图卡必须只引用蓝区格组');
+      if (!sameCells(sorted(card.opts.regionColors.keys()), route.blue) ||
+          [...card.opts.regionColors.values()].some(color => color !== 'blue'))
+        fail('路线图卡必须把蓝区统一染成蓝色');
+      if (!Array.isArray(card.opts.routeSets) || card.opts.routeSets.length !== 2 ||
+          !sameCells(sorted(card.opts.routeSets[0]),
+            sorted([...route.flags, ...route.blue])) ||
+          !sameCells(sorted(card.opts.routeSets[1]), sorted(route.throughPath)))
+        fail('路线图卡没有标出实际路线');
+      const expectedRoutePaths = [
+        { id: 'detour', color: '#4ea3ff', cells: route.path.slice() },
+        { id: 'through-a', color: '#ff9f43', cells: route.throughPath.slice() },
+      ];
+      if (!Array.isArray(card.opts.routePaths) ||
+          !same(card.opts.routePaths.map(path => ({
+            id: path?.id, color: path?.color, cells: path?.cells,
+          })), expectedRoutePaths))
+        fail('路线图卡没有标出完整绕路与经过A的代表路线');
+      if (!card.opts.letters.has(target) ||
+          card.opts.letters.get(target) !== 'A' ||
+          card.opts.letters.size !== 1)
+        fail('路线图卡只能给目标标出单格A');
+      const plain = stripHtml(card.title) + stripHtml(card.text) +
+        stripHtml(card.figureCaption || '');
+      if (ROUTE_BANNED.test(plain))
+        fail('路线图卡含有禁用措辞或坐标');
+      if (/[?？]\s*$/.test(stripHtml(card.title)))
+        fail('路线图卡标题必须直接写结论');
+    }
+
+    const html = writer.html(proof, cards, options.assumedCells || []);
+    const text = writer.text(cards);
+    if (ROUTE_BANNED.test(stripHtml(html)) || ROUTE_BANNED.test(stripHtml(text)))
+      fail('路线图卡正文含有禁用措辞或坐标');
+    return {
+      analysis: { ...info, mode: 'route', route, cardCount: cards.length },
+      writer, cards, html, text,
+    };
+  }
+
   function render(proof, traceOrEntries, options = {}) {
     const info = analyze(proof, traceOrEntries);
     if (!info) return null;
     const writer = options.writer || View.createProofWriter(proof);
+    const route = analyzeRoute(proof, info);
+    if (route) return renderRoute(proof, info, route, writer, options);
     const cards = cardList(proof, traceOrEntries, info, writer);
     const witnessCards = cards.slice(0, -1);
     const finalCard = cards[cards.length - 1];
@@ -571,7 +910,7 @@
     const html = writer.html(proof, cards, options.assumedCells || []);
     const text = writer.text(cards);
     if (BANNED.test(stripHtml(text))) fail('正文含有禁用措辞或坐标');
-    return { analysis: info, writer, cards, html, text };
+    return { analysis: { ...info, mode: 'gate', route: null }, writer, cards, html, text };
   }
 
   function handlesOp(op) {
@@ -582,7 +921,9 @@
     OP,
     handlesOp,
     analyze,
+    analyzeRoute,
     render,
+    ROUTE_BUDGETS,
     html: (proof, trace, options) => render(proof, trace, options)?.html || null,
     text: (proof, trace, options) => render(proof, trace, options)?.text || null,
   });

@@ -283,11 +283,12 @@ function assertOriginal(rendered, proof, trace, input) {
   assert.deepEqual(card.before, trace.steps[0].before);
   assert.deepEqual(card.after, trace.after);
   assert.equal(card.opts.boardLines.length, 2);
-  assert.match(rendered.text, /两线的共同格/);
-  assert.match(rendered.text, /独有部分已有 1 颗旗/);
-  assert.match(rendered.text, /两边已有的旗一样多/);
-  assert.match(rendered.text, /余下未知格里的雷数也应相同/);
-  assert.match(rendered.text, /所以A为空/);
+  assert.match(rendered.text, /两线的共同格同时算在两边，先一起撇开/);
+  assert.match(rendered.text, /去掉共同格后，绿线已有 1 面旗，紫线已有 1 面旗/);
+  assert.match(rendered.text, /紫线已经没有未定格，绿线只剩A未定/);
+  assert.match(rendered.text, /两线雷数相同，所以A为空/);
+  assert.doesNotMatch(rendered.text, /总雷数/);
+  assert.doesNotMatch(rendered.text, /颗旗/);
   assert.doesNotMatch(rendered.text, /因此|上限步骤写成|前面的比较已经确定/);
   const flagCells = Array.from(card.before)
     .flatMap((value, cell) => value === 1 ? [cell] : []);
@@ -324,9 +325,11 @@ function assertPromoted(rendered, proof, trace, input) {
   assert(card.opts.regionColors.has(10) && card.opts.regionColors.has(11));
   assert(!card.opts.letters.has(10) && !card.opts.letters.has(11),
     '两格结论用区域颜色，不能逐格加字母');
-  assert.match(rendered.text, /已有 3 颗旗/);
-  assert.match(rendered.text, /两边已有的旗一样多/);
+  assert.match(rendered.text, /已有 3 面旗/);
+  assert.match(rendered.text, /绿线已有 3 面旗，紫线已有 3 面旗/);
   assert.match(rendered.text, /所以蓝区全为空/);
+  assert.doesNotMatch(rendered.text, /总雷数/);
+  assert.doesNotMatch(rendered.text, /颗旗/);
   assert.doesNotMatch(rendered.text, /因此|上限步骤写成|前面的比较已经确定/);
 }
 

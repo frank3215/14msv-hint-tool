@@ -1,0 +1,751 @@
+{
+  "schema": "saved-legal-m-view-regression-v1",
+  "entries": [
+    {
+      "name": "original",
+      "input": {
+        "N": 5,
+        "rows": [
+          ".1?..",
+          "2.443",
+          "F3...",
+          "35...",
+          "2F..."
+        ],
+        "multi": true,
+        "target": {
+          "cell": 6,
+          "value": 1
+        },
+        "evidence": [
+          {
+            "kind": "clue",
+            "cell": 7,
+            "value": 4
+          },
+          {
+            "kind": "clue",
+            "cell": 9,
+            "value": 3
+          }
+        ]
+      },
+      "proof": {
+        "version": 2,
+        "mode": "direct",
+        "N": 5,
+        "rows": [
+          ".1?..",
+          "2.443",
+          "F3...",
+          "35...",
+          "2F..."
+        ],
+        "facts": [
+          -1,
+          0,
+          0,
+          -1,
+          -1,
+          0,
+          -1,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -1,
+          -1,
+          -1,
+          0,
+          0,
+          -1,
+          -1,
+          -1,
+          0,
+          1,
+          -1,
+          -1,
+          -1
+        ],
+        "clues": [
+          {
+            "cell": 7,
+            "value": 4
+          },
+          {
+            "cell": 9,
+            "value": 3
+          }
+        ],
+        "conn": false,
+        "outside": false,
+        "quad": false,
+        "triple": false,
+        "multi": true,
+        "domino": false,
+        "total": null,
+        "target": {
+          "cell": 6,
+          "value": 1
+        },
+        "root": {
+          "scope": "root",
+          "imports": [],
+          "assumptions": [],
+          "steps": [
+            {
+              "kind": "operator",
+              "op": "weighted.group-bounds",
+              "premises": [],
+              "args": {
+                "clue": 9,
+                "group": [
+                  3,
+                  13
+                ]
+              },
+              "claims": [
+                {
+                  "id": 1,
+                  "prop": {
+                    "theory": "count",
+                    "body": {
+                      "cells": [
+                        3,
+                        13
+                      ],
+                      "side": "exact",
+                      "value": 1
+                    }
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "kind": "operator",
+              "op": "weighted.group-bounds",
+              "premises": [
+                {
+                  "kind": "prop",
+                  "scope": "root",
+                  "id": 1
+                }
+              ],
+              "args": {
+                "clue": 7,
+                "group": [
+                  6,
+                  12
+                ]
+              },
+              "claims": [
+                {
+                  "id": 2,
+                  "prop": {
+                    "theory": "count",
+                    "body": {
+                      "cells": [
+                        6,
+                        12
+                      ],
+                      "side": "exact",
+                      "value": 2
+                    }
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "kind": "derive",
+              "rule": {
+                "type": "count-fill",
+                "from": {
+                  "kind": "prop",
+                  "scope": "root",
+                  "id": 2
+                }
+              },
+              "conclusions": [
+                {
+                  "cell": 6,
+                  "val": 1
+                },
+                {
+                  "cell": 12,
+                  "val": 1
+                }
+              ]
+            }
+          ],
+          "finish": {
+            "type": "goal"
+          },
+          "direct": true
+        },
+        "verified": true,
+        "verifyErrors": []
+      }
+    },
+    {
+      "name": "k2",
+      "input": {
+        "N": 7,
+        "rows": [
+          "???????",
+          "?2..???",
+          "?.5..??",
+          "??.2???",
+          "??.????",
+          "???????",
+          "???????"
+        ],
+        "multi": true,
+        "target": {
+          "cell": 18,
+          "value": 0
+        },
+        "evidence": [
+          {
+            "kind": "clue",
+            "cell": 8,
+            "value": 2
+          },
+          {
+            "kind": "clue",
+            "cell": 16,
+            "value": 5
+          },
+          {
+            "kind": "clue",
+            "cell": 24,
+            "value": 2
+          }
+        ]
+      },
+      "proof": {
+        "version": 2,
+        "mode": "direct",
+        "N": 7,
+        "rows": [
+          "???????",
+          "?2..???",
+          "?.5..??",
+          "??.2???",
+          "??.????",
+          "???????",
+          "???????"
+        ],
+        "facts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          0,
+          -1,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "clues": [
+          {
+            "cell": 8,
+            "value": 2
+          },
+          {
+            "cell": 16,
+            "value": 5
+          },
+          {
+            "cell": 24,
+            "value": 2
+          }
+        ],
+        "conn": false,
+        "outside": false,
+        "quad": false,
+        "triple": false,
+        "multi": true,
+        "domino": false,
+        "total": null,
+        "target": {
+          "cell": 18,
+          "value": 0
+        },
+        "root": {
+          "scope": "root",
+          "imports": [],
+          "assumptions": [],
+          "steps": [
+            {
+              "kind": "operator",
+              "op": "weighted.group-bounds",
+              "premises": [],
+              "args": {
+                "clue": 8,
+                "group": [
+                  9,
+                  15
+                ]
+              },
+              "claims": [
+                {
+                  "id": 1,
+                  "prop": {
+                    "theory": "count",
+                    "body": {
+                      "cells": [
+                        9,
+                        15
+                      ],
+                      "side": "exact",
+                      "value": 1
+                    }
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "kind": "operator",
+              "op": "weighted.group-bounds",
+              "premises": [
+                {
+                  "kind": "prop",
+                  "scope": "root",
+                  "id": 1
+                }
+              ],
+              "args": {
+                "clue": 16,
+                "group": [
+                  17,
+                  23
+                ]
+              },
+              "claims": [
+                {
+                  "id": 2,
+                  "prop": {
+                    "theory": "count",
+                    "body": {
+                      "cells": [
+                        17,
+                        23
+                      ],
+                      "side": "min",
+                      "value": 1
+                    }
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "kind": "operator",
+              "op": "weighted.group-bounds",
+              "premises": [
+                {
+                  "kind": "prop",
+                  "scope": "root",
+                  "id": 2
+                }
+              ],
+              "args": {
+                "clue": 24,
+                "group": [
+                  18,
+                  30
+                ]
+              },
+              "claims": [
+                {
+                  "id": 3,
+                  "prop": {
+                    "theory": "count",
+                    "body": {
+                      "cells": [
+                        18,
+                        30
+                      ],
+                      "side": "exact",
+                      "value": 0
+                    }
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "kind": "derive",
+              "rule": {
+                "type": "count-fill",
+                "from": {
+                  "kind": "prop",
+                  "scope": "root",
+                  "id": 3
+                }
+              },
+              "conclusions": [
+                {
+                  "cell": 18,
+                  "val": 0
+                },
+                {
+                  "cell": 30,
+                  "val": 0
+                }
+              ]
+            }
+          ],
+          "finish": {
+            "type": "goal"
+          },
+          "direct": true
+        },
+        "verified": true,
+        "verifyErrors": []
+      }
+    },
+    {
+      "name": "strong-k2",
+      "input": {
+        "N": 7,
+        "rows": [
+          "???????",
+          "?2..???",
+          "?.5..??",
+          "??.2???",
+          "??.????",
+          "???????",
+          "???????"
+        ],
+        "multi": true,
+        "target": {
+          "cell": 18,
+          "value": 0
+        },
+        "evidence": [
+          {
+            "kind": "clue",
+            "cell": 8,
+            "value": 2
+          },
+          {
+            "kind": "clue",
+            "cell": 16,
+            "value": 5
+          },
+          {
+            "kind": "clue",
+            "cell": 24,
+            "value": 2
+          }
+        ]
+      },
+      "proof": {
+        "version": 2,
+        "N": 7,
+        "rows": [
+          "???????",
+          "?2..???",
+          "?.5..??",
+          "??.2???",
+          "??.????",
+          "???????",
+          "???????"
+        ],
+        "facts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          0,
+          -1,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "clues": [
+          {
+            "cell": 8,
+            "value": 2
+          },
+          {
+            "cell": 16,
+            "value": 5
+          },
+          {
+            "cell": 24,
+            "value": 2
+          }
+        ],
+        "multi": true,
+        "target": {
+          "cell": 18,
+          "value": 0
+        },
+        "root": {
+          "scope": "root",
+          "imports": [],
+          "assumptions": [],
+          "direct": true,
+          "steps": [
+            {
+              "kind": "operator",
+              "op": "weighted.group-bounds",
+              "premises": [],
+              "args": {
+                "clue": 16,
+                "group": [
+                  9,
+                  15,
+                  17,
+                  23
+                ]
+              },
+              "claims": [
+                {
+                  "id": 1,
+                  "prop": {
+                    "theory": "count",
+                    "body": {
+                      "cells": [
+                        9,
+                        15,
+                        17,
+                        23
+                      ],
+                      "side": "exact",
+                      "value": 2
+                    }
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "kind": "operator",
+              "op": "weighted.group-bounds",
+              "premises": [],
+              "args": {
+                "clue": 8,
+                "group": [
+                  9,
+                  15
+                ]
+              },
+              "claims": [
+                {
+                  "id": 2,
+                  "prop": {
+                    "theory": "count",
+                    "body": {
+                      "cells": [
+                        9,
+                        15
+                      ],
+                      "side": "exact",
+                      "value": 1
+                    }
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "kind": "operator",
+              "op": "count.remainder",
+              "premises": [
+                {
+                  "kind": "prop",
+                  "scope": "root",
+                  "id": 1
+                },
+                {
+                  "kind": "prop",
+                  "scope": "root",
+                  "id": 2
+                }
+              ],
+              "args": {},
+              "claims": [
+                {
+                  "id": 3,
+                  "prop": {
+                    "theory": "count",
+                    "body": {
+                      "cells": [
+                        17,
+                        23
+                      ],
+                      "side": "exact",
+                      "value": 1
+                    }
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "kind": "operator",
+              "op": "weighted.group-bounds",
+              "premises": [
+                {
+                  "kind": "prop",
+                  "scope": "root",
+                  "id": 3
+                }
+              ],
+              "args": {
+                "clue": 24,
+                "group": [
+                  18,
+                  30
+                ]
+              },
+              "claims": [
+                {
+                  "id": 4,
+                  "prop": {
+                    "theory": "count",
+                    "body": {
+                      "cells": [
+                        18,
+                        30
+                      ],
+                      "side": "exact",
+                      "value": 0
+                    }
+                  }
+                }
+              ],
+              "children": []
+            },
+            {
+              "kind": "operator",
+              "op": "count.fill",
+              "premises": [
+                {
+                  "kind": "prop",
+                  "scope": "root",
+                  "id": 4
+                }
+              ],
+              "args": {},
+              "claims": [
+                {
+                  "id": 5,
+                  "prop": {
+                    "theory": "bool",
+                    "body": {
+                      "cell": 18,
+                      "val": 0
+                    }
+                  }
+                },
+                {
+                  "id": 6,
+                  "prop": {
+                    "theory": "bool",
+                    "body": {
+                      "cell": 30,
+                      "val": 0
+                    }
+                  }
+                }
+              ],
+              "children": []
+            }
+          ],
+          "finish": {
+            "type": "goal"
+          }
+        },
+        "mode": "direct"
+      }
+    }
+  ]
+}

@@ -19,8 +19,14 @@ module.exports = {
     gates: 2,
     residualSizes: [1, 1],
     witnessKinds: ['known', 'known'],
+    route: {
+      flags: 2,
+      blueSize: 2,
+      clueFlags: 0,
+      cap: 1,
+    },
   },
-  cardTitles: ['每个窄口都至少有一颗雷', 'A是雷'],
+  cardTitles: ['连接雷路经过A，或走遍蓝区', 'A是雷'],
   find: (ctx, initial, target) =>
     require('./conn-gate-single-support').find(
       ctx, initial, target, module.exports, 'c-gate-single-4x4'

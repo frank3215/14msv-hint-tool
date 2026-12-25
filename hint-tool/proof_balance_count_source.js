@@ -316,8 +316,85 @@
     }
   }
 
+  // A line difference can leave a single unknown cell on one side and no
+  // unknown cell on the other: either one line is already fully determined,
+  // or the lines share an unknown cell that cancels. When that remaining cell
+  // is the target with exact count one, existing parity/tight/fill atoms turn
+  // the relation into the target mine without reading a total or clue digit.
+  // This only proposes existing checked atoms; it adds no geometric operator.
+  function* singleSideFillCandidates(ctx, snapshot, objective) {
+    const target = objective?.target || ctx.target;
+    if (!guard(ctx) || !boardOK(snapshot, ctx) ||
+        !Number.isInteger(target?.cell) || target.cell < 0 ||
+        target.cell >= snapshot.st.length || target.value !== 1 ||
+        snapshot.st[target.cell] !== UNK) return;
+    const scope = snapshot.scope;
+    const existing = content => {
+      const fact = snapshot.facts.find(item =>
+        (item.kind === 'prop' && item.scope === scope &&
+          stable(item.content) === stable(content)) ||
+        (item.kind === 'bound' && item.scope === scope &&
+          content?.theory === 'count' &&
+          stable({ theory: 'count', body: item.content }) === stable(content)));
+      return fact ? { kind: fact.kind, scope: fact.scope, id: fact.id } : null;
+    };
+    const seen = new Set();
+    for (const pair of orderedPairs(ctx, objective)) {
+      const args = { a: pair.a, b: pair.b };
+      const info = analyze(ctx, snapshot, args);
+      if (!info) continue;
+      const positive = info.positive, negative = info.negative;
+      if (positive.length && negative.length) continue;
+      const cells = positive.length ? positive : negative;
+      const count = positive.length ? info.value : -info.value;
+      if (cells.length !== 1 || cells[0] !== target.cell || count !== 1) continue;
+      const lineProp = { theory: THEORY, body: {
+        positive: positive.slice(), negative: negative.slice(),
+        side: 'exact', value: info.value,
+      } };
+      const key = stable(lineProp);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const steps = [];
+      let id = nextPropId(snapshot);
+      let lineRef = existing(lineProp);
+      if (!lineRef) {
+        lineRef = { kind: 'prop', scope, id };
+        steps.push({ kind: 'operator', op: OP, args, premises: [],
+          claims: [{ id: id++, prop: lineProp }], children: [] });
+      }
+      const parityProp = { theory: 'group-parity', body: {
+        cells: [target.cell], value: count & 1,
+      } };
+      let parityRef = existing(parityProp);
+      if (!parityRef) {
+        parityRef = { kind: 'prop', scope, id };
+        steps.push({ kind: 'operator', op: 'group-parity.combine',
+          args: { clues: [] }, premises: [lineRef],
+          claims: [{ id: id++, prop: parityProp }], children: [] });
+      }
+      const countProp = { theory: 'count', body: {
+        cells: [target.cell], side: 'exact', value: count,
+      } };
+      let countRef = existing(countProp);
+      if (!countRef) {
+        countRef = { kind: 'prop', scope, id };
+        steps.push({ kind: 'operator', op: 'group-parity.tight',
+          args: {}, premises: [parityRef],
+          claims: [{ id: id++, prop: countProp }], children: [] });
+      }
+      steps.push({ kind: 'operator', op: 'count.fill', args: {},
+        premises: [countRef],
+        claims: [{ id: id++, prop: { theory: 'bool', body: {
+          cell: target.cell, val: 1,
+        } } }], children: [] });
+      yield { steps, provider: 'composition', variant: 'b-line-single-fill' };
+    }
+  }
+
   function* generate(ctx, snapshot, objective) {
     if (!guard(ctx) || !boardOK(snapshot, ctx)) return;
+    yield* singleSideFillCandidates(ctx, snapshot, objective);
     if ((objective?.target || ctx.target)?.value === 1) {
       yield* DifferenceFillRecipes.generate(ctx, snapshot, objective, { lineCandidates });
       yield* ParityRecipes.generate(ctx, snapshot, objective, { lineCandidates });

@@ -33,7 +33,7 @@ function clone(value) {
 
 function checkLegalThree() {
   const saved = JSON.parse(fs.readFileSync(path.join(
-    __dirname, '..', 'docs', 'm-public-integration-review', 'public-html.json',
+    __dirname, 'pattern_cases', 'm-uniform-group-saved.json',
   ), 'utf8'));
   const expectedCards = { original: 2, k2: 3, 'strong-k2': 4 };
   const cases = saved.entries.map(entry => [
@@ -282,6 +282,10 @@ function checkUmdBrowserOrder() {
 }
 
 function checkCurrentReps() {
+  const expectedCards = {
+    'normal:M:5x5/[M][@c]5x5-10-11976@r0': 1,
+    'normal:M:5x5/[M][@c]5x5-10-11976@r5': 3,
+  };
   const results = [];
   for (const rep of Reps) {
     const input = clone(rep.proverInput);
@@ -295,43 +299,43 @@ function checkCurrentReps() {
     const trace = Certificate.verifyProof(clone(result.proof)).trace;
     const steps = result.proof.root.steps.map(step =>
       step.op || step.rule?.type);
-    let viewError = null;
-    try {
-      View.inspect(clone(result.proof), clone(trace));
-    } catch (error) {
-      viewError = error.message;
-    }
-    assert(viewError, rep.id + ' 当前 View 不能解释时须明确拒绝');
     if (rep.id.endsWith('@r0')) {
-      assert.match(viewError, /无前提步骤只接受/);
+      assert.doesNotMatch(steps.join('|'), /unique-intersection/);
     } else {
-      assert.match(viewError, /简单图卡不接受线索旁已有旗的计次/);
       assert.doesNotThrow(() => UniqueView.validateChain(
         clone(result.proof), clone(trace), { input: clone(input) }),
-      rep.id + ' 父已更新的 Unique 链 guard 不应再拒绝 multi');
+      rep.id + ' Unique 链 guard 应接受 multi');
     }
-    const textError = expectThrow(
-      () => Prover.renderProofText(clone(result.proof), clone(input)),
-      /尚未支持的计数图卡：weighted\.group-bounds/u, rep.id + ' 公共 Text');
-    const htmlError = expectThrow(
-      () => Prover.renderProofHtml(clone(result.proof), clone(input)),
-      /尚未支持的计数图卡：weighted\.group-bounds/u, rep.id + ' 公共 HTML');
+    const inspected = View.inspect(clone(result.proof), clone(trace), {
+      input: clone(input),
+    });
+    const rendered = View.render(clone(result.proof), clone(trace), {
+      input: clone(input),
+    });
+    assert(Array.isArray(inspected.records) && inspected.records.length);
+    assert.equal(rendered.cards.length, expectedCards[rep.id],
+      rep.id + ' View 卡数');
+    const text = Prover.renderProofText(clone(result.proof), clone(input));
+    const html = Prover.renderProofHtml(clone(result.proof), clone(input));
+    assert(text.length > 0 && html.length > 0,
+      rep.id + ' 公共 Text/HTML 应可写出');
     const audit = Audit.auditProof(clone(input), {
       ok: true, proof: clone(result.proof),
     });
-    assert.equal(audit.classification, 'unreviewed', rep.id + ' Audit');
+    assert.equal(audit.classification, 'verified-simple-candidate',
+      rep.id + ' Audit');
     results.push({
       id: rep.id,
       steps,
-      viewError,
-      textError,
-      htmlError,
+      cards: rendered.cards.length,
+      textLength: text.length,
+      htmlLength: html.length,
       audit: audit.classification,
-      cards: null,
     });
     console.log(
       `PASS current-rep ${rep.id} · ${steps.join(' → ')} · ` +
-      `View rejects: ${viewError} · public Text/HTML rejects: ${textError}`,
+      `cards ${rendered.cards.length} · Text ${text.length} · HTML ${html.length} · ` +
+      `Audit ${audit.classification}`,
     );
   }
   return results;

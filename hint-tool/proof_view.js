@@ -157,6 +157,20 @@
     };
   }
 
+  function weightBadgeMarkup() {
+    return '<span class="pweight-badge" data-weight-badge="2" aria-label="重格：每颗雷计两次" style="position:absolute;right:0;bottom:0;padding:0 1px;border-radius:2px;background:rgba(10,10,10,.78);color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.55);font:700 7px/8px ui-sans-serif,system-ui,sans-serif;z-index:7;pointer-events:none">×2</span>';
+  }
+
+  function weightLegendMarkup(N) {
+    const swatch = (heavy, label) => {
+      const cls = heavy ? 'pc blank weight-two' : 'pc blank';
+      return `<span style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap"><span class="pfig" style="display:inline-grid;grid-template-columns:1fr;padding:1px;border:1px solid #333;border-radius:2px;background:#000"><span class="${cls}" style="width:16px;height:16px;font:700 7px/1 ui-sans-serif,system-ui,sans-serif;${heavy ? 'color:#fff;text-shadow:0 0 2px #000;' : 'font-size:0;'}">${heavy ? '×2' : ''}</span></span><span>${escHtml(label)}</span></span>`;
+    };
+    return `<div class="pweight-legend" data-weight-legend="1" style="display:flex;flex-wrap:wrap;gap:3px 8px;max-width:${N * 25 + 11}px;margin-top:5px;font:600 10px/1.4 ui-sans-serif,system-ui,sans-serif;color:#b5b5b5">` +
+      swatch(true, '重格：每颗雷计两次') +
+      swatch(false, '普通格：每颗雷计一次') + '</div>';
+  }
+
   // Render one miniature board figure of `state`.
   function renderFigure(proof, state, opts) {
     opts = opts || {};
@@ -195,6 +209,8 @@
         }
       });
     }
+    const routePaths = Array.isArray(opts.routePaths) ? opts.routePaths : [];
+    const hasRoutePaths = routePaths.length > 0;
     const assumedSet = new Set(opts.assumedCells || []);
     // Bottleneck "≥1" regions. If a region's cells form a filled axis-aligned rectangle
     // (e.g. a 2x1 pair), draw one big purple "≥1" overlay; otherwise outline each cell.
@@ -243,7 +259,7 @@
         if (label) groupBadge.set(cells.slice().sort((a, b) => a - b)[0], label);
       }
     }
-    let html = `<div class="pfig" style="grid-template-columns:repeat(${N},1fr)${opts.lineSets ? ';position:relative' : ''}">`;
+    let html = `<div class="pfig" style="grid-template-columns:repeat(${N},1fr)${opts.lineSets || hasRoutePaths ? ';position:relative' : ''}">`;
     for (let i = 0; i < N * N; i++) {
       const r = Math.floor(i / N), c = i % N;
       const ch = baseChar(proof, i);
@@ -288,7 +304,9 @@
       if (letter != null) badges += `<span class="pbadge">${escHtml(letter)}</span>`;
       const regionMark = opts.regionMarks?.get(i);
       if (regionMark) badges += `<span class="pregmark${opts.caseMarks ? ' pcase-mark' : ''}">${escHtml(regionMark)}</span>`;
-      if (E.mineWeight(r, c, proof.multi) === 2) cls += ' weight-two';
+      const heavyCell = E.mineWeight(r, c, proof.multi) === 2;
+      if (heavyCell) cls += ' weight-two';
+      if (opts.weightBadges && heavyCell) badges += weightBadgeMarkup();
       const colors = routeColors.get(i);
       // Only add this fallback if no cell marker or group outline already identifies the cell.
       if (opts.outlineUnmarkedLetters !== false && letters.has(i) && cls === 'pc blank' && !colors &&
@@ -303,7 +321,11 @@
       const regionTitle = layers.length ? ` title="${escHtml(layers[0].label)} ${cellName(N,i)}"` : title;
       const scenarioDots = scenarioOnlyBoard
         ? scenarioDotsMarkup(scenarioOnlyBoard.byCell.get(i), i) : '';
-      html += `<div class="${cls}" style="grid-row:${r + 1};grid-column:${c + 1}${tint ? ';background:' + tint : ''}"${regionTitle}>${badges}${escHtml(txt)}${route}${scenarioDots}</div>`;
+      const cellBody = `${badges}${escHtml(txt)}${route}${scenarioDots}`;
+      const body = hasRoutePaths
+        ? `<span class="proute-content" style="position:relative;z-index:6;display:flex;align-items:center;justify-content:center;width:100%;height:100%;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.85)">${cellBody}</span>`
+        : cellBody;
+      html += `<div class="${cls}" style="grid-row:${r + 1};grid-column:${c + 1}${tint ? ';background:' + tint : ''}"${regionTitle}>${body}</div>`;
     }
     for (const rect of regionRects) {
       const labHtml = rect.label ? `<span class="pcutletter">${escHtml(rect.label)}</span>` : '';
@@ -321,6 +343,20 @@
       const length = Math.hypot(dx, dy);
       html += `<span class="ptriple-line" data-from="${from}" data-to="${to}" data-color="${color}" aria-hidden="true" style="position:absolute;left:${x}px;top:${y}px;width:${length}px;height:2px;background:${color};opacity:.8;transform:rotate(${Math.atan2(dy, dx)}rad);transform-origin:0 50%;pointer-events:none;z-index:5"></span>`;
     }
+    for (const path of routePaths) {
+      const cells = Array.isArray(path.cells) ? path.cells : [];
+      const color = path.color || PATH_COLORS[0][1];
+      const pathId = path.id || '';
+      for (let index = 1; index < cells.length; index++) {
+        const from = cells[index - 1], to = cells[index];
+        if (!Number.isInteger(from) || !Number.isInteger(to) ||
+            from < 0 || from >= N * N || to < 0 || to >= N * N) continue;
+        const x = 16.5 + 25 * (from % N), y = 16.5 + 25 * Math.floor(from / N);
+        const dx = 25 * (to % N - from % N), dy = 25 * (Math.floor(to / N) - Math.floor(from / N));
+        const length = Math.hypot(dx, dy);
+        html += `<span class="proute-seg" data-route-path="${escHtml(pathId)}" data-from="${from}" data-to="${to}" data-color="${escHtml(color)}" aria-hidden="true" style="position:absolute;left:${x}px;top:${y}px;width:${length}px;height:2.5px;background:${escHtml(color)};opacity:.9;transform:rotate(${Math.atan2(dy, dx)}rad);transform-origin:0 50%;pointer-events:none;z-index:4;border-radius:2px"></span>`;
+      }
+    }
     for (const line of (opts.boardLines || [])) {
       const row = line.kind === 'row' ? `${line.index + 1}/${line.index + 2}` : `1/${N + 1}`;
       const col = line.kind === 'col' ? `${line.index + 1}/${line.index + 2}` : `1/${N + 1}`;
@@ -330,7 +366,8 @@
       const x=16.5+12.5*(a%N+b%N),y=16.5+12.5*(Math.floor(a/N)+Math.floor(b/N));
       html+=`<span class="pedge-cut" data-from="${a}" data-to="${b}" aria-hidden="true" style="left:${x}px;top:${y}px">×</span>`;
     }
-    const mainFigure = html + '</div>';
+    const mainFigure = html + '</div>' +
+      (opts.weightLegend ? weightLegendMarkup(N) : '');
     if (!scenarioPlan) return mainFigure;
     if (scenarioOnlyBoard) {
       const board = scenarioOnlyBoard;
@@ -373,10 +410,12 @@
           if (st === UNK) txt = '!';
         }
         if (clue >= 0 && useCells.has(i)) cls += ' use';
-        if (E.mineWeight(r, c, proof.multi) === 2) cls += ' weight-two';
+        const heavyCell = E.mineWeight(r, c, proof.multi) === 2;
+        if (heavyCell) cls += ' weight-two';
         let badges = '';
         if (clueBadges.has(i))
           badges += `<span class="pbadge c${opts.insetClueBadges || proof.wall ? ' pinset' : ''}">${escHtml(clueBadges.get(i))}</span>`;
+        if (opts.weightBadges && heavyCell) badges += weightBadgeMarkup();
         const dots = scenarioDotsMarkup(board.byCell.get(i), i);
         boardHtml += `<div class="${cls}" style="grid-row:${r + 1};grid-column:${c + 1}">${badges}${escHtml(txt)}${dots}</div>`;
       }
@@ -1432,7 +1471,7 @@
     // Reserve A for the goal even when earlier cards only name other cells.
     // Each figure still labels only the cells actually mentioned in that card.
     const labels=labeler([target.cell]),clueIds=new Map(clues.map((c,i)=>[c.cell,caseBadge(i)]));
-    function card({number,before,conclusions=[],reserved=[],describe,css='pcount-card'}) {
+    function card({number,before,conclusions=[],reserved=[],describe,css='pcount-card',weightBadges=false,weightLegend=false}) {
       const refs=[],groups=[],singles=new Set(),usedClues=new Set(),lines=[],boardLines=[],blockedEdges=[];
       const token=(type,value)=>{const id=refs.length;refs.push({type,value});return `\u0001${id}\u0002`;};
       const cells=value=>{
@@ -1554,7 +1593,8 @@
       for(const {cell,val} of conclusions){cells([cell]);if(![0,1].includes(val)||after[cell]!==-1&&after[cell]!==val)throw new Error('图卡结论与当前事实冲突');if(after[cell]!==val)newCells.add(cell);after[cell]=val;}
       return {number,title,text,after,css,figureCaption,opts:{targetCell:target.cell,regionColors:region.regionColors,
         letters:new Map([...singles].map(c=>[c,labels.of(c)])),clueBadges:new Map([...usedClues].map(c=>[c,clueIds.get(c)])),
-        useCells:usedClues,lineSets:lines,lineColors:lines.map((_,i)=>palette[i%palette.length][1]),boardLines:boardLineRefs,blockedEdges,newCells},
+        useCells:usedClues,lineSets:lines,lineColors:lines.map((_,i)=>palette[i%palette.length][1]),boardLines:boardLineRefs,blockedEdges,newCells,
+        ...(weightBadges?{weightBadges:true}:{}),...(weightLegend?{weightLegend:true}:{})},
         references:{groups:groups.map(g=>g.slice()),singles:[...singles],clues:[...usedClues],boardLines:boardLines.map(l=>({...l}))}};
     }
     return {card,

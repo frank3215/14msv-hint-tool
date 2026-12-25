@@ -1,8 +1,9 @@
 'use strict';
 
-// Three gates around the same target, with three mines per quota computation
-// reduced to two by the quota clue.  This is not a rotation: the gate count
-// rises from two to three and the threshold cap = gates - 1 is exercised.
+// The promoted route board changes the key conditions rather than rotating
+// the original: the detour has three blue cells instead of two, the quota
+// clue already touches two flags, and its remaining mine count is two.
+// The public search still returns a single conn-gate-quota certificate.
 module.exports = {
   id: 'c-gate-single:5x5-three-gates',
   board: {
@@ -28,8 +29,14 @@ module.exports = {
     gates: 3,
     residualSizes: [1, 1, 1],
     witnessKinds: ['known', 'known', 'known'],
+    route: {
+      flags: 2,
+      blueSize: 3,
+      clueFlags: 2,
+      cap: 2,
+    },
   },
-  cardTitles: ['每个窄口都至少有一颗雷', 'A是雷'],
+  cardTitles: ['连接雷路经过A，或走遍蓝区', 'A是雷'],
   find: (ctx, initial, target) =>
     require('./conn-gate-single-support').find(
       ctx, initial, target, module.exports, 'c-gate-single-promoted'

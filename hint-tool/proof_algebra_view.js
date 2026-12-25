@@ -1249,7 +1249,7 @@
       }
       if(proof.p===true){
         try{
-          const readable=PSegmentGroupsView?.render(proof,trace);
+          const readable=PSegmentGroupsView?.render(proof,trace,{input});
           if(readable?.cards.length)return {writer:readable.writer,cards:readable.cards};
         }catch(_){}
         try{
