@@ -1,30 +1,33 @@
 /*
- * Writer cards for the standalone [E] visible-length relation chain.
+ * Writer cards for complete [E] visible-length chains.
  *
- * The replay trace contains three checked primitives:
- *   eye.visible-difference      -> signed perpendicular-total difference;
- *   eye.visible-length-lower    -> positive ray lower bound;
- *   bool.eye-visible-length-prefix-safe -> safe cells from that bound.
+ * Every checked step must use one of these five direct primitives:
+ *   eye.visible-difference              -> signed perpendicular-total difference;
+ *   eye.visible-length-lower            -> positive ray lower bound;
+ *   bool.eye-visible-length-prefix-safe -> safe cells from that bound;
+ *   bool.eye-visible-prefix-safe        -> safe cells from one clue's rays;
+ *   bool.eye-visible-end-mine           -> mines that stop one clue's rays.
  *
- * Presentation folds the last two primitives into one readable comparison
- * card, so the usual original trace displays two cards without hiding either
- * checked step.
- *
- * Public rendering accepts only a complete closed v2 direct proof. The whole
- * certificate and every provided trace entry are checked before any card is
- * built; an unexplained or unrelated step rejects the whole chain instead of
- * being silently filtered out.
+ * Presentation folds the relation length bound and its length-prefix
+ * consumer into one readable comparison card. Every other checked step keeps
+ * its own card. Public rendering accepts only a complete closed v2 direct
+ * proof: the whole certificate, provided trace, every premise and every
+ * conclusion are checked, and no step may be omitted from the cards.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
     module.exports = factory(
       require('./proof_eye_visible_relation.js'), require('./eye_core.js'),
-      require('./proof_view.js'), require('./proof_certificate.js'));
+      require('./proof_view.js'), require('./proof_certificate.js'),
+      require('./proof_eye_prefix.js'), require('./proof_eye_extreme.js'),
+      require('./proof_eye_prefix_view.js'), require('./proof_eye_extreme_view.js'));
   else
     root.HintProofEyeVisibleRelationView =
       factory(root.HintProofEyeVisibleRelation, root.HintEyeCore, root.HintProofView,
-        root.HintProofCertificate);
-})(typeof self !== 'undefined' ? self : this, function (Relation, Eye, View, Certificate) {
+        root.HintProofCertificate, root.HintProofEyePrefix, root.HintProofEyeExtreme,
+        root.HintProofEyePrefixView, root.HintProofEyeExtremeView);
+})(typeof self !== 'undefined' ? self : this, function (
+  Relation, Eye, View, Certificate, EyePrefix, EyeExtreme, EyePrefixView, EyeExtremeView) {
   'use strict';
 
   const DIRECTION = ['上', '左', '下', '右'];
@@ -32,7 +35,10 @@
     Relation.OP_DIFFERENCE,
     Relation.OP_LENGTH_LOWER,
     Relation.OP_PREFIX_SAFE,
+    EyePrefix.OP_PREFIX_SAFE,
+    EyeExtreme.OP_END_MINE,
   ]);
+  const STATE_CHANGING = new Set(['prefix', 'eye-prefix', 'eye-end']);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const fail = text => { throw new Error('E 可见长度关系图卡：' + text); };
   const refKey = ref => JSON.stringify([ref?.kind || 'prop', ref?.scope, ref?.id]);
@@ -157,6 +163,55 @@
     const ancestors = Certificate.directGoalSteps(trace, proof.target);
     if (ancestors.length !== trace.steps.length)
       fail('整链含不参与目标推导的额外步骤');
+    for (let index = 0; index < trace.steps.length; index++) {
+      const entry = trace.steps[index];
+      if (same(entry.before, entry.after)) continue;
+      // A later step may merely read an unrelated safe cell as part of its
+      // visibility window. An earlier state step still has to be load-bearing:
+      // omitting its assignments must invalidate a later step or keep the
+      // target unproved.
+      let state = Array.from(entry.before), needed = false;
+      for (let later = index + 1; later < trace.steps.length; later++) {
+        const nextEntry = trace.steps[later];
+        const next = state.slice();
+        const changing = !same(nextEntry.before, nextEntry.after);
+        let conflict = false;
+        if (changing) {
+          for (const claim of nextEntry.step.claims) {
+            const body = claim?.prop?.body;
+            if (claim?.prop?.theory !== 'bool' ||
+                !Number.isSafeInteger(body?.cell) ||
+                (body.val !== 0 && body.val !== 1) ||
+                (next[body.cell] !== -1 && next[body.cell] !== body.val)) {
+              conflict = true;
+              break;
+            }
+            next[body.cell] = body.val;
+          }
+        }
+        if (conflict) {
+          needed = true;
+          break;
+        }
+        let accepted = false;
+        try {
+          accepted = !!inspectOne(proof, {
+            ...nextEntry, before: state, after: next, reads: undefined,
+          });
+        } catch (_) {
+          accepted = false;
+        }
+        if (!accepted) {
+          needed = true;
+          break;
+        }
+        state = next;
+      }
+      if (!needed && state[proof.target.cell] !== proof.target.value)
+        needed = true;
+      if (!needed)
+        fail(`第 ${index + 1} 步的结论未参与后续目标推导`);
+    }
     return { checked, trace, entries: trace.steps };
   }
 
@@ -203,13 +258,19 @@
     } else if (op === Relation.OP_PREFIX_SAFE) {
       checked = Relation.inspectLengthPrefix(ctx, snapshot, request);
       kind = 'prefix';
+    } else if (op === EyePrefix.OP_PREFIX_SAFE) {
+      checked = EyePrefix.check(ctx, snapshot, request);
+      kind = 'eye-prefix';
+    } else if (op === EyeExtreme.OP_END_MINE) {
+      checked = EyeExtreme.check(ctx, snapshot, request);
+      kind = 'eye-end';
     } else {
       return null;
     }
     if (!checked) fail('盘面、前提事实、上下界或声明未通过独立重算');
     if (entry.reads !== undefined && !same(entry.reads, checked.reads))
       fail('读取记录与独立重算不一致');
-    const conclusions = kind === 'prefix'
+    const conclusions = STATE_CHANGING.has(kind)
       ? entry.step.claims.map(claim => ({ ...claim.prop.body })) : [];
     const after = verifyState(proof, entry, before, conclusions);
     return {
@@ -262,7 +323,7 @@
     const between = analysis.between;
     let title;
     if (body.value === 0)
-      title = `两条线索在${perpendicular}看见的总格数相同`;
+      title = `${posName}和${negName}在${perpendicular}看见的总格数相同`;
     else if (body.value > 0)
       title = `${posName}在${perpendicular}比${negName}多看见 ${body.value} 格`;
     else
@@ -282,7 +343,7 @@
       lines.push(`${negName}的读数比${posName}大 ${-body.value}。公共线上的格数相同，` +
         `这 ${-body.value} 格只能来自${perpendicular}。`);
     } else {
-      lines.push(`两条线索的读数相同，公共线上的格数也相同，所以它们在${perpendicular}` +
+      lines.push(`${posName}和${negName}的读数相同，公共线上的格数也相同，所以它们在${perpendicular}` +
         '看到的总格数仍相同。');
     }
     lines.push(`这条方向关系见${api.wiki('e-visible-difference', '同一安全线上的两条线索')}。`);
@@ -553,6 +614,32 @@
         number++;
         continue;
       }
+      if (inspected.kind === 'eye-prefix') {
+        const rendered = EyePrefixView.card(
+          proof, entry, { ...options, number, writer });
+        if (!rendered || !rendered.card ||
+            !same(rendered.card.after, inspected.after))
+          fail('前缀结论图卡的盘面状态与重放不一致');
+        const card = markCard(rendered.card, entry, [entry]);
+        items.push({ kind: 'eye-prefix', entries: [entry], card });
+        cards.push(card);
+        shownEntries.add(entry);
+        number++;
+        continue;
+      }
+      if (inspected.kind === 'eye-end') {
+        const rendered = EyeExtremeView.card(
+          proof, entry, { ...options, number, writer });
+        if (!rendered || !rendered.card ||
+            !same(rendered.card.after, inspected.after))
+          fail('视线终点图卡的盘面状态与重放不一致');
+        const card = markCard(rendered.card, entry, [entry]);
+        items.push({ kind: 'eye-end', entries: [entry], card });
+        cards.push(card);
+        shownEntries.add(entry);
+        number++;
+        continue;
+      }
       if (inspected.kind === 'difference') {
         const card = differenceCard(proof, entry, inspected, { ...options, number }, writer);
         items.push({ kind: 'difference', entries: [entry], card });
@@ -568,7 +655,7 @@
   }
 
   return Object.freeze({
-    handles: Relation.handles,
+    handles: op => SUPPORTED_OPS.has(op),
     inspect,
     card(proof, entry, options = {}) {
       const rendered = render(proof, undefined, options);
