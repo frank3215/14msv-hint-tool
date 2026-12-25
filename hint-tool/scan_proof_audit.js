@@ -38,10 +38,11 @@ const CountRelayView = require('./proof_count_relay_view.js');
 const MineNeighborCoverChainView = require('./proof_mine_neighbor_cover_chain_view.js');
 const NoMineNeighborView = require('./proof_no_mine_neighbor_view.js');
 const ColorDifferenceView = require('./proof_color_difference_view.js');
+const CrossCountView = require('./proof_cross_count_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 22;
+const CARD_METRIC_RENDERER_VERSION = 24;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -1099,6 +1100,10 @@ function auditProof(input, result) {
     }catch(_){}
   }
   if (proof.mode === 'direct' && proof.cross === true) {
+    try {
+      const shown = CrossCountView.renderChain(proof, trace);
+      if (shown?.cards.length) records.forEach(record => readableRecords.add(record));
+    } catch (_) {}
     try {
       const shown = XOverlapTightView.render(proof, trace);
       // Unit sources can be counted directly. Mixed readings retain the

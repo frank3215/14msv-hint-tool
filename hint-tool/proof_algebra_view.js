@@ -1158,6 +1158,10 @@
         }catch(_){} // Other N chains retain their own checked presentation.
       }
       if(proof.cross===true){
+        try{
+          const readable=CrossCountView?.renderChain(proof,trace);
+          if(readable)return {writer:readable.writer,cards:readable.cards};
+        }catch(_){}
         const readable=XOverlapTightView?.render(proof,trace);
         if(readable)return {writer:readable.writer,cards:readable.cards};
       }
