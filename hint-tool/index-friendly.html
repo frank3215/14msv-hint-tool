@@ -935,7 +935,8 @@
 <script id="proofNoMineNeighborViewScript" src="proof_no_mine_neighbor_view.js?v=1"></script>
 <script id="proofConnectedRegionBoundsViewScript" src="proof_connected_region_bounds_view.js?v=1"></script>
 <script id="proofSnakeSeparatorChainViewScript" src="proof_snake_separator_chain_view.js?v=1"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=160"></script>
+<script id="proofLiarSourceChainViewScript" src="proof_liar_source_chain_view.js?v=1"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=161"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofTripleFillGroupsViewScript" src="proof_triple_fill_groups_view.js?v=1"></script>
 <script id="proofConnGateSingleViewScript" src="proof_conn_gate_single_view.js?v=1"></script>
@@ -2475,6 +2476,7 @@
     ...['EyeExtremeView', 'EyePrefixView', 'Wall2SimpleView', 'SnakeLocalView', 'DominoPartnerCoverView']
       .map(name => ['proof' + name + 'Script', () => typeof window['HintProof' + name]?.inspect === 'function']),
     ['proofLiarCountViewScript', () => typeof window.HintProofLiarCountView?.render === 'function'],
+    ['proofLiarSourceChainViewScript', () => typeof window.HintProofLiarSourceChainView?.render === 'function'],
     ['proofXOverlapTightViewScript', () => typeof window.HintProofXOverlapTightView?.render === 'function'],
     ['proofConnGateSingleViewScript', () => typeof window.HintConnGateSingleView?.render === 'function'],
     ['proofClueOverlapUnitViewScript', () => typeof window.HintProofClueOverlapUnitView?.render === 'function'],

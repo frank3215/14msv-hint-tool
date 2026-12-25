@@ -43,10 +43,11 @@ const ConnectedRegionBoundsView = require('./proof_connected_region_bounds_view.
 const SnakeSeparatorChainView = require('./proof_snake_separator_chain_view.js');
 const PSegmentGroupsView = require('./proof_p_segment_groups_view.js');
 const CrossDisjointGroupsView = require('./proof_cross_disjoint_groups_view.js');
+const LiarSourceChainView = require('./proof_liar_source_chain_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 27;
+const CARD_METRIC_RENDERER_VERSION = 28;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -1027,6 +1028,15 @@ function auditProof(input, result) {
   // Approve only the checked relation that has a matching readable view.
   // No operator name alone exempts a proof from the evidence/text audit.
   const readableRecords=new Set();
+  if(proof.liar===true&&proof.mode==='direct'){
+    try{
+      const shown=LiarSourceChainView.render(proof,trace);
+      const covered=shown?.cards.flatMap(card=>card.recordIndices);
+      if(shown?.cards.length&&covered.length===trace.steps.length&&
+          covered.every((index,i)=>index===trace.steps[i].index))
+        records.forEach(record=>readableRecords.add(record));
+    }catch(_){} // A failed/partial L View never grants an audit exception.
+  }
   // These adapters accept only complete checked direct traces. A partial card
   // must never exempt an unexplained step from the readability audit.
   if(proof.mode==='direct'){
