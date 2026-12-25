@@ -166,6 +166,17 @@
     }
     const N = proof.N;
     const scenarioPlan = scenarioDotsPlan(proof, state, opts);
+    const scenarioOnlyBoard = opts.scenarioOnly === true && scenarioPlan &&
+      scenarioPlan.boards.length === 1 ? scenarioPlan.boards[0] : null;
+    const scenarioDotsMarkup = (marks, cell) => marks?.length
+      ? `<span class="pscenario-dots" style="position:absolute;right:1px;bottom:1px;display:flex;gap:1px;align-items:center;line-height:0;pointer-events:none;z-index:7">` +
+        marks.map(scenario => `<span class="pscenario-dot" data-scenario="${scenario.number}" data-cell="${cell}" data-scenario-color="${scenario.color.key}" aria-label="${escHtml(scenario.color.label)}点：${escHtml(scenario.label)}在此格有雷" style="display:block;width:4px;height:4px;border-radius:50%;background:${scenario.color.value};box-shadow:0 0 0 1px rgba(0,0,0,.6)"></span>`).join('') +
+        '</span>'
+      : '';
+    const scenarioLegendMarkup = board => board.group.map(scenario =>
+      `<span data-scenario-legend="${scenario.number}" style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap">` +
+      `<span aria-hidden="true" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${scenario.color.value};box-shadow:0 0 0 1px rgba(0,0,0,.6)"></span>` +
+      `<span style="color:${scenario.color.value};font-weight:700">${escHtml(scenario.label)}</span></span>`).join('');
     const evSet = evidenceSet(proof);
     const letters = opts.letters || new Map();
     const clueBadges = opts.clueBadges || new Map();
@@ -290,7 +301,9 @@
       const layers = (opts.countRegions || []).filter(g => g.cells.includes(i));
       const tint = layers.length ? layers[0].color + '33' : '';
       const regionTitle = layers.length ? ` title="${escHtml(layers[0].label)} ${cellName(N,i)}"` : title;
-      html += `<div class="${cls}" style="grid-row:${r + 1};grid-column:${c + 1}${tint ? ';background:' + tint : ''}"${regionTitle}>${badges}${escHtml(txt)}${route}</div>`;
+      const scenarioDots = scenarioOnlyBoard
+        ? scenarioDotsMarkup(scenarioOnlyBoard.byCell.get(i), i) : '';
+      html += `<div class="${cls}" style="grid-row:${r + 1};grid-column:${c + 1}${tint ? ';background:' + tint : ''}"${regionTitle}>${badges}${escHtml(txt)}${route}${scenarioDots}</div>`;
     }
     for (const rect of regionRects) {
       const labHtml = rect.label ? `<span class="pcutletter">${escHtml(rect.label)}</span>` : '';
@@ -319,6 +332,18 @@
     }
     const mainFigure = html + '</div>';
     if (!scenarioPlan) return mainFigure;
+    if (scenarioOnlyBoard) {
+      const board = scenarioOnlyBoard;
+      const legend = scenarioLegendMarkup(board);
+      const caption = scenarioPlan.caption
+        ? `<div class="pscenario-caption" style="max-width:${N * 25 + 11}px;font:600 10.5px/1.4 ui-sans-serif,system-ui,sans-serif;color:#b8c2cc">${escHtml(scenarioPlan.caption)}</div>`
+        : '';
+      return `<div class="pscenario-compare pscenario-single" data-scenario-count="${scenarioPlan.total}" data-scenario-boards="1" style="display:flex;flex-direction:column;gap:5px;align-items:flex-start">` +
+        `<div class="pscenario-board pscenario-merged" data-scenario-board="${board.number}" data-scenario-indices="${board.indices.join(',')}" style="display:flex;flex-direction:column;gap:5px;align-items:flex-start">` +
+        mainFigure +
+        `<div class="pscenario-legend" style="display:flex;flex-wrap:wrap;gap:3px 8px;max-width:${N * 25 + 11}px;font:600 10.5px/1.4 ui-sans-serif,system-ui,sans-serif">${legend}</div>` +
+        '</div>' + caption + '</div>';
+    }
 
     const renderScenarioBoard = board => {
       let boardHtml = `<div class="pfig" style="grid-template-columns:repeat(${N},1fr)">`;
@@ -352,22 +377,14 @@
         let badges = '';
         if (clueBadges.has(i))
           badges += `<span class="pbadge c${opts.insetClueBadges || proof.wall ? ' pinset' : ''}">${escHtml(clueBadges.get(i))}</span>`;
-        const marks = board.byCell.get(i);
-        const dots = marks?.length
-          ? `<span class="pscenario-dots" style="position:absolute;right:1px;bottom:1px;display:flex;gap:1px;align-items:center;line-height:0;pointer-events:none;z-index:7">` +
-            marks.map(scenario => `<span class="pscenario-dot" data-scenario="${scenario.number}" data-cell="${i}" data-scenario-color="${scenario.color.key}" aria-label="${escHtml(scenario.color.label)}点：${escHtml(scenario.label)}在此格有雷" style="display:block;width:4px;height:4px;border-radius:50%;background:${scenario.color.value};box-shadow:0 0 0 1px rgba(0,0,0,.6)"></span>`).join('') +
-            '</span>'
-          : '';
+        const dots = scenarioDotsMarkup(board.byCell.get(i), i);
         boardHtml += `<div class="${cls}" style="grid-row:${r + 1};grid-column:${c + 1}">${badges}${escHtml(txt)}${dots}</div>`;
       }
       return boardHtml + '</div>';
     };
 
     const boardsHtml = scenarioPlan.boards.map(board => {
-      const legend = board.group.map(scenario =>
-        `<span data-scenario-legend="${scenario.number}" style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap">` +
-        `<span aria-hidden="true" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:${scenario.color.value};box-shadow:0 0 0 1px rgba(0,0,0,.6)"></span>` +
-        `<span style="color:${scenario.color.value};font-weight:700">${escHtml(scenario.label)}</span></span>`).join('');
+      const legend = scenarioLegendMarkup(board);
       return `<div class="pscenario-board" data-scenario-board="${board.number}" data-scenario-indices="${board.indices.join(',')}" style="display:flex;flex-direction:column;gap:5px;align-items:flex-start">` +
         renderScenarioBoard(board) +
         `<div class="pscenario-legend" style="display:flex;flex-wrap:wrap;gap:3px 8px;max-width:${N * 25 + 11}px;font:600 10.5px/1.4 ui-sans-serif,system-ui,sans-serif">${legend}</div>` +
@@ -380,8 +397,9 @@
       '</div>';
   }
 
-  function cardHtml(fig, text, cls, footer = '') {
-    return `<div class="pstep${cls ? ' ' + cls : ''}"><div class="pstep-fig">${fig}</div><div class="pstep-text">${text}</div>${footer}</div>`;
+  function cardHtml(fig, text, cls, footer = '', textStyle = '') {
+    const style = textStyle ? ` style="${escHtml(textStyle)}"` : '';
+    return `<div class="pstep${cls ? ' ' + cls : ''}"><div class="pstep-fig">${fig}</div><div class="pstep-text"${style}>${text}</div>${footer}</div>`;
   }
 
   function conclusionHeading(number, outcome) {
@@ -389,9 +407,9 @@
     return `<b class="pstep-title">结论 ${number}：${outcome}</b>`;
   }
 
-  function conclusionCard(figure, number, outcome, lines, className, details = '') {
+  function conclusionCard(figure, number, outcome, lines, className, details = '', textStyle = '') {
     const text = Array.isArray(lines) ? lines.join('<br>') : lines;
-    return cardHtml(figure, conclusionHeading(number, outcome) + '<br>' + text, className, details)
+    return cardHtml(figure, conclusionHeading(number, outcome) + '<br>' + text, className, details, textStyle)
       .replace(/^<div class="pstep/, `<div data-proof-number="${number}" class="pstep`);
   }
 
@@ -1540,7 +1558,7 @@
         references:{groups:groups.map(g=>g.slice()),singles:[...singles],clues:[...usedClues],boardLines:boardLines.map(l=>({...l}))}};
     }
     return {card,
-      html(proof,cards,assumedCells=[]){return cards.map(c=>conclusionCard(renderFigure({...proof,displayFacts:new Map()},c.after,{...c.opts,assumedCells:[...assumedCells,...(c.opts.assumedCells||[])]})+(c.figureCaption?`<div class="pfig-caption">${c.figureCaption}</div>`:''),c.number,c.title,c.text,c.css)).join('');},
+      html(proof,cards,assumedCells=[]){return cards.map(c=>conclusionCard(renderFigure({...proof,displayFacts:new Map()},c.after,{...c.opts,assumedCells:[...assumedCells,...(c.opts.assumedCells||[])]})+(c.figureCaption?`<div class="pfig-caption">${c.figureCaption}</div>`:''),c.number,c.title,c.text,c.css,'',c.textStyle||'')).join('');},
       text(cards){return cards.map(c=>`第 ${c.number} 步：${c.title}。${c.text}${c.figureCaption?` 图下：${c.figureCaption}`:''}`.replace(/<br>/g,' ').replace(/<[^>]*>/g,'')).join('\n');},
     };
   }

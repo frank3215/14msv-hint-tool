@@ -3,13 +3,13 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./mine_rules.js'), require('./liar_counts.js'),
       require('./proof_core.js'), require('./proof_rules.js'), require('./wall_card_plan.js'),
-      require('./proof_state.js'), require('./proof_operators.js'), require('./proof_cases.js'), require('./proof_composition.js'),require('./proof_wall_readable.js'),require('./proof_wall_enumeration_view.js'));
+      require('./proof_state.js'), require('./proof_operators.js'), require('./proof_cases.js'), require('./proof_composition.js'),require('./proof_wall_readable.js'),require('./proof_wall_enumeration_view.js'),require('./local_clue_rules.js'));
   } else {
     root.HintProofCertificate = factory(root.HintCountBoundsCore, root.HintMineRules,
       root.HintLiarCounts, root.HintProofCore, root.HintProofRules, root.HintWallCardPlan,
-      root.HintProofState, root.HintProofOperators, root.HintProofCases, root.HintProofComposition,root.HintWallReadable,root.HintWallEnumerationView);
+      root.HintProofState, root.HintProofOperators, root.HintProofCases, root.HintProofComposition,root.HintWallReadable,root.HintWallEnumerationView,root.HintLocalClueRules);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, MineRules, Liar, Core, Rules, WallCardPlan, State, Operators, Cases, Composition, WallReadable,WallEnumeration) {
+})(typeof self !== 'undefined' ? self : this, function (Count, MineRules, Liar, Core, Rules, WallCardPlan, State, Operators, Cases, Composition, WallReadable,WallEnumeration,Local) {
   'use strict';
   for (const [name, api, method] of [['CountCore', Count, 'read'], ['MineRules', MineRules, 'inspect'],
     ['LiarCounts', Liar, 'inspectChain'], ['Core', Core, 'buildAdj'], ['Rules', Rules, 'verifyDerive'],
@@ -19,7 +19,14 @@
   const { UNK, cellName, buildAdj, parseRows, validRows, validTarget, clueEvidenceError, sameCells, sameCountConclusions } = Core;
   const bindCertificateInspector = State.claimCertificateCapability();
   if (!bindCertificateInspector) throw new Error('Proof certificate capability already claimed');
-  function createRuntime(registry=Composition.registry){
+  const defaultRegistry = Local && Operators.localClueSourceOperator ? Object.freeze({
+    theories: Composition.registry.theories,
+    operators: Object.freeze({
+      ...Composition.registry.operators,
+      [Operators.LOCAL_OPERATOR]: Operators.localClueSourceOperator,
+    }),
+  }) : Composition.registry;
+  function createRuntime(registry=defaultRegistry){
   const inspectOperator=registry===Composition.registry?Operators.inspectOperator:Operators.createInspector(registry);
   const checkAtomicConflict=(ctx,state,cf)=>Operators.checkConflict(ctx,state,cf,registry);
   const holdsTarget=(state,target)=>Composition.holds(Composition.asProp(target),State.snapshot(state),State.context(state),registry);
@@ -543,11 +550,23 @@
       if (formatError) return { ok: false, errors: [formatError] };
       const N = proof.N, n = N * N;
       const wall = proof.wall === true;
-      if (!validRows(N, proof.rows, wall)) return { ok: false, errors: ['证明的盘面行格式不正确'] };
-      const facts = parseRows(N, proof.rows, wall);
+      const localProof = !!(Local && Local.isLocalProof(proof));
+      if (!(localProof ? Local.validLocalRows(N,proof.rows) : validRows(N, proof.rows, wall)))
+        return { ok: false, errors: ['证明的盘面行格式不正确'] };
+      const facts = localProof ? Local.parseLocalRows(N,proof.rows) : parseRows(N, proof.rows, wall);
       if (!sameCells(proof.facts, facts)) return { ok: false, errors: ['证明事实与图示盘面不符'] };
       if (!validTarget(proof.target, n) || facts[proof.target.cell] !== UNK) return { ok: false, errors: ['目标格不是盘面中的未知格'] };
-      const clues = (proof.clues || []).map(c => ({ cell: c.cell, value: c.value,
+      let localMetadata = null;
+      if (localProof) {
+        if (wall) return { ok: false, errors: ['逐线索局部规则证明不能启用 [W]'] };
+        if (version !== 2) return { ok: false, errors: ['逐线索局部规则证明必须使用 v2 证书'] };
+        try {
+          localMetadata = Local.compileLocalProofMetadata(proof);
+        } catch (error) {
+          return { ok: false, errors: [error.message || String(error)] };
+        }
+      }
+      const clues = localProof ? [] : (proof.clues || []).map(c => ({ cell: c.cell, value: c.value,
         ...((proof.cross === true || c.cross === true) ? { cross: true, reach: c.reach || proof.reach || 2 } : {}) }));
       const conn = proof.conn === true;
       const outside = proof.outside === true;
@@ -558,7 +577,7 @@
       const coloring = proof.coloring || 'checker';
       const cross = proof.cross === true;
       const crossReach = Number.isInteger(proof.reach) ? proof.reach : 2;
-      const domino = proof.domino === true;
+      const domino = localProof ? localMetadata.domino === true : proof.domino === true;
       const p = proof.p === true, e = proof.e === true, snake = proof.snake === true, balance = proof.balance === true;
       if((p||e||snake||balance)&&version!==2)return {ok:false,errors:['[P]、[E]、[S]、[B] 使用 v2 证明证书']};
       if ((p || e) && [p, e, multi, liar, wall, cancellation, cross].filter(Boolean).length !== 1)
@@ -568,13 +587,16 @@
       if (cross && (multi || liar || wall || cancellation || domino)) return { ok: false, errors: ['[X] 十字线不能与 [M]、[L]、[W]、[N] 或 [D] 同时解释线索'] };
       const total = (proof.total == null) ? null : proof.total;
       if (total != null && (!Number.isInteger(total) || total < 0 || total > n)) return { ok: false, errors: ['证明的总雷数无效'] };
-      const clueError = clueEvidenceError(N, proof.rows, facts, clues, multi, liar, wall, cancellation, cross, {p, e});
+      const clueError = localProof ? null :
+        clueEvidenceError(N, proof.rows, facts, clues, multi, liar, wall, cancellation, cross, {p, e});
       if (clueError) return { ok: false, errors: [clueError] };
       const adj = buildAdj(N);
       if (proof.mode != null && !['direct', 'refutation'].includes(proof.mode)) return { ok: false, errors: ['证明模式无效'] };
       const direct = proof.mode === 'direct' || version === 1 && proof.root.direct === true;
       if (version === 2 && proof.mode == null) return { ok: false, errors: ['v2 证明缺少显式模式'] };
-      const ctx = { N, n, rows: proof.rows, clues, conn, outside, quad, triple, multi, liar, wall, cancellation, coloring, cross, reach: crossReach, total, domino, p, e, snake, balance, adj, facts, target: proof.target, version };
+      const ctx = { N, n, rows: proof.rows, clues, ...(localProof ? { localClues: localMetadata.clues } : {}),
+        conn, outside, quad, triple, multi, liar, wall, cancellation, coloring, cross, reach: crossReach, total,
+        domino, p, e, snake, balance, adj, facts, target: proof.target, version };
       const initial = State.createState(ctx, facts, { scope: 'root', version });
       const expected = direct ? [] : [{ kind: 'cell', cell: proof.target.cell, val: 1 - proof.target.value }];
       replay = drainReplay(replayNodeAt(ctx, proof.root, initial, direct ? { type: 'goal', target: proof.target } : { type: 'refute' }, expected, 'root', 0));

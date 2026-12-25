@@ -9,7 +9,8 @@
  */
 
 const P = require('./prover.js');
-const { wallStepImplicationDependencies } = require('./proof_search.js');
+const { wallStepImplicationDependencies, isProjectedWallEnumerationPresentation,
+  completeWallProjectedEnumeration } = require('./proof_search.js');
 const crypto = require('node:crypto');
 const Certificate = require('./proof_certificate.js');
 const { inspectWeightedCapacity } = require('./proof_algebra_view.js');
@@ -48,10 +49,12 @@ const LiarSourceChainView = require('./proof_liar_source_chain_view.js');
 const BalanceSourceChainView = require('./proof_balance_source_chain_view.js');
 const WeightedGroupBoundsView = require('./proof_weighted_group_bounds_view.js');
 const UniqueIntersectionChainView = require('./proof_unique_intersection_chain_view.js');
+const LocalClueRules = require('./local_clue_rules.js');
+const LocalClueView = require('./proof_local_clue_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 36;
+const CARD_METRIC_RENDERER_VERSION = 37;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -643,6 +646,23 @@ function checkEvidenceBoundary(input, proof) {
   if (!inputTarget || !proofTarget ||
       inputTarget.cell !== proofTarget.cell || inputTarget.value !== proofTarget.value) {
     violations.push('证明目标与输入目标不一致');
+  }
+
+  const localInput=LocalClueRules.isLocalInput(input),localProof=LocalClueRules.isLocalProof(proof);
+  if(localInput||localProof){
+    if(localInput!==localProof)violations.push('输入与证明的逐线索规则身份不一致');
+    else try{
+      const expected=LocalClueRules.compileLocalEvidence(input);
+      const actual=LocalClueRules.compileLocalProofMetadata(proof);
+      if(!LocalClueRules.sameCanonical(expected.evidence,actual.evidence)||
+          (expected.domino===true)!==(actual.domino===true))
+        violations.push('证明的全局 [D] 授权或最小 evidence 与输入不一致');
+      if(!LocalClueRules.sameCanonical(expected.clues,actual.clues))
+        violations.push('证明使用的逐线索规则、读数或来源与原始 evidence 不一致');
+      if(!sameStringList(expected.rows,actual.rows)||!LocalClueRules.sameCanonical(expected.factsArray,actual.factsArray))
+        violations.push('逐线索证明的已知盘面事实与输入不一致');
+    }catch(error){violations.push(error.message||String(error));}
+    return {violations,evidence};
   }
 
   const proofClues = Array.isArray(proof.clues) ? proof.clues : [];
@@ -1377,6 +1397,36 @@ function auditProof(input, result) {
   }
 
   const proof = selected.proof;
+  // Shared raw claims-container guard before any canonical clone or replay.
+  // v1 derive steps cannot own claims; deep metadata claims are rejected.
+  let v1WallChain = false;
+  try {
+    v1WallChain = Boolean(proof && typeof proof === 'object' && proof.version === 1 &&
+      Array.isArray(proof.root?.steps) &&
+      proof.root.steps.some(step => step && step.rule && step.rule.type === 'wall-chain'));
+  } catch (_) {
+    return makeEmpty(Classification.INVALID_PROOF, '证明原始结构无效', ['illegal-claims']);
+  }
+  if (v1WallChain) {
+    try {
+      UniqueIntersectionChainView.validateClaimsContainers(proof, { directChain: true });
+    } catch (error) {
+      return makeEmpty(Classification.INVALID_PROOF,
+        '证明含未授权 claims 容器：' +
+        ((error && error.message) || String(error)),
+        ['illegal-claims']);
+    }
+  }
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    try {
+      UniqueIntersectionChainView.validateClaimsContainers(input, { directChain: true });
+    } catch (error) {
+      return makeEmpty(Classification.INVALID_PROOF,
+        '原始输入含未授权 claims 容器：' +
+        ((error && error.message) || String(error)),
+        ['illegal-claims']);
+    }
+  }
   let checked;
   try {
     checked = P.verifyProof(proof);
@@ -1430,6 +1480,47 @@ function auditProof(input, result) {
   const trace = checked.trace;
   const selection = selectEntries(input, proof, trace);
   const records = selection.selectedEntries.map(operatorRecord);
+  // A projected enumeration is accepted only after the complete ProjectedView
+  // itself freshly replays the raw certificate, binds the original input,
+  // checks raw claims, covers every step/fact/card and renders both Text and
+  // Html. The selection metadata only dispatches here; it never exempts.
+  if (isProjectedWallEnumerationPresentation(proof)) {
+    let shown = null;
+    try { shown = completeWallProjectedEnumeration(proof, input); } catch (_) { shown = null; }
+    if (!shown) {
+      return finalizeWithCardMetric({
+        reason: '该证明标记为投影枚举，但 ProjectedView 未完整重放并覆盖原始步骤、事实、结论、证据、卡片与原始输入；不能按少量枚举候选放行。',
+        usedOperators: uniq(records.map(record => record.name)),
+        unmet: [], assumptions: [], verified: true, needsHumanReview: true,
+        classification: Classification.UNREVIEWED,
+        flags: uniq(['formal-verified', 'evidence-boundary-verified',
+          'projected-view-rejected', 'human-review-required']),
+        proofText,
+      }, cardMetric);
+    }
+    let projectedHtml = null;
+    try { projectedHtml = P.renderProofHtml(proof, input); } catch (_) { projectedHtml = null; }
+    if (shown.text !== proofText || shown.html !== projectedHtml) {
+      return finalizeWithCardMetric({
+        reason: '公共 Text/Html 写出器与 ProjectedView 的完整输出不一致；不能按少量枚举候选放行。',
+        usedOperators: uniq(records.map(record => record.name)),
+        unmet: [], assumptions: [], verified: true, needsHumanReview: true,
+        classification: Classification.UNREVIEWED,
+        flags: uniq(['formal-verified', 'evidence-boundary-verified',
+          'projected-render-mismatch', 'human-review-required']),
+        proofText,
+      }, cardMetric);
+    }
+    return finalizeWithCardMetric({
+      reason: 'ProjectedView 已新鲜重放公共证书并完整覆盖原始步骤、逐条事实、结论、证据、卡片与原始输入；完整列出焦点局部方案，单独记为少量枚举候选，仍需人工审核。',
+      usedOperators: uniq(records.map(record => record.name)),
+      unmet: [], assumptions: [], verified: true, needsHumanReview: true,
+      classification: Classification.SMALL_ENUMERATION_CANDIDATE,
+      flags: uniq(['formal-verified', 'evidence-boundary-verified', 'mode-direct',
+        'explicit-small-enumeration', 'projected-wall-enumeration', 'human-review-required']),
+      proofText,
+    }, cardMetric);
+  }
   const capacityRecords=new Set(records.filter(record=>
     inspectWeightedCapacity(proof,record.traceEntry.before,record.step)));
   const differenceRecords=new Set(records.filter(record=>
@@ -1437,6 +1528,15 @@ function auditProof(input, result) {
   // Approve only the checked relation that has a matching readable view.
   // No operator name alone exempts a proof from the evidence/text audit.
   const readableRecords=new Set();
+  if(LocalClueRules.isLocalProof(proof)){
+    try{
+      const shown=LocalClueView.render(proof,input);
+      const covered=shown?.model?.steps?.map(item=>item.entry.index);
+      if(shown?.cards.length===trace.steps.length&&records.length===trace.steps.length&&
+          covered?.length===trace.steps.length&&covered.every((index,i)=>index===trace.steps[i].index))
+        records.forEach(record=>readableRecords.add(record));
+    }catch(_){} // Unsupported local chains remain unreviewed.
+  }
   if(proof.version===2&&proof.mode==='direct'&&proof.root?.direct===true&&
       trace.steps.length===1&&records.length===1&&records[0].traceEntry?.index===0){
     try{
@@ -1591,7 +1691,8 @@ function auditProof(input, result) {
   if (proof.mode === 'direct' && proof.cross === true) {
     try {
       const shown = CrossCountView.renderChain(proof, trace);
-      if (shown?.cards.length) records.forEach(record => readableRecords.add(record));
+      if (shown?.cards.length)
+        records.forEach(record => readableRecords.add(record));
     } catch (_) {}
     try {
       const shown = XOverlapTightView.render(proof, trace);

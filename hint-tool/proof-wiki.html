@@ -225,6 +225,7 @@
     <a href="#s-only-partner"><small>[S]</small>　唯一的正交搭档是雷</a>
     <a href="#connected-small-region-empty"><small>[S]/[C]</small>　雷连成一片时，小片放不下全部雷</a>
     <a href="#w-exact-gap-single-arc"><small>[W]</small>　雷段恰好排满时，雷位由段长次序确定</a>
+    <a href="#w-local-flag-runs"><small>[W]</small>　旗两旁的雷段不能停在不允许的长度</a>
     <a href="#x-cross-line"><small>[X]</small>　十字线上的全空、全雷与共有格</a>
     <a href="#x-quota-fill"><small>[X]</small>　三组的雷已够全盘所需，组外 O 为空</a>
     <a href="#outside-checkerboard"><small>01</small>　2×2 不能雷空交错</a>
@@ -2646,6 +2647,157 @@
 
   <p class="rule">一般地，在 [W] 线索周围的八格环上，已知空格和盘外位置是切口。若切开后只剩一串由未知格连成的相邻格，线索读出的各段雷长之和，再加上相邻雷段之间各一格空，恰好等于这串相邻格的格数，则每一种排法都必须把整串排满：没有前端空、后端空，也没有段间多余空，相邻雷段之间恰隔一格空。排法由沿这串格的段长次序完全决定；多段、各段长和这串格的长度均可改变，同长段互换不产生新排法。切口位置、棋盘大小和目标格位置也都可以改变。</p>
 </article>
+<style>
+  .w-local-flag-runs-wiki .mini-board span { min-width: 2.65em; }
+  .w-local-flag-runs-wiki .wlf-clue { background: #fff; box-shadow: inset 0 0 0 2px #956018; color: #573c1c; }
+  .w-local-flag-runs-wiki .wlf-known { background: #eef0e7; color: #334155; }
+  .w-local-flag-runs-wiki .wlf-unknown { background: #d3e5f2; color: #193b52; }
+  .w-local-flag-runs-wiki .wlf-flag,
+  .w-local-flag-runs-wiki .wlf-given-mine { background: #574524; color: #fff; }
+  .w-local-flag-runs-wiki .wlf-mine { background: #f4e4be; color: #3b2a12; box-shadow: inset 0 0 0 3px #574524; }
+  .w-local-flag-runs-wiki .wlf-empty { background: #e8f3e4; color: #123f28; box-shadow: inset 0 0 0 3px #175944; }
+  .w-local-flag-runs-wiki .wlf-side-a { border: 2px solid #2f74a8; }
+  .w-local-flag-runs-wiki .wlf-side-b { border: 2px solid #c36a1c; }
+</style>
+<article id="w-local-flag-runs" aria-labelledby="w-local-flag-runs-title" class="w-local-flag-runs-wiki">
+  <div class="kicker">[W] 数墙</div>
+  <h2 id="w-local-flag-runs-title">旗两旁的雷段不能停在不允许的长度</h2>
+  <p class="lead">在 [W] 中，每个数字显示它周围八格环上有哪些连续雷段，数字就是这些雷段的长度；八格按邻格顺时针首尾相连，最后一格和第一格也相邻。已经翻开的安全格和棋盘外位置都算空，会把环上的雷段断开。</p>
+
+  <p>下面图里的旗是已知雷，空是已经翻开的安全格，问号是还没翻开的未定格；中心金色数字是线索读数。蓝框和橙框标出旗在环上的两侧，两种颜色只用来区分这两格。图里只用两段读数的局部例子：2 3 表示一段 2 格雷和一段 3 格雷，1 3 表示一段 1 格雷和一段 3 格雷；环上其余位置也要满足同一读数，不能漏掉另一段雷。</p>
+
+  <p>下面分别画出旗两侧允许的局部形态。每种形态都可以对照线索读数，逐格数清雷段的长度。</p>
+
+  <p>完整小盘里其余格只是补全这一圈的一种排法，用来核对整圈读数；它们不表示这些格都被局部关系唯一确定。</p>
+
+  <div class="legend-row" aria-hidden="true">
+    <span><i style="background:#fff;box-shadow:inset 0 0 0 2px #956018" aria-hidden="true"></i>线索数字</span>
+    <span><i style="background:#574524;border-color:#574524" aria-hidden="true"></i>已知旗 / 已知雷</span>
+    <span><i style="background:#eef0e7;border-color:#718075" aria-hidden="true"></i>已知空</span>
+    <span><i style="background:#d3e5f2;border-color:#8aa6b5" aria-hidden="true"></i>未定 ?</span>
+    <span><i style="background:#f4e4be;border-color:#574524" aria-hidden="true"></i>推出/补全的雷</span>
+    <span><i style="background:#e8f3e4;border-color:#175944" aria-hidden="true"></i>推出/补全的空</span>
+    <span><i style="background:#fff;border:2px solid #2f74a8" aria-hidden="true"></i>蓝框：旗一侧</span>
+    <span><i style="background:#fff;border:2px solid #c36a1c" aria-hidden="true"></i>橙框：旗另一侧</span>
+  </div>
+
+  <h3 id="w-local-no-single">读数没有 1 格段时，旗两侧至少一格是雷</h3>
+  <p>中心线索是 2 3，上方是已知旗；旗在环上的两侧是蓝框格和橙框格。读数 2 3 只有 2 格段和 3 格段，没有 1 格段。<strong>问题：蓝框格和橙框格能都为空吗？</strong></p>
+
+  <figure class="figure">
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:18px">
+      <div><p><strong>蓝雷、橙空：能补成整圈</strong></p>
+        <div class="mini-board" style="--n:3" role="img" data-wlf-property="1" data-wlf-figure="p1-10" data-wlf-kind="allowed"
+          aria-label="三乘三盘，中心线索 2 3，上方是旗。蓝框左上格是雷，橙框右上格是空。其余环格依次为：左中空、右中空、右下雷、下中雷、左下雷。沿环顺时针是 2 格段和 3 格段。">
+          <span class="wlf-mine wlf-side-a">雷</span><span class="wlf-flag">旗</span><span class="wlf-empty wlf-side-b">空</span>
+          <span class="wlf-empty">空</span><span class="wlf-clue">2 3</span><span class="wlf-empty">空</span>
+          <span class="wlf-mine">雷</span><span class="wlf-mine">雷</span><span class="wlf-mine">雷</span>
+        </div>
+      </div>
+      <div><p><strong>蓝空、橙雷：能补成整圈</strong></p>
+        <div class="mini-board" style="--n:3" role="img" data-wlf-property="1" data-wlf-figure="p1-01" data-wlf-kind="allowed"
+          aria-label="三乘三盘，中心线索 2 3，上方是旗。蓝框左上格是空，橙框右上格是雷。其余环格依次为：左中空、右中空、右下雷、下中雷、左下雷。沿环顺时针是 2 格段和 3 格段。">
+          <span class="wlf-empty wlf-side-a">空</span><span class="wlf-flag">旗</span><span class="wlf-mine wlf-side-b">雷</span>
+          <span class="wlf-empty">空</span><span class="wlf-clue">2 3</span><span class="wlf-empty">空</span>
+          <span class="wlf-mine">雷</span><span class="wlf-mine">雷</span><span class="wlf-mine">雷</span>
+        </div>
+      </div>
+      <div><p><strong>蓝雷、橙雷：能补成整圈</strong></p>
+        <div class="mini-board" style="--n:3" role="img" data-wlf-property="1" data-wlf-figure="p1-11" data-wlf-kind="allowed"
+          aria-label="三乘三盘，中心线索 2 3，上方是旗。蓝框左上格和橙框右上格都是雷。其余环格依次为：左中空、右中空、右下雷、下中雷、左下空。沿环顺时针是 3 格段和 2 格段。">
+          <span class="wlf-mine wlf-side-a">雷</span><span class="wlf-flag">旗</span><span class="wlf-mine wlf-side-b">雷</span>
+          <span class="wlf-empty">空</span><span class="wlf-clue">2 3</span><span class="wlf-empty">空</span>
+          <span class="wlf-empty">空</span><span class="wlf-mine">雷</span><span class="wlf-mine">雷</span>
+        </div>
+      </div>
+      <div><p><strong>蓝空、橙空：不行（旗独自 1 格）</strong></p>
+        <div class="mini-board" style="--n:3" role="img" data-wlf-property="1" data-wlf-figure="p1-00" data-wlf-kind="excluded"
+          aria-label="三乘三盘，中心线索 2 3，上方是旗。蓝框左上格和橙框右上格都是空。其余环格都是未定问号。旗独自成为 1 格雷段。">
+          <span class="wlf-empty wlf-side-a">空</span><span class="wlf-flag">旗</span><span class="wlf-empty wlf-side-b">空</span>
+          <span class="wlf-unknown">?</span><span class="wlf-clue">2 3</span><span class="wlf-unknown">?</span>
+          <span class="wlf-unknown">?</span><span class="wlf-unknown">?</span><span class="wlf-unknown">?</span>
+        </div>
+      </div>
+    </div>
+    <figcaption>前三张都把中心周围八格填成完整一圈，沿环顺时针数都正好是 2 格段和 3 格段；其余格只是补全这一圈的一种排法。第四张里旗两侧都空，旗独自成为 1 格雷段；读数 2 3 没有 1 格段，所以无论其余格怎样补都不合法。</figcaption>
+  </figure>
+
+  <p>一般地，如果 [W] 读数里没有 1 格段，而环上有一面已知旗，旗在环上的两个相邻位置不可能都为空：否则这面旗单独形成 1 格雷段，与读数不符。因此这两个位置至少一格是雷。这里只用到旗、它两侧的位置和 1 格段限制；旗可以放在环上任意位置，图只是画在上方，旋转或镜像后关系不变。读数若有更多段，或环上还有别的旗，仍要一起满足整圈读数；本条目只说明这一局部限制，不涵盖所有复杂 W 盘面。</p>
+
+  <h3 id="w-local-no-two">读数没有 2 格段时，旗旁两格雷只能向另一侧延长</h3>
+  <p>中心线索是 1 3，上方是已知旗。旗在环上的两侧是蓝框格和橙框格；先看蓝框格是已知雷，蓝框格外侧再沿环走一格是已知空；如果这一端是棋盘外，也按空算。<strong>问题：橙框格能是空吗？</strong></p>
+
+  <figure class="figure">
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:18px">
+      <div><p><strong>蓝侧已雷，橙侧也必须是雷</strong></p>
+        <div class="mini-board" style="--n:3" role="img" data-wlf-property="2" data-wlf-figure="p2-blue-given" data-wlf-kind="allowed"
+          aria-label="三乘三盘，中心线索 1 3，上方是旗。蓝框左上格是已知雷，蓝框左侧的左中格是已知空。橙框右上格是雷，右中是空。右下、左下为空，下中是雷。沿环顺时针是 3 格段和 1 格段。">
+          <span class="wlf-given-mine wlf-side-a">雷</span><span class="wlf-flag">旗</span><span class="wlf-mine wlf-side-b">雷</span>
+          <span class="wlf-known">空</span><span class="wlf-clue">1 3</span><span class="wlf-empty">空</span>
+          <span class="wlf-empty">空</span><span class="wlf-mine">雷</span><span class="wlf-empty">空</span>
+        </div>
+      </div>
+      <div><p><strong>橙侧已雷，蓝侧也必须是雷</strong></p>
+        <div class="mini-board" style="--n:3" role="img" data-wlf-property="2" data-wlf-figure="p2-orange-given" data-wlf-kind="allowed"
+          aria-label="三乘三盘，中心线索 1 3，上方是旗。橙框右上格是已知雷，橙框右侧的右中格是已知空。蓝框左上格是雷，左中是空。右下、左下为空，下中是雷。沿环顺时针是 3 格段和 1 格段。">
+          <span class="wlf-mine wlf-side-a">雷</span><span class="wlf-flag">旗</span><span class="wlf-given-mine wlf-side-b">雷</span>
+          <span class="wlf-empty">空</span><span class="wlf-clue">1 3</span><span class="wlf-known">空</span>
+          <span class="wlf-empty">空</span><span class="wlf-mine">雷</span><span class="wlf-empty">空</span>
+        </div>
+      </div>
+      <div><p><strong>蓝侧已雷、橙侧空：不行（停在 2 格）</strong></p>
+        <div class="mini-board" style="--n:3" role="img" data-wlf-property="2" data-wlf-figure="p2-excluded" data-wlf-kind="excluded"
+          aria-label="三乘三盘，中心线索 1 3，上方是旗。蓝框左上格是已知雷，左中是已知空；橙框右上格是空；其余环格都是未定问号。蓝格与旗连成 2 格雷段，两端都被空截住。">
+          <span class="wlf-given-mine wlf-side-a">雷</span><span class="wlf-flag">旗</span><span class="wlf-empty wlf-side-b">空</span>
+          <span class="wlf-known">空</span><span class="wlf-clue">1 3</span><span class="wlf-unknown">?</span>
+          <span class="wlf-unknown">?</span><span class="wlf-unknown">?</span><span class="wlf-unknown">?</span>
+        </div>
+      </div>
+    </div>
+    <figcaption>前两张把整圈补全：蓝框（或橙框）一侧与旗已经连成 2 格雷，外侧被已知空截住，读数 1 3 没有 2 格段，所以雷段只能穿过旗向另一侧延长成 3 格；剩下的 1 格段补在环的下方。第三张把另一侧留空，旗与已雷一侧正好是 2 格雷段，两端都是空，没有合法补法；蓝框和橙框对调时同理。</figcaption>
+  </figure>
+
+  <p>一般地，读数不含 2 格段而允许 3 格段（例如 1 3）时，如果旗与它环上一侧相邻格已经是雷，而这一侧再外侧的格已知为空或在盘外，那么这段雷不能在 2 格处停住；它只能从旗的另一侧继续延长，直到达到允许的 3 格（或更长的允许段长）。所以旗另一侧的相邻格必须是雷。蓝框和橙框对调同样成立；旗的朝向可以旋转或镜像，图只画一种摆法。这个结论只针对外侧已被截断的局部情形；若外侧不是空，或读数还含别的段长，需要另按整圈读数核对，不能把这一条当成所有 W 的通用规则。</p>
+
+  <h3 id="w-local-same">读数 1、3 且旗两侧外端都空时，两侧只能同雷同空</h3>
+  <p>中心线索是 1 3，上方是已知旗；旗在环上的两侧是蓝框格和橙框格，而这两格各自再外侧的一格都是已知空（盘外也算空）。<strong>问题：蓝框格和橙框格能一雷一空吗？</strong></p>
+
+  <figure class="figure">
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:18px">
+      <div><p><strong>两侧都空：旗独自成 1 格段</strong></p>
+        <div class="mini-board" style="--n:3" role="img" data-wlf-property="3" data-wlf-figure="p3-00" data-wlf-kind="allowed"
+          aria-label="三乘三盘，中心线索 1 3，上方是旗。蓝框左上格和橙框右上格都是空，左中和右中都是已知空。左下、下中、右下都是雷。沿环顺时针是 1 格段和 3 格段。">
+          <span class="wlf-empty wlf-side-a">空</span><span class="wlf-flag">旗</span><span class="wlf-empty wlf-side-b">空</span>
+          <span class="wlf-known">空</span><span class="wlf-clue">1 3</span><span class="wlf-known">空</span>
+          <span class="wlf-mine">雷</span><span class="wlf-mine">雷</span><span class="wlf-mine">雷</span>
+        </div>
+      </div>
+      <div><p><strong>两侧都雷：连成 3 格段</strong></p>
+        <div class="mini-board" style="--n:3" role="img" data-wlf-property="3" data-wlf-figure="p3-11" data-wlf-kind="allowed"
+          aria-label="三乘三盘，中心线索 1 3，上方是旗。蓝框左上格和橙框右上格都是雷，左中和右中都是已知空。左下、右下为空，下中是雷。沿环顺时针是 3 格段和 1 格段。">
+          <span class="wlf-mine wlf-side-a">雷</span><span class="wlf-flag">旗</span><span class="wlf-mine wlf-side-b">雷</span>
+          <span class="wlf-known">空</span><span class="wlf-clue">1 3</span><span class="wlf-known">空</span>
+          <span class="wlf-empty">空</span><span class="wlf-mine">雷</span><span class="wlf-empty">空</span>
+        </div>
+      </div>
+      <div><p><strong>一雷一空：不行（形成 2 格段）</strong></p>
+        <div class="mini-board" style="--n:3" role="img" data-wlf-property="3" data-wlf-figure="p3-10" data-wlf-kind="excluded"
+          aria-label="三乘三盘，中心线索 1 3，上方是旗。蓝框左上格是雷，橙框右上格是空，左中和右中都是已知空；其余环格都是未定问号。蓝格与旗连成 2 格雷段，两端都被空截住。">
+          <span class="wlf-mine wlf-side-a">雷</span><span class="wlf-flag">旗</span><span class="wlf-empty wlf-side-b">空</span>
+          <span class="wlf-known">空</span><span class="wlf-clue">1 3</span><span class="wlf-known">空</span>
+          <span class="wlf-unknown">?</span><span class="wlf-unknown">?</span><span class="wlf-unknown">?</span>
+        </div>
+      </div>
+    </div>
+    <figcaption>读数 1 3 只允许 1 格段和 3 格段，没有 2 格段。两侧都空时，旗单独形成 1 格段，3 格段补在环的下方；两侧都雷时，蓝格–旗–橙格连成 3 格段，1 格段补在下方。若一雷一空，蓝格与旗就连成 2 格雷段，而且两侧外端都是空，这段停在 2 格，读数里没有 2 格段，所以不行；蓝框和橙框对调（蓝空、橙雷）时，旗与橙格连成 2 格雷段，情况相同。</figcaption>
+  </figure>
+
+  <p>一般地，读数包含 1 格段和 3 格段、但不含 2 格段时，若已知旗在环上的两个相邻位置（两侧）各自再外侧的格都已知为空或在盘外，那么包含这面旗的雷段只有两种长度可能：两侧都空时是 1 格段（旗独自一格），两侧都雷时是 3 格段（两格加旗连成三格）；一雷一空会形成不允许的 2 格段。因此这两侧必须同雷同空。这里要求两侧的外端都被空截住；若有一端外端未定，雷段可能继续延长，关系不成立。旗的方向可旋转或镜像；环上若还有别的段，仍要按整圈读数核对。</p>
+
+  <p class="rule">在 [W] 线索的八格环上，已知旗两侧的雷位受读数允许段长限制：读数没有 1 格段时，旗两侧不能都空；读数没有 2 格段而允许 3 格段时，一侧与旗已连成 2 格雷且该侧外端已知空或盘外，另一侧必须是雷；读数只含 1、3 段且旗两侧外端都空或盘外时，旗两侧只能同雷同空。这里只处理这三类能逐格数清的局部情形，属于少量局部枚举；环上其他段、其他旗和盘面大小可变，但都要一起满足整圈读数，不能据此声称所有复杂 W 都能直接处理。</p>
+</article>
+
+
     <article id="x-cross-line" class="x-cross-wiki" aria-labelledby="x-cross-title">
   <div class="kicker">[X] 十字线</div>
   <h2 id="x-cross-title">十字线上的全空、全雷与共有格</h2>

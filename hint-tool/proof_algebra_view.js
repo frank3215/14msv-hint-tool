@@ -9,6 +9,14 @@
   }
 })(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView,ConnReachGroupView,CancellationZeroFillView,OutsideNeighborCoverView,WeightedSideComparisonView,BalanceCountView,ConnCapacityPartitionView,BalanceLineFillView,XOverlapTightView,BalanceParityView,DominoPartnerExclusionView,DominoKnownMineContactView,NZeroPairsView,BalanceEqualLineFloorView,BalanceDifferenceFillView,PArcSaturationView,DominoPartnerExclusionChainView,ConnectedSmallRegionView,EyeVisibleRelationView,MineNeighborCoverChainView,NoMineNeighborView,ConnectedRegionBoundsView,SnakeSeparatorChainView,PSegmentGroupsView,LiarSourceChainView,BalanceSourceChainView,WeightedGroupBoundsView,UniqueIntersectionChainView) {
   'use strict';
+  function knownTotalText(proof,before,remaining){
+    const known=Array.from(before).filter(value=>value===1).length;
+    if(!Number.isInteger(proof.total)||proof.total-known!==remaining)
+      throw new Error('总雷数图卡的已知雷与剩余雷数不一致');
+    const flags=Array.from(proof.facts).filter(value=>value===1).length;
+    const knownText=known===flags?`已有 ${known} 面旗`:`目前已知 ${known} 颗雷`;
+    return `全盘共 ${proof.total} 颗雷，${knownText}，未知格里还剩 ${remaining} 颗雷。`;
+  }
   const { MINE, SAFE, cellsName, valText, adjacentClues, sameCells } = Core;
   const {
     caseBadge, caseCard, caseRegion, escHtml, labeler, renderFigure, conclusionCard, assignmentTitle, lettersList, countWords, sumOf, scaledSum, linearNotation,
@@ -236,25 +244,30 @@
         const cut=connSeparatorCut(claims,entry.before),sides=parents.map(p=>connSeparatorSource(p,entry.before));
         if(!cut||parents.length!==2||sides.some(side=>!side))
           throw new Error('连接分隔图卡缺少两侧至少一雷的来源或 min 1 结论');
-        const named=cells=>cells.length===1?api.cell(cells[0]):api.group(cells),text=[],names=[];
+        const named=cells=>cells.length===1?api.cell(cells[0]):api.group(cells),text=[],names=[],nameCells=[];
         for(const [i,p] of parents.entries()){
           const side=sides[i];
           if(side.kind==='flag'){
-            const name=named(side.cells);names.push(name);text.push(`${name}是已知雷。`);continue;
+            const name=named(side.cells);names.push(name);nameCells.push(side.cells);text.push(`${name}是已知雷。`);continue;
           }
           const rem=side.remaining;
           if(rem.cells.length&&(rem.side==='min'||rem.side==='exact')&&rem.value>=1){
             names.push(named(rem.cells));
+            nameCells.push(rem.cells);
             text.push(api.citeCount({source:source(p.ref),fact:rem}));
           }else{
             names.push(named(side.cells));
+            nameCells.push(side.cells);
             text.push(api.citeCount({source:source(p.ref),fact:p.fact}));
             if(side.known.length)text.push(`${named(side.known)}是已知雷。`);
           }
         }
         const cutName=api.group(cut.cells);
-        text.push(`这两组各有雷。按「${api.wiki('conn-separator','雷路经过分隔组')}」，所有雷必须连通，安全格挡住绕路；`+
-          `从${names[0]}中任一颗雷到${names[1]}的连接雷路，都必须经过${cutName}（起点在${cutName}内也算经过），因此${api.count(cut)}。`);
+        const start=nameCells[0].length===1?`${names[0]}这颗雷`:`${names[0]}中的任一颗雷`;
+        const end=nameCells[1].length===1?`${names[1]}这颗雷`:`${names[1]}里的雷`;
+        const startsInCut=nameCells[0].some(cell=>cut.cells.includes(cell));
+        text.push(`按 [C]，所有雷要通过横、竖或斜方向相邻的雷连在一起。按「${api.wiki('conn-separator','雷路经过分隔组')}」，安全格挡住绕路；`+
+          `连接${start}和${end}的雷路都必须经过${cutName}${startsInCut?`（起点在${cutName}内也算经过）`:''}，因此${api.count(cut)}。`);
         return {title:api.count(cut),text};
       }
       if(op==='bool.count-implication')return {title:claims.map(c=>api.implicationText(c.prop.body)).join('；'),
@@ -671,6 +684,9 @@
       const local=localSources.get(scopedFactKey({...ref,scope:ref.scope??entry.scope}));
       const prior=local&&entryCount(local);
       if(prior&&sameCells(prior.cells,fact.cells)&&prior.side===fact.side&&prior.value===fact.value)return;
+      if(exactRemainder&&ref.kind==='bound'){
+        text.push(`由${source(ref)}，${api.group(fact.cells)}${countWords(fact)}。`);return;
+      }
       if(ref.kind==='quad'){
         const square=quadCells(ref,ctx.N),safe=square.filter(c=>before[c]===SAFE),
           mines=square.filter(c=>before[c]===MINE);
@@ -681,7 +697,7 @@
         return;
       }
       if(ref.kind==='total'){
-        text.push(`全盘未知格只剩 ${fact.value} 颗雷。`);return;
+        text.push(knownTotalText(proof,before,fact.value));return;
       }
       if (ref.kind === 'clue' && fact.side === 'exact' && fact.cells.length) {
         const mines = ctx.adj[ref.cell].filter(c => before[c] === 1);
@@ -698,13 +714,22 @@
       } else text.push(fact.cells.length ? api.citeCount({ source: source(ref), fact }) : `由${source(ref)}，${count(fact)}。`);
     };
     const facts = parents.map(p => p.fact);
+    const exactRemainder=step.kind==='bound'&&rule.type==='remainder'&&result.side==='exact'&&
+      parents.length>=2&&facts[0]?.side==='exact'&&facts.slice(1).every(p=>p.side==='exact')&&
+      [facts[0],...facts.slice(1),result].every(p=>Number.isInteger(p.value)&&p.value>=0&&p.value<=p.cells.length&&
+        p.cells.every(c=>before[c]===-1))&&
+      (()=>{
+        const partition=[...facts.slice(1).flatMap(p=>p.cells),...result.cells],scope=new Set(facts[0].cells);
+        return partition.length===scope.size&&new Set(partition).size===partition.length&&partition.every(c=>scope.has(c))&&
+          facts[0].value===facts.slice(1).reduce((n,p)=>n+p.value,0)+result.value;
+      })();
     const simple=step.kind==='bound'?simpleRemainderInfo(step,facts):null;
     if(simple)return {title:assignments.length?api.conclusionTitle({items:assignments}):count(result),
       text:simpleRemainderText(api,simple,source(parents[0].ref),source(parents[1].ref))};
     const total=step.kind==='bound'?disjointTotalInfo(step,facts):null;
     if(total&&source(parents[0].ref)==='总雷数')
       return {title:assignments.length?api.conclusionTitle({items:assignments}):count(result),text:[
-        `全盘未知格只剩 ${total.whole.value} 颗雷。${total.groups.map(g=>api.group(g.cells)).join('、')}各至少有一颗雷，且互不重叠。`+
+        `${knownTotalText(proof,before,total.whole.value)}${total.groups.map(g=>api.group(g.cells)).join('、')}各至少有一颗雷，且互不重叠。`+
         `这些雷全在这 ${total.groups.length} 组中，所以${result.cells.map(c=>api.cell(c)+'是空').join('、')}。`]};
     if(step.kind==='bound'&&rule.type==='remainder'&&result.side==='exact'&&result.value===1&&parents.length===2&&
       facts[1].value>0&&parents.every(p=>p.ref.kind==='clue'&&ctx.adj[p.ref.cell].every(c=>before[c]!==1)))
@@ -723,11 +748,17 @@
     if (step.kind === 'bound') {
       if (rule.type === 'sum') text.push(api.addBounds({ parts: facts, result, formula: true }));
       else if(rule.type==='project')text.push(`因此，${count(result)}。`);
-      else if (rule.type === 'remainder') text.push(total
-        ? `${total.groups.map(g=>api.group(g.cells)).join('、')}互不重叠，各至少有一颗雷；`+
-          `这 ${total.groups.length} 组已经需要 ${total.whole.value} 颗不同的雷。`+
-          `这里${total.whole.side==='max'?'至多':'恰好'}有 ${total.whole.value} 颗雷，所以${count(result)}。`
-        : `从整体中扣除上述子区域，得到${count(result)}。`);
+      else if (rule.type === 'remainder') {
+        if(exactRemainder){
+          const parts=parents.slice(1).map(p=>api.group(p.fact.cells)).join('、'),rest=api.group(result.cells);
+          text.push(`${parents.length>2?'上述子区域互不重叠；':''}去掉${parts}，只剩下${rest}这 ${result.cells.length} 格，`+
+            `所以${rest}${countWords(result)}。`);
+        }else text.push(total
+          ? `${total.groups.map(g=>api.group(g.cells)).join('、')}互不重叠，各至少有一颗雷；`+
+            `这 ${total.groups.length} 组已经需要 ${total.whole.value} 颗不同的雷。`+
+            `这里${total.whole.side==='max'?'至多':'恰好'}有 ${total.whole.value} 颗雷，所以${count(result)}。`
+          : `从整体中扣除上述子区域，得到${count(result)}。`);
+      }
       else if (rule.type === 'reduce-known') {
         const known = facts[0].cells.filter(c => before[c] === 1);
         const empty = facts[0].cells.filter(c => before[c] === 0);
@@ -1066,6 +1097,28 @@
       }
     };
     walk(trace, inheritedAssumptions, '');
+    // Keep the separator and the disjoint count groups fixed across a short
+    // direct connectivity proof. The figure caption references each complete
+    // group, so the writer uses the same reservations on every card.
+    const reserved=[];
+    if(proof.mode==='direct'&&trace.steps.every(entry=>!entry.children?.length)){
+      const separator=trace.steps.find(entry=>entry.step.op==='count.conn-separator');
+      const cut=separator&&connSeparatorCut(separator.step.claims,separator.before);
+      if(cut?.cells.length>1){
+        reserved.push({cells:cut.cells.slice(),color:'blue'});
+        const occupied=new Set(cut.cells),colors=['orange','violet','mint','rose','gold'];
+        const candidates=[
+          ...trace.steps.filter(entry=>entry.index>separator.index&&entry.step.kind==='bound'&&entry.step.rule?.type==='remainder'),
+          ...trace.steps.filter(entry=>entry.step.kind==='bound'&&entry.step.rule?.type==='source'&&entry.step.rule.from?.some(ref=>ref.kind==='clue')),
+        ];
+        for(const entry of candidates){
+          const group=entry.step.bound?.cells?.filter(cell=>cell!==proof.target.cell);
+          if(!Array.isArray(group)||group.length<2||group.some(cell=>occupied.has(cell)))continue;
+          reserved.push({cells:group.slice(),color:colors[reserved.length-1]||'indigo'});
+          group.forEach(cell=>occupied.add(cell));
+        }
+      }
+    }
     const cards = descriptors.map(descriptor => {
       const colorEntry=descriptor.entries?.length===1?descriptor.entries[0]:null,
         color=colorEntry&&ColorDifferenceView.handles(colorEntry.step.op)
@@ -1096,12 +1149,13 @@
         ConnReachGroupView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
       const weightedSide=colorEntry&&WeightedSideComparisonView?.handles(colorEntry.step.op)?
         WeightedSideComparisonView.render(proof,[colorEntry],{number:descriptor.number,writer}):null;
-      const card = weightedSide?.cards[0]||connector?.card||outside?.card||partnerExclusion?.card||mineContact?.card||domino?.card||snake?.card||prefix?.card||eye?.card||wall2?.card||cross?.card||finish?.card||color?.card||writer.card({ number: descriptor.number, before: descriptor.before, conclusions: descriptor.conclusions,
+      const card = weightedSide?.cards[0]||connector?.card||outside?.card||partnerExclusion?.card||mineContact?.card||domino?.card||snake?.card||prefix?.card||eye?.card||wall2?.card||cross?.card||finish?.card||color?.card||writer.card({ number: descriptor.number, before: descriptor.before, conclusions: descriptor.conclusions, reserved,
         css: 'punified-card ' + (descriptor.role === 'conflict' || descriptor.role === 'cases-refuted' ? 'pconflict' :
           descriptor.role === 'assumption' ? 'passumption' : descriptor.role === 'lemma' ? 'plemma' : 'pcount-card'),
         describe: api => {
           const content = descriptor.describe(api);
-          return { ...content, title: [descriptor.label, content.title].filter(Boolean).join(' · ') };
+          return { ...content, title: [descriptor.label, content.title].filter(Boolean).join(' · '),
+            ...(reserved.length?{figureCaption:`各图中的${reserved.map(group=>api.group(group.cells)).join('、')}各自保持相同范围。`}:{}) };
         } });
       card.opts.assumedCells = descriptor.assumed;
       card.scope = descriptor.node.scope; card.role = descriptor.role;
@@ -1114,11 +1168,49 @@
     return { writer, cards };
   }
 
+  function traceHasUniqueIntersection(trace) {
+    if (!trace || typeof trace !== 'object') return false;
+    for (const entry of trace.steps || []) {
+      if (entry?.step?.op === 'bool.unique-intersection') return true;
+      for (const child of entry?.children || [])
+        if (traceHasUniqueIntersection(child?.trace)) return true;
+    }
+    for (const child of trace.children || [])
+      if (traceHasUniqueIntersection(child?.trace)) return true;
+    return false;
+  }
+
   function unifiedProofCards(proof, input) {
-    if (!proof || proof.version !== 2) throw new Error('不支持的证明版本');
+    if (!proof || typeof proof !== 'object' || Array.isArray(proof))
+      throw new Error('不支持的证明版本');
+    if (typeof UniqueIntersectionChainView?.validateProofData !== 'function' ||
+        typeof UniqueIntersectionChainView?.validateClaimsContainers !== 'function')
+      throw new Error('树形图卡缺少 claims 容器校验器');
+    UniqueIntersectionChainView.validateProofData(proof);
+    if (proof.version !== 2) throw new Error('不支持的证明版本');
     const checked = (Certificate.inspectProof || Certificate.verifyProof)(proof);
     const trace = checked.trace;
     if (!checked.ok || !trace) throw new Error('树形图卡必须来自已校验的证书：' + (checked.errors || []).join('；'));
+    if (proof.mode === 'direct' && proof.root?.direct !== true)
+      throw new Error('直接证明图卡只接受闭合、根级、无假设、无子分支的 direct 根');
+    const directChain = proof.mode === 'direct' && proof.root?.direct === true &&
+      proof.root?.finish?.type === 'goal' &&
+      Array.isArray(proof.root?.steps) && Array.isArray(trace.steps) &&
+      proof.root.steps.length === trace.steps.length &&
+      trace.steps.every(entry => !entry.children?.length);
+    UniqueIntersectionChainView.validateClaimsContainers(proof, { directChain });
+    if (traceHasUniqueIntersection(trace)) {
+      if (!input) throw new Error('唯一交集图卡需要该轮原始提示 input，以核对最小证据');
+      const singleStepUnique = proof.mode === 'direct' &&
+        trace.steps.length === 1 && !trace.steps[0]?.children?.length &&
+        proof.root?.steps?.length === 1 &&
+        proof.root.steps[0]?.op === 'bool.unique-intersection';
+      if (!singleStepUnique) {
+        if (typeof UniqueIntersectionChainView?.validateChain !== 'function')
+          throw new Error('唯一交集图卡：缺少多步链校验器');
+        UniqueIntersectionChainView.validateChain(proof, trace, { input });
+      }
+    }
     if(proof.liar===true&&proof.mode==='direct'){
       try{
         const readable=LiarSourceChainView?.render(proof,trace);
@@ -1133,7 +1225,7 @@
       }
     }
     if(proof.mode==='direct'&&trace.steps.every(entry=>!entry.children?.length)){
-      if(proof.root?.steps?.some(step=>step.op==='bool.unique-intersection')){
+      if(proof.root?.steps?.length===1&&proof.root.steps[0]?.op==='bool.unique-intersection'){
         if(!input)throw new Error('唯一交集图卡需要该轮原始提示 input，以核对最小证据');
         const readable=UniqueIntersectionChainView?.renderChain(proof,trace,{input});
         const covered=readable?.cards?.flatMap(card=>Array.isArray(card.recordIndices)?card.recordIndices:[]);

@@ -2,10 +2,10 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
     module.exports = factory(require('./proof_state.js'), require('./count_bounds_core.js'), require('./engine.js'),
-      require('./proof_rules.js'), require('./weighted_counts.js'), require('./linear_bounds.js'), require('./mine_rules.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_quad_group_cover.js'),require('./proof_cancellation_zero_fill.js'),require('./proof_x_overlap_tight_source.js'),require('./proof_domino_partner_exclusion_recipes.js'),require('./proof_balance_equal_line_floor_recipes.js'),require('./proof_connected_region_bounds.js'));
+      require('./proof_rules.js'), require('./weighted_counts.js'), require('./linear_bounds.js'), require('./mine_rules.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_quad_group_cover.js'),require('./proof_cancellation_zero_fill.js'),require('./proof_x_overlap_tight_source.js'),require('./proof_domino_partner_exclusion_recipes.js'),require('./proof_balance_equal_line_floor_recipes.js'),require('./proof_connected_region_bounds.js'),require('./local_clue_rules.js'));
   else root.HintProofOperators = factory(root.HintProofState, root.HintCountBoundsCore, root.HintEngine,
-    root.HintProofRules, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules, root.HintProofComposition,root.HintOutside,root.HintQuadGroupCover,root.HintProofCancellationZeroFill,root.HintProofXOverlapTightSource,root.HintProofDominoPartnerExclusionRecipes,root.HintProofBalanceEqualLineFloorRecipes,root.HintProofConnectedRegionBounds);
-})(typeof self !== 'undefined' ? self : this, function (State, Count, E, Rules, Weighted, Linear, MineRules, Composition,Outside,QuadGroupCover,CancellationZeroFill,XOverlapTightSource,DominoPartnerExclusionRecipes,BalanceEqualLineFloorRecipes,ConnectedRegionBounds) {
+    root.HintProofRules, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules, root.HintProofComposition,root.HintOutside,root.HintQuadGroupCover,root.HintProofCancellationZeroFill,root.HintProofXOverlapTightSource,root.HintProofDominoPartnerExclusionRecipes,root.HintProofBalanceEqualLineFloorRecipes,root.HintProofConnectedRegionBounds,root.HintLocalClueRules);
+})(typeof self !== 'undefined' ? self : this, function (State, Count, E, Rules, Weighted, Linear, MineRules, Composition,Outside,QuadGroupCover,CancellationZeroFill,XOverlapTightSource,DominoPartnerExclusionRecipes,BalanceEqualLineFloorRecipes,ConnectedRegionBounds,Local) {
   'use strict';
   const {isCount,body:countContent}=Composition;
   const MAX_GROUP = 8, LOWER_INTERSECTION_WORK = 2048, CONN_SEPARATOR_WORK = 512,
@@ -13,6 +13,7 @@
     CAPACITY_REMAINDER_CANDIDATES = 4, UPPER_COMPOSITION_WORK = 256,
     LIAR_COMPOSITION_WORK = 768, LIAR_IMPLICATION_WORK = 512,
     LIAR_COVER_WORK = 256, WORK = Symbol('work');
+  const LOCAL_OPERATOR = 'local.clue-source';
   const bounds = ['source', 'source-cover', 'project', 'sum', 'remainder', 'reduce-known', 'tight',
     'partition-tight', 'intersection', 'conn-separator', 'clique'];
   const derivations = ['count-fill', 'case-count-unit', 'clue-unit', 'triple-unit', 'triple-batch'];
@@ -1219,6 +1220,12 @@
   function* arithmetic(ctx, snap, entries, target) {
     const usable = entries.filter(e => e.fact.cells.length <= MAX_GROUP && e.fact.cells.every(c => snap.st[c] === -1));
     const primary = usable.filter(e => e.ref || e.parent || e.origin?.kind === 'clue');
+    // An exact whole can be larger than the local arithmetic domain: every
+    // subtracted exact part is still a small group, and the remainder is the
+    // only new count. Keep these bases out of sums/intersections/capacity
+    // enumeration, where the domain cap bounds exponential work.
+    const largeWholeBases = entries.filter(e => equal(e.fact) &&
+      e.fact.cells.length > MAX_GROUP && e.fact.cells.every(c => snap.st[c] === -1));
     const emitted = new Set(), tasks = [];
     let lowerIntersectionWork = 0;
     function output(b, r, parents) {
@@ -1337,7 +1344,9 @@
         }
       }
       tasks.push(sums(0, [], 0n));
-      for (const base of primary.filter(e => snap.version === 1 ? e.fact.side === side : role(e.fact))) {
+      const bases = (side === 'exact' ? [...primary, ...largeWholeBases] : primary)
+        .filter(e => snap.version === 1 ? e.fact.side === side : role(e.fact));
+      for (const base of bases) {
         yield WORK;
         const partRole = snap.version === 1 ? f => f.side === 'exact' || f.side === (side === 'min' ? 'max' : side === 'max' ? 'min' : 'exact')
           : side === 'min' ? upper : side === 'max' ? lower : equal;
@@ -1571,6 +1580,11 @@
     }
     for(let cell=0;cell<snap.st.length;cell++)if(snap.st[cell]===1)
       add({kind:'flag',cell},[cell]);
+    // Known flags actually subtracted by this round's authorized clues. When
+    // a cut side is represented by a flag, prefer one the clues already read.
+    const clueFlags=new Set();
+    for(const clue of ctx.clues||[])for(const cell of ctx.adj?.[clue.cell]||[])
+      if(snap.st[cell]===1)clueFlags.add(cell);
     // Keep derived sources ahead of flags and primitive clue counts.
     const rank=s=>s.primitive?2:s.ref.kind==='flag'?1:0;
     sources.sort((a,b)=>rank(a)-rank(b)||a.cells.length-b.cells.length||
@@ -1602,6 +1616,25 @@
     const focused=cut=>safe&&goal!==null?!cut.includes(goal)&&
       upperSupports.some(s=>s.has(goal)&&cut.every(c=>s.has(c))):seed===null||!cut.includes(seed)||cut.length===1||
       upperSupports.some(s=>cut.every(c=>c===seed||s.has(c)));
+    // Remove the cut and read the known flags on each side of the resulting
+    // non-safe graph. The checker only needs two positive sources separated by
+    // the cut, so two flags on opposite sides are the shortest certificate.
+    function sideFlags(cells,cut){
+      const removed=new Set(cut),seen=new Set(),queue=[];
+      for(const c of cells)if(!removed.has(c)&&snap.st[c]!==0&&!seen.has(c)){seen.add(c);queue.push(c);}
+      for(let at=0;at<queue.length;at++){
+        const c=queue[at];
+        for(const n of adj[c]||[])if(!removed.has(n)&&snap.st[n]!==0&&!seen.has(n)){
+          seen.add(n);queue.push(n);
+        }
+      }
+      return queue.filter(c=>snap.st[c]===1);
+    }
+    function flagSource(side,flags){
+      if(side.ref.kind==='flag'&&flags.includes(side.ref.cell))return side.ref;
+      const preferred=flags.filter(c=>clueFlags.has(c)),pool=preferred.length?preferred:flags;
+      return {kind:'flag',cell:pool[0]};
+    }
     const nextId=Math.max(0,...snap.facts.filter(f=>f.kind==='prop'&&f.scope===snap.scope).map(f=>f.id))+1;
     const known=builder(snap),emitted=new Set();
     let work=0;
@@ -1656,10 +1689,14 @@
           const fact={cells:cut,side:'min',value:1};
           if(known.hasFact(fact))return;
           pairEmitted.add(key);emitted.add(key);
+          const leftFlags=sideFlags(left.cells,cut),rightFlags=sideFlags(right.cells,cut);
+          const bothFlags=leftFlags.length>0&&rightFlags.length>0;
+          const leftPremise=bothFlags?flagSource(left,leftFlags):left;
+          const rightPremise=bothFlags?flagSource(right,rightFlags):right;
           function proposal(){
-            const build=builder(snap),source=s=>s.ref.kind==='clue'?
-              build.materialize({fact:read(s.ref,ctx,snap),origin:s.ref}):s.ref;
-            const premises=[source(left),source(right)];
+            const build=builder(snap),source=s=>s&&s.ref?
+              (s.ref.kind==='clue'?build.materialize({fact:read(s.ref,ctx,snap),origin:s.ref}):s.ref):s;
+            const premises=[source(leftPremise),source(rightPremise)];
             return {build,step:{kind:'operator',op:'count.conn-separator',premises,args:{},
               claims:[{id:nextId,prop:Composition.count(fact)}],children:[]}};
           }
@@ -1878,6 +1915,59 @@
         claims:result.items.map((a,i)=>({id:id+i,prop:Composition.bool(a.cell,a.val)})),children:[]}],'unique-intersection');
     }
   }
+  // Per-clue local V/X source: one exact ordinary mine count over the clue's
+  // currently unknown cells. The authorized clue metadata is compared in
+  // full (rule/source/evidence identity); geometry and current flags are
+  // recomputed from ctx.localClues and the replay state, never from a global
+  // [X]/[M]/[L] switch and never from ordinary ctx.clues.
+  const localClueSourceOperator = Object.freeze({
+    check(ctx, snap, { step, claims, premises }) {
+      if (!Local || snap?.version !== 2 || !Array.isArray(ctx?.localClues) || !ctx.localClues.length) return false;
+      if (!Array.isArray(premises) || premises.length) return false;
+      const args = step?.args;
+      if (!args || Object.keys(args).length !== 1 || !Object.prototype.hasOwnProperty.call(args, 'clue')) return false;
+      const clue = Local.authorizedLocalClue(ctx.localClues, args.clue);
+      if (!clue) return false;
+      const derived = Local.deriveSourceFact(ctx.N, snap.st, clue);
+      if (!derived) return false;
+      if (!Array.isArray(claims) || claims.length !== 1) return false;
+      const prop = claims[0]?.prop;
+      if (!prop || prop.theory !== 'count' || !prop.body) return false;
+      const body = prop.body;
+      if (body.side !== 'exact' || body.value !== derived.value ||
+          !Array.isArray(body.cells) || body.cells.length !== derived.cells.length ||
+          body.cells.some((cell, i) => cell !== derived.cells[i])) return false;
+      return { reads: derived.region.map(cell => ({ cell, val: snap.st[cell] })) };
+    },
+    *generate(ctx, snap) {
+      if (!Local || snap?.version !== 2 || !Array.isArray(ctx?.localClues) || !ctx.localClues.length) return;
+      const maxId = Math.max(0, ...snap.facts
+        .filter(f => f.kind === 'prop' && f.scope === snap.scope)
+        .map(f => f.id));
+      const existing = new Set(snap.facts
+        .filter(f => f.kind === 'prop' && f.scope === snap.scope)
+        .map(f => Local.stableKey(f.content)));
+      for (const clue of ctx.localClues) {
+        const derived = Local.deriveSourceFact(ctx.N, snap.st, clue);
+        if (!derived) continue;
+        const prop = Composition.count({
+          cells: derived.cells.slice(),
+          side: 'exact',
+          value: derived.value,
+        });
+        if (existing.has(Local.stableKey(prop))) continue;
+        yield {
+          steps: [{
+            kind: 'operator', op: LOCAL_OPERATOR, premises: [],
+            args: { clue: JSON.parse(JSON.stringify(clue)) },
+            claims: [{ id: maxId + 1, prop }],
+            children: [],
+          }],
+          provider: LOCAL_OPERATOR,
+        };
+      }
+    },
+  });
   function proveUniqueIntersection(ctx,st,target){
     if(ctx.target&&ctx.target.cell!==target.cell)return null;
     for(const p of uniqueCandidates(ctx,{version:2,st:Array.from(st),scope:'root',facts:[]}))if(p!==WORK&&
@@ -3493,7 +3583,12 @@
       'clue-difference-capacity', 'wall-chain', 'liar-count-chain', 'lemma'].map(key => Object.freeze({
       key, variant: key, trust: 'legacy', versions: Object.freeze([1]), refs: schemaRefs,
       defines: schemaDefines, children: schemaChildren,
-      inspect: inspectOperator, generate: null }))));
+      inspect: inspectOperator, generate: null }))).concat([
+    Object.freeze({ key: LOCAL_OPERATOR, variant: LOCAL_OPERATOR, trust: 'atomic', versions: Object.freeze([2]),
+      refs: schemaRefs, defines: schemaDefines, children: schemaChildren,
+      inspect: inspectOperator, generate: generateOperators })
+  ]));
   return Object.freeze({ inspectOperator, generateOperators, generateExactPartitions, getConflict, checkConflict,proveOutside,proveGoalRecipe,proveUniqueIntersection,oneMineProof,
-    createConflictHandle, createPropagationHandle, countComplement, boundHolds, rebaseStep, describeStep, registry, createInspector, MAX_GROUP, proveLocalLayout, proveImplicationCover, proveClueCombination });
+    createConflictHandle, createPropagationHandle, countComplement, boundHolds, rebaseStep, describeStep, registry, createInspector, MAX_GROUP, proveLocalLayout, proveImplicationCover, proveClueCombination,
+    LOCAL_OPERATOR, localClueSourceOperator });
 });

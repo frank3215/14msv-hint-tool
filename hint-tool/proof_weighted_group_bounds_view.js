@@ -19,13 +19,14 @@
   if (typeof module === 'object' && module.exports)
     module.exports = factory(require('./engine.js'), require('./proof_core.js'),
       require('./proof_view.js'), require('./proof_certificate.js'),
-      require('./proof_weighted_group_bounds.js'));
+      require('./proof_weighted_group_bounds.js'),
+      require('./proof_unique_intersection_chain_view.js'));
   else
     root.HintProofWeightedGroupBoundsView = factory(root.HintEngine,
       root.HintProofCore, root.HintProofView, root.HintProofCertificate,
-      root.HintProofWeightedGroupBounds);
+      root.HintProofWeightedGroupBounds, root.HintProofUniqueIntersectionChainView);
 })(typeof self !== 'undefined' ? self : this,
-function (E, Core, View, Certificate, GroupBounds) {
+function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView) {
   'use strict';
 
   const OP = GroupBounds.OPERATOR;
@@ -44,6 +45,29 @@ function (E, Core, View, Certificate, GroupBounds) {
   const fail = message => {
     throw new Error('M 均匀组图卡：' + message);
   };
+  function claimsContainerGuard() {
+    if (UniqueIntersectionChainView &&
+        typeof UniqueIntersectionChainView.validateClaimsContainers === 'function')
+      return UniqueIntersectionChainView;
+    const globalRoot = typeof self !== 'undefined' ? self :
+      (typeof globalThis !== 'undefined' ? globalThis : null);
+    const candidate = globalRoot?.HintProofUniqueIntersectionChainView;
+    return candidate &&
+      typeof candidate.validateClaimsContainers === 'function'
+      ? candidate : null;
+  }
+  function validateRawProof(proof) {
+    const guard = claimsContainerGuard();
+    if (!guard) fail('缺少共享 claims 容器校验器');
+    try {
+      guard.validateClaimsContainers(proof, { directChain: true });
+    } catch (error) {
+      const message = error?.message || String(error);
+      if (message.includes('原 proof 的类型、原型、数组空洞或属性描述符'))
+        fail('原 proof 的类型、原型、数组字段或属性描述符不符合完整证书');
+      fail(message);
+    }
+  }
   const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
   const plain = value => value !== null &&
     typeof value === 'object' && !Array.isArray(value) &&
@@ -150,34 +174,11 @@ function (E, Core, View, Certificate, GroupBounds) {
     };
   }
 
-  // Check the raw certificate before replay clones and normalizes it.
-  // Reuse the complete B/L readers' data contract for arrays and descriptors.
-  function canonicalData(value, active = new WeakSet()) {
-    if (value === null || typeof value !== 'object')
-      return typeof value !== 'function' && typeof value !== 'symbol' &&
-        !(typeof value === 'number' && Object.is(value, -0));
-    const array = Array.isArray(value), keys = Reflect.ownKeys(value);
-    if (array ? Object.getPrototypeOf(value) !== Array.prototype : !plain(value)) return false;
-    if (active.has(value)) return false;
-    if (array && (keys.length !== value.length + 1 ||
-        !keys.every(key => key === 'length' || typeof key === 'string' &&
-          String(Number(key)) === key && Number(key) >= 0 && Number(key) < value.length))) return false;
-    active.add(value);
-    const ok = keys.every(key => {
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (typeof key !== 'string' || !own(descriptor, 'value')) return false;
-      if (array && key === 'length')
-        return !descriptor.enumerable && !descriptor.configurable && descriptor.writable;
-      return descriptor.enumerable && descriptor.configurable && descriptor.writable &&
-        canonicalData(descriptor.value, active);
-    });
-    active.delete(value);
-    return ok;
-  }
-
   function verifiedTrace(proof, supplied) {
-    if (!canonicalData(proof))
-      fail('原 proof 的类型、原型、数组字段或属性描述符不符合完整证书');
+    // Reuse the shared strict reader's raw canonical/claims guard before any
+    // clone or Certificate replay, so metadata claims containers are rejected
+    // without introducing another guard implementation.
+    validateRawProof(proof);
     if (typeof Certificate?.verifyProof !== 'function')
       fail('公共 Certificate.verifyProof 不可用');
     let checked;

@@ -66,29 +66,6 @@
   }
   const body = fact => fact.kind === 'bound' ? fact.content : fact.content?.theory === 'count'
     ? fact.content.body : null;
-  function groupText(api, cells, before, singles = new Set()) {
-    const unknown = cells.filter(c => before[c] === -1);
-    const mines = cells.filter(c => before[c] === 1).length;
-    const safe = cells.length - unknown.length - mines;
-    const parts = [];
-    const grouped = unknown.filter(c => !singles.has(c));
-    if (grouped.length) parts.push(grouped.length === 1
-      ? api.cell(grouped[0]) : api.group(grouped));
-    unknown.filter(c => singles.has(c)).forEach(c => parts.push(api.cell(c)));
-    if (mines) parts.push(mines === 1 ? '这颗已确定的雷' : `这 ${mines} 颗已确定的雷`);
-    if (safe) parts.push(safe === 1 ? '这个已确定的空格' : `这 ${safe} 个已确定的空格`);
-    return parts.length ? parts.join('与') : '没有格子';
-  }
-  const countText = (api, fact, before, singles) => groupText(api, fact.cells, before, singles) +
-    (fact.cells.length && fact.side !== 'min' && fact.value === 0
-      ? fact.cells.length === 1 ? '为空' : '全为空'
-      : fact.cells.length && fact.side !== 'max' && fact.value === fact.cells.length
-        ? fact.cells.length === 1 ? '是雷' : '全是雷' : Writer.countWords(fact));
-  const conclusionText = (api, items, before, singles) => [1, 0].flatMap(val => {
-    const cells = items.filter(item => item.val === val).map(item => item.cell);
-    return cells.length ? [groupText(api, cells, before, singles) +
-      (cells.length === 1 ? val ? '是雷' : '为空' : val ? '全是雷' : '全为空')] : [];
-  }).join('，');
   const refText = number => `<button type="button" class="proof-ref" data-proof-ref="${number}" ` +
     `aria-label="跳转到结论 ${number}">结论 ${number}</button>`;
 
@@ -255,23 +232,326 @@
   }
   function inspect(proof, supplied) { return inspectReplay(proof, checkedTrace(proof, supplied)); }
 
-  function liarLines(api, record) {
-    const { clue, info } = record, q = api.clue(clue.cell);
-    const lines = [`按 [L]，${q}显示 ${clue.value}，实际相邻雷数比读数少一或多一；` +
-      `它周围已有 ${info.flags.length} 颗确定的雷，还有 ${info.cells.length} 个未知格。`,
-      `这些未知格全是雷时，周围也至多有 ${info.flags.length + info.cells.length} 颗雷。`];
-    for (const actual of [clue.value - 1, clue.value + 1]) {
-      if (actual < 0) lines.push('读数少一会低于零，不能是实际雷数。');
-      else if (actual < info.flags.length) lines.push(
-        `${actual} 颗雷少于眼前 ${info.flags.length} 颗确定的雷，不符合盘面。`);
-      else if (actual > info.flags.length + info.cells.length) lines.push(
-        `${actual} 颗雷比这些位置全放雷还多，不符合盘面。`);
+  function countPhrase(fact) {
+    if (fact.cells.length && fact.side !== 'min' && fact.value === 0)
+      return fact.cells.length === 1 ? '为空' : '全为空';
+    if (fact.cells.length && fact.side !== 'max' && fact.value === fact.cells.length)
+      return fact.cells.length === 1 ? '是雷' : '全是雷';
+    return Writer.countWords(fact);
+  }
+
+  // Partition all cells that participate in the complete chain by membership in
+  // every published count/cell group.  A cell therefore keeps one fixed role
+  // and one fixed colour across all cards, independent of the current card's
+  // local view.  The target cell is always named as the single cell A.
+  function buildLayout(analysis, targetCell) {
+    const { records, trace } = analysis;
+    const initialUnknown = new Set(trace.before.flatMap((v, c) => v === -1 ? [c] : []));
+    const entries = new Map();
+    function add(cells, role) {
+      if (!Array.isArray(cells)) return null;
+      const list = sorted([...new Set(cells)].filter(c => initialUnknown.has(c)));
+      if (!list.length) return null;
+      const k = list.join(',');
+      if (!entries.has(k)) entries.set(k, { cells: list, roles: new Set() });
+      if (role) entries.get(k).roles.add(role);
+      return entries.get(k);
     }
-    lines.push(info.allowed.length === 1
-      ? `所以实际相邻雷数只能是 ${info.allowed[0]} 颗。`
-      : `实际相邻雷数可以是 ${info.allowed.join(' 或 ')} 颗；` +
-        `这两个读数都符合眼前数量，这是 [L] 规则允许的读数关系。`);
+    for (const r of records) {
+      for (const f of r.counts) add(f.cells);
+      for (const p of r.parents) add(p.fact.cells);
+      if (r.remainder) {
+        add(r.remainder.whole.cells); add(r.remainder.part.cells);
+        add(r.remainder.shared); add(r.remainder.result.cells);
+      }
+      if (r.unique) {
+        r.unique.facts.forEach(f => add(f.cells));
+        add(r.unique.common);
+      }
+      if (r.changes.length) add(r.changes.map(c => c.cell));
+    }
+    let wholeSet = null, otherSet = null, commonSet = null, diffSet = null, wholeoutsideSet = null;
+    const uniqueRec = records.find(r => r.unique);
+    if (uniqueRec && uniqueRec.parents.length >= 2) {
+      const raw = uniqueRec.parents.map(p => p.fact);
+      wholeSet = sorted(raw[0].cells.filter(c => initialUnknown.has(c)));
+      otherSet = sorted([...new Set(raw.slice(1).flatMap(f => f.cells))]
+        .filter(c => initialUnknown.has(c)));
+      commonSet = sorted(uniqueRec.unique.common.filter(c => initialUnknown.has(c)));
+      wholeoutsideSet = wholeSet.filter(c => !commonSet.includes(c));
+      diffSet = otherSet.filter(c => !commonSet.includes(c));
+    }
+    const remRec = records.find(r => r.remainder);
+    if (remRec) {
+      const { whole, part, shared, result } = remRec.remainder;
+      if (!otherSet) otherSet = sorted(whole.cells.filter(c => initialUnknown.has(c)));
+      if (!wholeSet) wholeSet = sorted(part.cells.filter(c => initialUnknown.has(c)));
+      if (!commonSet) commonSet = sorted(shared.filter(c => initialUnknown.has(c)));
+      if (!diffSet) diffSet = sorted(result.cells.filter(c => initialUnknown.has(c)));
+      if (!wholeoutsideSet) wholeoutsideSet = wholeSet.filter(c => !commonSet.includes(c));
+    }
+    const roleSets = { wholeoutside: wholeoutsideSet, common: commonSet,
+      diff: diffSet, whole: wholeSet, other: otherSet };
+    for (const [role, cells] of Object.entries(roleSets))
+      if (cells && cells.length) add(cells, role);
+    const allSets = [...entries.values()].map(e => e.cells);
+    const relevant = new Set(allSets.flat());
+    const classes = new Map();
+    for (const cell of [...relevant].sort((a, b) => a - b)) {
+      const sig = allSets.map(list => list.includes(cell) ? '1' : '0').join('');
+      if (!classes.has(sig)) classes.set(sig, { cells: [], sig });
+      classes.get(sig).cells.push(cell);
+    }
+    const roleColor = { wholeoutside: 'violet', common: 'blue', diff: 'orange' };
+    const roleOrder = { wholeoutside: 1, common: 2, diff: 3 };
+    const palette = ['mint', 'rose', 'gold', 'indigo', 'lime', 'blue', 'orange', 'violet'];
+    const classList = [...classes.values()].map(cls => {
+      let role = null;
+      for (const [name, cells] of Object.entries(roleSets)) {
+        if (cells && cells.length === cls.cells.length &&
+            cells.every(c => cls.cells.includes(c))) { role = name; break; }
+      }
+      return { ...cls, role, color: role ? roleColor[role] || null : null };
+    }).sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9) ||
+      a.cells[0] - b.cells[0]);
+    const usedColors = new Set(classList.map(c => c.color).filter(Boolean));
+    let nextColor = 0;
+    for (const cls of classList) {
+      if (cls.cells.length <= 1) { cls.color = null; continue; }
+      if (!cls.color) {
+        while (nextColor < palette.length && usedColors.has(palette[nextColor])) nextColor++;
+        cls.color = palette[nextColor++] || 'mint';
+        usedColors.add(cls.color);
+      }
+    }
+    const regions = classList.filter(cls => cls.cells.length > 1 && cls.color)
+      .map(cls => ({ cells: cls.cells.slice(), color: cls.color, role: cls.role }))
+      .sort((a, b) => (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9) ||
+        a.cells[0] - b.cells[0]);
+    return { unknown: new Set(relevant), roleSets, classes: classList, regions,
+      targetCell };
+  }
+
+  function groupPhrase(api, cells, layout) {
+    const inside = sorted([...new Set(cells)].filter(c => layout.unknown.has(c)));
+    const remaining = new Set(inside), parts = [];
+    const target = layout.targetCell;
+    const roleOrder = { wholeoutside: 1, common: 2, diff: 3 };
+    const ordered = layout.classes.slice().sort((a, b) => {
+      const at = a.cells.includes(target) ? 0 : 1, bt = b.cells.includes(target) ? 0 : 1;
+      if (at !== bt) return at - bt;
+      return (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9) ||
+        a.cells[0] - b.cells[0];
+    });
+    for (const cls of ordered) {
+      if (!cls.cells.every(c => remaining.has(c))) continue;
+      if (cls.cells.length === 1) parts.push(api.cell(cls.cells[0]));
+      else if (cls.color) {
+        const group = api.group(cls.cells);
+        parts.push(cls.cells.includes(target)
+          ? `${group}（含${api.cell(target)}）` : group);
+      } else parts.push(api.group(cls.cells));
+      cls.cells.forEach(c => remaining.delete(c));
+    }
+    const rest = [...remaining].sort((a, b) =>
+      (a === target ? 0 : 1) - (b === target ? 0 : 1) || a - b);
+    for (const cell of rest) parts.push(api.cell(cell));
+    if (!parts.length) return '';
+    if (parts.length === 1) return parts[0];
+    if (parts.length === 2) return `${parts[0]}和${parts[1]}`;
+    return `${parts.slice(0, -1).join('、')}和${parts.at(-1)}`;
+  }
+
+  function groupText(api, cells, before, layout) {
+    const unique = sorted([...new Set(cells)]);
+    const inside = unique.filter(c => layout.unknown.has(c));
+    const outside = unique.filter(c => !layout.unknown.has(c));
+    const parts = [];
+    if (inside.length) parts.push(groupPhrase(api, inside, layout));
+    const mines = outside.filter(c => before[c] === 1);
+    const safe = outside.filter(c => before[c] === 0);
+    if (mines.length) parts.push(mines.length === 1
+      ? '这颗已确定的雷' : `这 ${mines.length} 颗已确定的雷`);
+    if (safe.length) parts.push(safe.length === 1
+      ? '这个已确定的空格' : `这 ${safe.length} 个已确定的空格`);
+    if (!parts.length) return '没有格子';
+    return parts.join('与');
+  }
+
+  function countText(api, fact, before, layout) {
+    return groupText(api, fact.cells, before, layout) + countPhrase(fact);
+  }
+
+  function conclusionText(api, items, before, layout) {
+    return [1, 0].flatMap(val => {
+      const cells = items.filter(item => item.val === val).map(item => item.cell);
+      return cells.length ? [groupText(api, cells, before, layout) +
+        (cells.length === 1 ? val ? '是雷' : '为空' : val ? '全是雷' : '全为空')] : [];
+    }).join('，');
+  }
+
+  function liarLines(api, record, layout) {
+    const { clue, info } = record, q = api.clue(clue.cell);
+    const flags = info.flags.length, unknown = info.cells.length;
+    const total = info.reads ? info.reads.length - 1 : flags + unknown;
+    const safe = Math.max(0, total - flags - unknown);
+    const max = flags + unknown;
+    const group = groupText(api, info.cells, record.entry.before, layout);
+    const lines = [
+      `按 [L]，${q}显示 ${clue.value}，实际相邻雷数比读数少一或多一。`,
+      `线索周围共有 ${total} 格：${flags} 面旗、${unknown} 个未知格、其余 ${safe} 格已经翻开（已知安全）。`,
+    ];
+    const d = clue.value;
+    for (const [label, actual] of [['少一颗', d - 1], ['多一颗', d + 1]]) {
+      if (actual < 0) lines.push(`${label}会低于 0 颗，不能是实际雷数。`);
+      else if (actual < flags) lines.push(
+        `${label}是 ${actual} 颗，少于已有的 ${flags} 面旗，不符合盘面。`);
+      else if (actual > max) lines.push(
+        `${label}是 ${actual} 颗，多于最多能放的 ${max} 颗` +
+        `（${flags} 面旗加 ${unknown} 个未知格），不符合盘面。`);
+      else lines.push(
+        `${label}是 ${actual} 颗，在 ${flags} 面旗和 ${unknown} 个未知格的范围内，符合 [L]。`);
+    }
+    const allowed = info.allowed;
+    if (allowed.length === 1) {
+      const actual = allowed[0], rem = actual - flags;
+      lines.push(`所以周围实际有 ${actual} 颗雷。`);
+      if (flags > 0) {
+        if (rem === 0) lines.push(
+          `其中 ${flags} 面旗已经是雷，扣除这 ${flags} 颗雷后，` +
+          `${unknown} 个未知格里没有雷，也就是${group}${unknown === 1 ? '为空' : '全为空'}。`);
+        else if (rem === unknown) lines.push(
+          `其中 ${flags} 面旗已经是雷，扣除这 ${flags} 颗雷后，` +
+          `剩下 ${rem} 颗雷都在 ${unknown} 个未知格里，也就是${group}${unknown === 1 ? '是雷' : '全是雷'}。`);
+        else lines.push(
+          `其中 ${flags} 面旗已经是雷，扣除这 ${flags} 颗雷后，` +
+          `${unknown} 个未知格里还有 ${rem} 颗雷，也就是${group}恰有 ${rem} 颗雷。`);
+      } else if (actual === 0) lines.push(
+        `周围没有旗，${unknown} 个未知格里没有雷，也就是${group}${unknown === 1 ? '为空' : '全为空'}。`);
+      else if (actual === unknown) lines.push(
+        `周围没有旗，${unknown} 个未知格里全是雷，也就是${group}${unknown === 1 ? '是雷' : '全是雷'}。`);
+      else lines.push(
+        `周围没有旗，${unknown} 个未知格里恰有 ${actual} 颗雷，也就是${group}恰有 ${actual} 颗雷。`);
+    } else {
+      const [low, high] = allowed, rLow = low - flags, rHigh = high - flags;
+      lines.push(`所以周围实际有 ${low} 颗或 ${high} 颗雷。`);
+      lines.push(flags > 0
+        ? `其中 ${flags} 面旗已经是雷，扣除这 ${flags} 颗雷后，${unknown} 个未知格里可以有 ${rLow} 颗或 ${rHigh} 颗雷。`
+        : `周围没有旗，${unknown} 个未知格里可以有 ${rLow} 颗或 ${rHigh} 颗雷。`);
+      lines.push(rLow > 0
+        ? `也就是${group}至少有 ${rLow} 颗雷，至多有 ${rHigh} 颗雷。`
+        : `也就是${group}至多有 ${rHigh} 颗雷，也可以一颗都没有。`);
+    }
     return lines;
+  }
+
+  function sourceTitle(api, record, layout) {
+    const { info } = record, before = record.entry.before;
+    const group = groupText(api, info.cells, before, layout);
+    const flags = info.flags.length, unknown = info.cells.length;
+    if (info.allowed.length === 1) {
+      const rem = info.allowed[0] - flags;
+      if (rem === 0) return `${group}${unknown === 1 ? '为空' : '全为空'}`;
+      if (rem === unknown) return `${group}${unknown === 1 ? '是雷' : '全是雷'}`;
+      return `${group}恰有 ${rem} 颗雷`;
+    }
+    const rLow = info.allowed[0] - flags, rHigh = info.allowed[1] - flags;
+    if (rLow === 0) return `${group}至多有 ${rHigh} 颗雷`;
+    return `${group}至少有 ${rLow} 颗雷，至多有 ${rHigh} 颗雷`;
+  }
+
+  function directRemainderLines(api, record, layout, refFor) {
+    const { whole, part, shared, result } = record.remainder;
+    const before = record.entry.before;
+    const otherName = groupText(api, whole.cells, before, layout);
+    const wholeName = groupText(api, part.cells, before, layout);
+    const commonName = groupText(api, shared, before, layout);
+    const diffName = groupText(api, result.cells, before, layout);
+    const refOther = refFor(record.parents[0]);
+    const refWhole = refFor(record.parents[1]);
+    const lines = [];
+    lines.push(`${refOther ? `由${refOther}，` : ''}${otherName}至少有 ${whole.value} 颗雷。`);
+    lines.push(`${refWhole ? `由${refWhole}，` : ''}${wholeName}恰有 ${part.value} 颗雷。`);
+    lines.push(`整组${wholeName}只有 ${part.value} 颗雷，` +
+      `所以两条计数的共同部分${commonName}至多有 ${part.value} 颗雷。`);
+    const need = whole.value - part.value;
+    lines.push(`另一组${otherName}至少需要 ${whole.value} 颗雷，` +
+      `共同部分${commonName}至多占 ${part.value} 颗，` +
+      `所以另一组独有的${diffName}至少要放 ${need} 颗雷。`);
+    if (result.cells.length === 2 && need === 2)
+      lines.push(`${diffName}正好只有 2 格，因此${diffName}这 2 格全是雷。`);
+    else if (result.side !== 'max' && result.value === result.cells.length)
+      lines.push(`${diffName}正好只有 ${result.cells.length} 格，` +
+        `因此${diffName}这 ${result.cells.length} 格全是雷。`);
+    else lines.push(`因此${diffName}${countPhrase(result)}。`);
+    return lines;
+  }
+
+  function directRemainderTitle(api, record, layout) {
+    const { result } = record.remainder;
+    const diffName = groupText(api, result.cells, record.entry.before, layout);
+    if (result.cells.length === 2 && result.side !== 'max' &&
+        result.value === result.cells.length) return `${diffName}两格全是雷`;
+    if (result.cells.length === 1 && result.side !== 'max' &&
+        result.value === result.cells.length) return `${diffName}是雷`;
+    return `${diffName}${countPhrase(result)}`;
+  }
+
+  function directUniqueLines(api, record, layout, refFor, priorDiff) {
+    const before = record.entry.before;
+    const raw = record.parents.map(p => p.fact);
+    const wholeFact = raw[0], otherFact = raw[1];
+    const common = record.unique.common;
+    const wholeName = groupText(api, wholeFact.cells, before, layout);
+    const otherName = groupText(api, otherFact.cells, before, layout);
+    const commonName = groupText(api, common, before, layout);
+    const wholeoutside = wholeFact.cells.filter(c => !common.includes(c));
+    const wholeoutsideName = groupText(api, wholeoutside, before, layout);
+    const diff = otherFact.cells.filter(c => !common.includes(c));
+    const diffName = groupText(api, diff, before, layout);
+    const lines = [];
+    const refWhole = refFor(record.parents[0]);
+    const refOther = refFor(record.parents[1]);
+    if (refWhole) lines.push(`由${refWhole}，${wholeName}恰有 ${wholeFact.value} 颗雷。`);
+    if (refOther) lines.push(`由${refOther}，${otherName}至少有 ${otherFact.value} 颗雷。`);
+    const diffCount = diff.filter(c => before[c] === 1).length;
+    const diffRef = priorDiff?.number ? refText(priorDiff.number) : null;
+    const diffLabel = diff.length === 2 ? '两格' : `这 ${diff.length} 格`;
+    if (diff.length) {
+      lines.push(`${diffRef ? `由${diffRef}，` : ''}${diffName}${diffLabel}已经是雷。`);
+      const still = otherFact.value - diffCount;
+      lines.push(`另一组${otherName}至少需要 ${otherFact.value} 颗雷；` +
+        `${diffName}${diffLabel}已经占了 ${diffCount} 颗，` +
+        `所以${commonName}仍至少有 ${still} 颗雷。`);
+    }
+    lines.push(`整组${wholeName}只有 ${wholeFact.value} 颗雷，` +
+      `这颗雷一定在${commonName}中，所以${wholeoutsideName}` +
+      `${wholeoutside.length === 1 ? '为空' : '全为空'}。`);
+    return lines;
+  }
+
+  function directUniqueTitle(api, record, layout) {
+    const before = record.entry.before;
+    const cells = record.changes.filter(c => c.val === 0).map(c => c.cell);
+    if (!cells.length) return conclusionText(api, record.changes, before, layout);
+    return groupText(api, cells, before, layout) +
+      (cells.length === 1 ? '为空' : '全为空');
+  }
+
+  function isDirectChain(records, layout) {
+    if (records.length !== 4 || records[0].op !== OP || records[1].op !== OP ||
+        !records[2].remainder || !records[3].unique ||
+        records[3].unique.v !== 1 || records[3].parents.length !== 2) return false;
+    const { whole, part, shared, result } = records[2].remainder;
+    const raw = records[3].parents.map(p => p.fact);
+    const common = records[3].unique.common;
+    return result.side === 'min' && result.value === result.cells.length &&
+      result.cells.length === 2 &&
+      same(sorted(shared), sorted(common)) &&
+      same(sorted(whole.cells), sorted(raw[1].cells)) &&
+      same(sorted(part.cells), sorted(raw[0].cells)) &&
+      same(sorted(whole.cells.filter(c => !shared.includes(c))), sorted(result.cells)) &&
+      layout.roleSets.common && layout.roleSets.diff && layout.roleSets.wholeoutside;
   }
 
   function render(proof, supplied, options = {}) {
@@ -279,6 +559,8 @@
     if (!has(proof?.root?.steps) && !has(supplied?.steps?.map(e => e?.step))) return null;
     const analysis = inspect(proof, supplied), { records, ctx, trace } = analysis;
     const writer = options.writer || Writer.createProofWriter(proof);
+    const layout = buildLayout(analysis, proof.target.cell);
+    const directChain = isDirectChain(records, layout);
     const groups = [], pending = [];
     for (let i = 0; i < records.length; i++) {
       const r = records[i]; pending.push(r);
@@ -288,32 +570,29 @@
         next.parents[0]?.owner === r && !r.changes.length;
       if (!preparation && !mergedFill || !next) groups.push(pending.splice(0));
     }
-    const cards = [], items = [], numbers = new Map(), stableGroups = new Map();
+    const cards = [], items = [], numbers = new Map();
     let number = Number.isInteger(options.number) ? options.number : 1;
     for (const group of groups) {
       const cardNumber = number++, last = group.at(-1);
       group.forEach(r => numbers.set(r.index, cardNumber));
-      const reference = parent => parent.clue ? null : parent.total ? null :
-        parent.owner && numbers.get(parent.owner.index) !== cardNumber
-          ? refText(numbers.get(parent.owner.index)) : null;
+      const refFor = parent => {
+        if (!parent || parent.clue || parent.total || parent.space || !parent.owner) return null;
+        const n = numbers.get(parent.owner.index);
+        return n && n !== cardNumber ? refText(n) : null;
+      };
       const describe = api => {
         const lines = [];
         const before = group[0].entry.before;
-        const cells = list => groupText(api, list, before, singles);
-        const count = fact => countText(api, fact, before, singles);
-        const conclusion = changes => conclusionText(api, changes, before, singles);
-        const cite = (parent, ref) => {
-          const current = sorted(parent.fact.cells.filter(c => before[c] === -1));
-          return current.length > 1 && !reserved.some(g => same(g.cells, current))
-            ? `按本图配色，${ref}是` : `由${ref}，`;
-        };
+        const cells = list => groupText(api, list, before, layout);
+        const count = fact => countText(api, fact, before, layout);
+        const conclusion = changes => conclusionText(api, changes, before, layout);
         const stated = new Set();
         const stateParent = parent => {
           if (!parent?.fact) return;
           const id = parent.owner ? parent.owner.index : JSON.stringify(parent.fact);
           if (stated.has(id)) return;
           stated.add(id);
-          const ref = reference(parent);
+          const ref = refFor(parent);
           const known = parent.fact.cells.filter(c => last.entry.before[c] === 1).length;
           const current = { cells: parent.fact.cells.filter(c => last.entry.before[c] === -1),
             side: parent.fact.side, value: parent.fact.value - known };
@@ -323,15 +602,24 @@
             `由已授权${api.clue(parent.clue.cell)}按 [L] 的实际读数，${count(parent.fact)}。`);
           else if (parent.space) lines.push(`${cells(parent.fact.cells)}只有 ` +
             `${parent.fact.cells.length} 格，即使全是雷也只有这么多颗。`);
-          else if (ref && current.cells.length) lines.push(cite(parent, ref) +
+          else if (ref && current.cells.length) lines.push(`由${ref}，` +
             (known ? `原组中已有 ${known} 颗确定的雷，尚未确定的` : '') +
             `${count(current)}。`);
         };
         for (const r of group) {
-          if (r.op === OP) lines.push(...liarLines(api, r));
-          else if (['source', 'count.source'].includes(r.op)) stateParent(r.parents[0]);
+          if (r.op === OP) lines.push(...liarLines(api, r, layout));
+          else if (directChain && group.length === 1 && r.remainder) {
+            lines.push(...directRemainderLines(api, r, layout, refFor));
+          } else if (directChain && group.length === 1 && r.unique) {
+            const raw = r.parents.map(p => p.fact);
+            const diff = raw[1].cells.filter(c => !r.unique.common.includes(c));
+            const prior = records.find(x => x.index < r.index && diff.length &&
+              diff.every(c => x.changes.some(ch => ch.cell === c && ch.val === 1)));
+            lines.push(...directUniqueLines(api, r, layout, refFor,
+              prior && numbers.has(prior.index) ? { record: prior, number: numbers.get(prior.index) } : null));
+          } else if (['source', 'count.source'].includes(r.op)) stateParent(r.parents[0]);
           else if (r.reduced) {
-            const parent = r.parents[0], ref = reference(parent);
+            const parent = r.parents[0], ref = refFor(parent);
             stated.add(parent.owner ? parent.owner.index : JSON.stringify(parent.fact));
             lines.push(`${ref ? `由${ref}，` : ''}` +
               `原组中已有 ${r.reduced.flags} 颗确定的雷，其余已知安全格不能放雷；` +
@@ -374,56 +662,30 @@
               ? `余下的${conclusion(r.changes)}。` : `因此${conclusion(r.changes)}。`);
           }
         }
-        // A source/remainder already states the fact filled immediately below.
-        // Both primitive records remain in this card; state that conclusion once.
         const mergedFill = last.fill && group.includes(last.parents[0]?.owner);
         const result = last.remainder?.result;
         const statedRemainder = result && last.changes.every(c =>
           result.cells.includes(c.cell) && c.val === (result.value === 0 ? 0
             : result.value === result.cells.length ? 1 : -1));
-        if (last.changes.length && !mergedFill && !statedRemainder && !last.unique)
+        if (last.changes.length && !mergedFill && !statedRemainder && !last.unique &&
+            !(directChain && last.remainder))
           lines.push(`因此${conclusion(last.changes)}。`);
-        const sourceTitle = last.counts.find(b => b.side === 'exact') ||
-          last.counts.find(b => b.side === 'min' && b.value > 0) ||
-          last.counts.find(b => b.side === 'max') || last.counts[0];
-        const title = last.changes.length
-          ? conclusion(last.changes)
-          : last.op === OP
-            ? count(sourceTitle)
-            : count(last.counts[0]);
+        let title;
+        if (directChain && group.length === 1) {
+          if (last.op === OP) title = sourceTitle(api, last, layout);
+          else if (last.remainder) title = directRemainderTitle(api, last, layout);
+          else if (last.unique) title = directUniqueTitle(api, last, layout);
+        }
+        if (!title) {
+          if (last.changes.length) title = conclusion(last.changes);
+          else if (last.op === OP) title = sourceTitle(api, last, layout);
+          else title = count(last.counts[0]);
+        }
         return { title, text: lines };
       };
-      const before = group[0].entry.before, wanted = new Set();
-      const rememberSet = list => {
-        const unknown = sorted(list.filter(c => before[c] === -1));
-        if (unknown.length > 1) wanted.add(JSON.stringify(unknown));
-      };
-      for (const r of group) {
-        r.counts.forEach(f => rememberSet(f.cells));
-        r.parents.forEach(p => rememberSet(p.fact.cells));
-        if (r.remainder) rememberSet(r.remainder.shared);
-        if (r.unique) rememberSet(r.unique.common);
-      }
-      for (const val of [0, 1]) rememberSet(last.changes.filter(c => c.val === val).map(c => c.cell));
-      // Reuse the public grouping to detect singleton pieces of overlapping
-      // groups. Name those pieces through cell(), including inside a union.
-      const layout = Writer.coloredCellGroups([...wanted].map(key => JSON.parse(key)));
-      const singles = new Set([...wanted].flatMap(key => JSON.parse(key))
-        .filter(c => !layout.regionColors.has(c)));
-      const reserved = [], occupied = new Set(), colors = new Set();
-      for (const saved of [...stableGroups.values()].sort((a, b) => b.cells.length - a.cells.length)) {
-        if (!wanted.has(JSON.stringify(saved.cells)) || colors.has(saved.color) ||
-            saved.cells.some(c => occupied.has(c)) ||
-            [...wanted].some(key => {
-              const list = JSON.parse(key);
-              return saved.cells.some(c => list.includes(c)) && !saved.cells.every(c => list.includes(c));
-            })) continue;
-        reserved.push(saved); colors.add(saved.color); saved.cells.forEach(c => occupied.add(c));
-      }
       const card = writer.card({ number: cardNumber, before: group[0].entry.before.slice(),
-        conclusions: last.changes, reserved, describe, css: 'pcount-card pliar-source-chain' });
-      // cell() retains the public target decoration. The figure already marks
-      // the target; remove that decoration from the resolved prose only.
+        conclusions: last.changes, reserved: layout.regions, describe,
+        css: 'pcount-card pliar-source-chain' });
       card.title = card.title.replace(/绿框\s*/g, '');
       card.text = card.text.replace(/绿框\s*/g, '');
       card.before = group[0].entry.before.slice(); card.scope = 'root'; card.role = 'derive';
@@ -434,16 +696,16 @@
         fail('卡片含有未解释的方法或长算式');
       if (card.references.singles.some(c => card.before[c] === 1))
         fail('已知旗必须保持原生旗，不能被改成字母');
-      for (const list of card.references.groups) {
-        const cells = sorted(list), color = card.opts.regionColors.get(cells[0]);
-        if (color && cells.every(c => card.opts.regionColors.get(c) === color))
-          stableGroups.set(JSON.stringify(cells), { cells, color });
-      }
+      for (const list of card.references.groups)
+        if (!Array.isArray(list) || list.length < 2)
+          fail('单格必须用字母命名，不能当作色区');
       cards.push(card); items.push({ records: group, entries: group.map(r => r.entry), card, writer });
     }
     if (!same(cards.flatMap(c => c.recordIndices), records.map(r => r.index)))
       fail('所有原子 record 必须按时序完整覆盖恰好一次');
     analysis.cardCount = cards.length;
+    analysis.layout = { roles: layout.roleSets, regions: layout.regions,
+      targetCell: layout.targetCell };
     return { analysis, writer, cards, items,
       html: writer.html(proof, cards, options.assumedCells || []), text: writer.text(cards) };
   }

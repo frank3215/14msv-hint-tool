@@ -877,13 +877,14 @@
 <script id="proofLiarScript" src="liar_counts.js?v=10"></script>
 <script id="proofWallScript" src="wall_chain.js?v=7"></script>
 <script id="proofCoreScript" src="proof_core.js?v=16"></script>
+<script id="localClueRulesScript" src="local_clue_rules.js?v=3"></script>
 <script id="proofPositionsScript" src="wall_position_cases.js?v=2"></script>
 <script id="proofCoverScript" src="wall_group_cover.js?v=1"></script>
 <script id="cancellationProofScript" src="cancellation_proof.js?v=5"></script>
 <script id="crossProofScript" src="cross_proof.js?v=1"></script>
 <script id="proofRulesScript" src="proof_rules.js?v=58"></script>
 <script id="proofWallPlanScript" src="wall_card_plan.js?v=2"></script>
-<script id="proofViewScript" src="proof_view.js?v=80"></script>
+<script id="proofViewScript" src="proof_view.js?v=81"></script>
 <script id="proofWallReadableScript" src="proof_wall_readable.js?v=1"></script>
 <script id="proofWeightedDifferenceScript" src="proof_weighted_difference_view.js?v=1"></script>
 <script id="proofColorDifferenceViewScript" src="proof_color_difference_view.js?v=3"></script>
@@ -892,13 +893,15 @@
 <script id="proofCancellationZeroFillScript" src="proof_cancellation_zero_fill.js?v=1"></script>
 <script id="proofXOverlapTightSourceScript" src="proof_x_overlap_tight_source.js?v=1"></script>
 <script id="proofConnectedRegionBoundsScript" src="proof_connected_region_bounds.js?v=1"></script>
-<script id="proofOperatorsScript" src="proof_operators.js?v=47"></script>
+<script id="proofOperatorsScript" src="proof_operators.js?v=49"></script>
 <script id="proofCasesScript" src="proof_cases.js?v=8"></script>
 <script id="wallEnumerationViewScript" src="proof_wall_enumeration_view.js?v=3"></script>
-<script id="proofCertificateScript" src="proof_certificate.js?v=51"></script>
+<script id="proofCertificateScript" src="proof_certificate.js?v=54"></script>
+<script id="proofUniqueIntersectionChainViewScript" src="proof_unique_intersection_chain_view.js?v=3"></script>
+<script id="wallProjectedEnumerationViewScript" src="proof_wall_projected_enumeration_view.js?v=2"></script>
 <script id="proofCountScript" src="count_bounds.js?v=52"></script>
 <script id="proofTripleFillGroupsScript" src="proof_triple_fill_groups.js?v=1"></script>
-<script id="proofSearchScript" src="proof_search.js?v=98"></script>
+<script id="proofSearchScript" src="proof_search.js?v=101"></script>
 <script id="proofEyeExtremeViewScript" src="proof_eye_extreme_view.js?v=3"></script>
 <script id="proofEyePrefixViewScript" src="proof_eye_prefix_view.js?v=1"></script>
 <script id="proofWall2SimpleViewScript" src="proof_wall2_simple_view.js?v=1"></script>
@@ -928,18 +931,18 @@
 <script id="proofNoMineNeighborViewScript" src="proof_no_mine_neighbor_view.js?v=1"></script>
 <script id="proofConnectedRegionBoundsViewScript" src="proof_connected_region_bounds_view.js?v=1"></script>
 <script id="proofSnakeSeparatorChainViewScript" src="proof_snake_separator_chain_view.js?v=2"></script>
-<script id="proofLiarSourceChainViewScript" src="proof_liar_source_chain_view.js?v=1"></script>
+<script id="proofLiarSourceChainViewScript" src="proof_liar_source_chain_view.js?v=2"></script>
 <script id="proofBalanceSourceChainViewScript" src="proof_balance_source_chain_view.js?v=2"></script>
-<script id="proofWeightedGroupBoundsViewScript" src="proof_weighted_group_bounds_view.js?v=3"></script>
-<script id="proofUniqueIntersectionChainViewScript" src="proof_unique_intersection_chain_view.js?v=1"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=165"></script>
+<script id="proofWeightedGroupBoundsViewScript" src="proof_weighted_group_bounds_view.js?v=4"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=167"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofTripleFillGroupsViewScript" src="proof_triple_fill_groups_view.js?v=1"></script>
 <script id="proofConnGateSingleViewScript" src="proof_conn_gate_single_view.js?v=1"></script>
 <script id="proofClueOverlapUnitViewScript" src="proof_clue_overlap_unit_view.js?v=2"></script>
 <script id="proofCountRelayViewScript" src="proof_count_relay_view.js?v=1"></script>
 <script id="proofCrossDisjointGroupsViewScript" src="proof_cross_disjoint_groups_view.js?v=1"></script>
-<script id="proofRenderScript" src="proof_render.js?v=109"></script>
+<script id="proofLocalClueViewScript" src="proof_local_clue_view.js?v=4"></script>
+<script id="proofRenderScript" src="proof_render.js?v=111"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
 <script id="proofMainScript" src="prover.js?v=76"></script>
 <script src="replay.js?v=14"></script>
@@ -2379,6 +2382,7 @@
     stopDotTickerIfIdle();
   }
   const proofScripts = [
+    ['localClueRulesScript', () => typeof window.HintLocalClueRules?.compileLocalEvidence === 'function'],
     ['wall2CoreScript', () => typeof window.HintWall2Core?.clue === 'function'],
     ['eyeCoreScript', () => typeof window.HintEyeCore?.clue === 'function'],
     ['snakeProofScript', () => typeof window.HintSnakeProof?.inspectSnake === 'function'],
@@ -2482,6 +2486,8 @@
     ['proofConnGateSingleViewScript', () => typeof window.HintConnGateSingleView?.render === 'function'],
     ['proofClueOverlapUnitViewScript', () => typeof window.HintProofClueOverlapUnitView?.render === 'function'],
     ['proofUniqueIntersectionChainViewScript', () => typeof window.HintProofUniqueIntersectionChainView?.renderChain === 'function'],
+    ['wallProjectedEnumerationViewScript', () => typeof window.HintWallProjectedEnumerationView?.render === 'function'],
+    ['proofLocalClueViewScript', () => typeof window.HintProofLocalClueView?.render === 'function'],
     ...['Search', 'AlgebraView', 'LiarView', 'Render']
       .map(name => ['proof' + name + 'Script', () => !!window['HintProof' + name]]),
     ['proofPropertiesScript',()=>typeof window.HintProperties?.search==='function'],
@@ -2863,7 +2869,10 @@
     const proofInputs = new Map();
     try {
       const prove = value => {
-        const input = structuredClone({ N, rows, evidence: info.evidence, multi: info.multi, liar: info.liar, wall: info.wall, p: info.p === true, e: info.e === true, snake: info.snake === true, balance: info.balance === true, cancellation: info.cancellation === true, coloring: info.coloring || 'checker', cross: info.cross === true, reach: Number.isInteger(info.reach) ? info.reach : 2, domino: info.domino === true, target: { cell: info.ti, value } });
+        const local = info.rainbow === true || info.mixed === true || info.evidence.some(item => item.kind === 'clue' && item.rule);
+        const input = structuredClone(local
+          ? { N, rows, evidence: info.evidence, rainbow: true, target: { cell: info.ti, value } }
+          : { N, rows, evidence: info.evidence, multi: info.multi, liar: info.liar, wall: info.wall, p: info.p === true, e: info.e === true, snake: info.snake === true, balance: info.balance === true, cancellation: info.cancellation === true, coloring: info.coloring || 'checker', cross: info.cross === true, reach: Number.isInteger(info.reach) ? info.reach : 2, domino: info.domino === true, target: { cell: info.ti, value } });
         proofInputs.set(value, input);
         return prover.proveHint(structuredClone(input),
           { alternatives: true, preferences: { ...proofPreferences } });

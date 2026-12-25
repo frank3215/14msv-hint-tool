@@ -4,13 +4,13 @@
     module.exports = factory(require('./engine.js'), require('./minisat_js.js'), require('./theory_conn.js'),
       require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
       require('./mine_rules.js'), require('./liar_counts.js'), require('./proof_core.js'),
-      require('./proof_certificate.js'), require('./proof_rules.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./proof_shortest.js'),require('./proof_cases.js'),require('./proof_cost.js'),require('./proof_operators.js'),require('./outside_rules.js'),require('./proof_composition.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_triple_fill_groups.js'),require('./proof_wall_enumeration_view.js'));
+      require('./proof_certificate.js'), require('./proof_rules.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./proof_shortest.js'),require('./proof_cases.js'),require('./proof_cost.js'),require('./proof_operators.js'),require('./outside_rules.js'),require('./proof_composition.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_triple_fill_groups.js'),require('./proof_wall_enumeration_view.js'),require('./local_clue_rules.js'),require('./proof_wall_projected_enumeration_view.js'),require('./proof_unique_intersection_chain_view.js'));
   } else {
     root.HintProofSearch = factory(root.HintEngine, root.HintMiniSat, root.HintConnTheory, root.HintCountBoundsCore,
       root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules, root.HintLiarCounts,
-      root.HintProofCore, root.HintProofCertificate, root.HintProofRules,root.HintWallPositions,root.HintWallGroupCover,root.HintProofShortest,root.HintProofCases,root.HintProofCost,root.HintProofOperators,root.HintOutside,root.HintProofComposition,root.HintCancellationProof,root.HintCrossProof,root.HintProofTripleFillGroups,root.HintWallEnumerationView);
+      root.HintProofCore, root.HintProofCertificate, root.HintProofRules,root.HintWallPositions,root.HintWallGroupCover,root.HintProofShortest,root.HintProofCases,root.HintProofCost,root.HintProofOperators,root.HintOutside,root.HintProofComposition,root.HintCancellationProof,root.HintCrossProof,root.HintProofTripleFillGroups,root.HintWallEnumerationView,root.HintLocalClueRules,root.HintWallProjectedEnumerationView,root.HintProofUniqueIntersectionChainView);
   }
-})(typeof self !== 'undefined' ? self : this, function (E, MS, CT, Count, Weighted, Linear, MineRules, Liar, Core, Certificate, Rules, Positions, GroupCover, Shortest, Cases, Cost, Operators,Outside,Composition, Cancellation, Cross, TripleFillGroups, WallEnumeration) {
+})(typeof self !== 'undefined' ? self : this, function (E, MS, CT, Count, Weighted, Linear, MineRules, Liar, Core, Certificate, Rules, Positions, GroupCover, Shortest, Cases, Cost, Operators,Outside,Composition, Cancellation, Cross, TripleFillGroups, WallEnumeration, Local, ProjectedView, ChainView) {
   'use strict';
   const {
     MINE, SAFE, UNK, PATH_SPLIT_BUDGET, buildAdj, parseRows, validRows, validTarget, clueEvidenceError,
@@ -98,7 +98,7 @@
       alternatives: [],
     };
   }
-  function enforceWallImplicationPreference(result, options) {
+  function enforceWallImplicationPreference(result, options, input) {
     if (!options || !options.preferences ||
         options.preferences.avoidImplications !== true) return result;
     if (!result || result.ok !== true || !result.proof) return result;
@@ -107,8 +107,11 @@
       { method: result.method, proof: result.proof },
       ...(hadAlternatives ? result.alternatives : []),
     ].filter(item => item && item.proof && typeof item.proof === 'object');
-    const clean = candidates.filter(item =>
-      proofWallImplicationDependencies(item.proof).length === 0);
+    const clean = candidates.filter(item => {
+      if (proofWallImplicationDependencies(item.proof).length === 0) return true;
+      if (!isProjectedWallEnumerationPresentation(item.proof)) return false;
+      return Boolean(completeWallProjectedEnumeration(item.proof, input));
+    });
     if (!clean.length) return wallPreferenceUnmetResult();
     const chosen = clean[0];
     const alternatives = clean.slice(1);
@@ -199,6 +202,117 @@
     } catch (_) { return null; }
     if (!rendered || !Array.isArray(rendered.cards) || !rendered.cards.length) return null;
     return analysis;
+  }
+
+  // A projected enumeration is a presentation of the existing wall-chain
+  // certificate, never a new mathematical step. The selection metadata only
+  // dispatches here; the complete fresh public replay, input binding, raw
+  // claims guard, step/fact/card coverage and focus bounds all come from the
+  // real ProjectedView.
+  function isProjectedWallEnumerationPresentation(proof) {
+    const presentation = proof && proof.selection && proof.selection.presentation;
+    return Boolean(presentation && typeof presentation === 'object' &&
+      presentation.type === 'projected-wall-enumeration');
+  }
+
+  function completeWallProjectedEnumeration(proof, input) {
+    if (!ProjectedView || typeof ProjectedView.render !== 'function') return null;
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+    if (!ChainView || typeof ChainView.validateClaimsContainers !== 'function') return null;
+    try {
+      ChainView.validateClaimsContainers(proof, { directChain: true });
+      ChainView.validateClaimsContainers(input, { directChain: true });
+    } catch (_) {
+      return null;
+    }
+    if (!proof || proof.version !== 1 || proof.mode !== 'direct' ||
+        proof.wall !== true || proof.root?.direct !== true ||
+        !Array.isArray(proof.root.steps) || proof.root.steps.length !== 1)
+      return null;
+    const step = proof.root.steps[0];
+    if (!step || step.kind !== 'derive' || step.rule?.type !== 'wall-chain' ||
+        !Array.isArray(step.rule.ops) || !step.rule.ops.length ||
+        !Array.isArray(proof.facts) || !Array.isArray(proof.clues) ||
+        !proof.target || typeof proof.target !== 'object')
+      return null;
+    let shown;
+    try {
+      shown = ProjectedView.render(proof, Array.from(proof.facts), step,
+        { input, first: 1 });
+    } catch (_) {
+      return null;
+    }
+    if (!shown || !shown.analysis || !Array.isArray(shown.cards) ||
+        !shown.cards.length || typeof shown.text !== 'string' || !shown.text ||
+        typeof shown.html !== 'string' || !shown.html)
+      return null;
+    const analysis = shown.analysis;
+    if (analysis.mode !== 'projected-enumeration' ||
+        analysis.classification !== 'small-enumeration-candidate')
+      return null;
+    if (!analysis.target || analysis.target.cell !== proof.target.cell ||
+        analysis.target.value !== proof.target.value)
+      return null;
+    if (!Array.isArray(analysis.evidence) ||
+        analysis.evidence.length !== proof.clues.length)
+      return null;
+    if (analysis.evidence.some((item, index) => !item || item.kind !== 'clue' ||
+        item.cell !== proof.clues[index].cell || item.value !== proof.clues[index].value))
+      return null;
+    if (!Array.isArray(analysis.conclusions) ||
+        !Array.isArray(step.conclusions) ||
+        analysis.conclusions.length !== step.conclusions.length ||
+        analysis.conclusions.some((item, index) => !item ||
+          item.cell !== step.conclusions[index].cell ||
+          item.val !== step.conclusions[index].val))
+      return null;
+    const coverage = analysis.traceCoverage;
+    if (!coverage || coverage.freshPublicReplay !== true ||
+        coverage.inputBound !== true || coverage.rootSteps !== 1 ||
+        coverage.traceSteps !== 1 ||
+        coverage.opsCovered !== step.rule.ops.length ||
+        coverage.opFactsCovered !== true ||
+        coverage.conclusionsCovered !== true || coverage.goalCovered !== true)
+      return null;
+    if (!analysis.inputBinding || analysis.inputBinding.bound !== true)
+      return null;
+    if (!Array.isArray(analysis.focus) || !analysis.focus.length ||
+        analysis.initialCount !== 2 ** analysis.focus.length)
+      return null;
+    if (analysis.outsideFocusAssumedSafe !== false) return null;
+    if (!Array.isArray(analysis.finalSchemes) ||
+        !Number.isInteger(analysis.finalCount) ||
+        analysis.finalCount !== analysis.finalSchemes.length ||
+        analysis.finalCount < 1)
+      return null;
+    if (shown.cards.length !== analysis.cardCount ||
+        analysis.cardCount !== step.rule.ops.length + 1)
+      return null;
+    if (JSON.stringify(shown.step) !== JSON.stringify(step)) return null;
+    if (!Array.isArray(analysis.ops) ||
+        analysis.ops.length !== step.rule.ops.length)
+      return null;
+    for (let index = 0; index < step.rule.ops.length; index++) {
+      const op = step.rule.ops[index], record = analysis.ops[index];
+      if (!op || !record || record.index !== index ||
+          record.factHolds !== true || record.projectionVerified !== true)
+        return null;
+      if (!record.fact ||
+          JSON.stringify(record.fact) !== JSON.stringify(op.fact))
+        return null;
+      if (!Array.isArray(record.clues) ||
+          JSON.stringify(record.clues) !== JSON.stringify(op.clues))
+        return null;
+      if (!Array.isArray(record.from) ||
+          JSON.stringify(record.from) !== JSON.stringify(op.from))
+        return null;
+      if (!Array.isArray(record.afterMasks) || !record.afterMasks.length ||
+          !Array.isArray(record.factChecks) ||
+          record.factChecks.length !== record.afterMasks.length ||
+          record.factChecks.some(check => !check || check.holds !== true))
+        return null;
+    }
+    return shown;
   }
 
   function encodeAtMost(s, lits, k) {
@@ -327,20 +441,46 @@
 
   // Specialized clue sources publish checked facts into the same forward queue.
   // Public replay validates the proposal before the legacy solver is considered.
-  function unifiedClueCounts(ctx, facts, target, preferences) {
+  function unifiedClueCounts(ctx, facts, target, preferences, options = {}) {
+    const services = {
+      replayNode: Certificate.replayNode,
+      createReplayHandle: Certificate.createReplayHandle,
+    };
+    if (options.directOnly) {
+      // Direct unique-intersection/remainder proofs and implication/cover
+      // compositions can tie on argument effort; the unified queue keeps the
+      // first equal-cost offer. Try the unconditional proof first and fall
+      // back to the ordinary queue when no direct proof exists.
+      const usesImplication = step => step && (
+        (step.op || '').includes('implication') || step.op === 'bool.cover' ||
+        (step.rule?.type || '').includes('implication') ||
+        (step.claims || []).some(claim => claim.prop?.theory === 'implication'));
+      services.generateOperators = (ctx, state, objective, session) => {
+        const handle = Operators.generateOperators(ctx, state, objective, session);
+        return {
+          recordId: handle.recordId, domain: handle.domain,
+          close: reason => handle.close(reason),
+          advance(slice) {
+            while (true) {
+              const result = handle.advance(slice);
+              if (result.status !== 'candidate' ||
+                  !(result.candidate.steps || []).some(usesImplication)) return result;
+            }
+          },
+        };
+      };
+    }
     const result = Cases.generateProof(ctx, facts, target, {
       ...(preferences || {}),
       ms: 2000, work: 500000, checks: 12000, maxDepth: 0,
       avoidRefutation: true, forceRefutation: false,
-    }, {
-      replayNode: Certificate.replayNode,
-      createReplayHandle: Certificate.createReplayHandle,
-    });
+    }, services);
     return result?.status === 'proved' && result.node?.direct ? result : null;
   }
 
   // ---------- main proof search ----------
-  function proveHint(input, options = {}) {
+  function proveHint(input, options={}) {
+    if (Local && Local.isLocalInput(input)) return proveLocalRuleHint(input, options);
     const localRules=['p','e','snake'].filter(key=>input[key]===true||
       (input.evidence||[]).some(ev=>ev.kind===key||ev[key]===true));
     let result;
@@ -349,7 +489,55 @@
       result=proveUnifiedHint(input,{...options,avoidRefutation:true,maxDepth:0});
     else if(options.atomicOnly)result=proveUnifiedHint(input,options);
     else result=searchProof(input, false, options.alternatives === true, options.preferences || null);
-    return enforceWallImplicationPreference(result, options);
+    return enforceWallImplicationPreference(result, options, input);
+  }
+
+  function proveLocalRuleHint(input, options = {}) {
+    try {
+      const compiled = Local.compileLocalEvidence(input);
+      const N = compiled.N, n = N * N;
+      const ctx = {
+        N, n, rows: compiled.rows.slice(), facts: compiled.factsArray.slice(),
+        clues: [], localClues: compiled.clues,
+        adj: buildAdj(N), target: { cell: compiled.target.cell, value: compiled.target.value },
+        wall: false, multi: false, liar: false, cancellation: false,
+        coloring: 'checker', cross: false, reach: 2, total: null,
+        conn: false, outside: false, quad: false, triple: false, domino: compiled.domino === true,
+        p: false, e: false, snake: false, balance: false,
+      };
+      const services = {
+        registry: Certificate.registry,
+        inspectOperator: Certificate.inspectOperator,
+        generateOperators: Certificate.generateOperators,
+        createConflictHandle: Certificate.createConflictHandle,
+        replayNode: Certificate.replayNode,
+        createReplayHandle: Certificate.createReplayHandle,
+      };
+      const generated = Cases.generateProof(ctx, compiled.factsArray, compiled.target, {
+        ...options, ...(options.preferences || {}),
+        avoidRefutation: true, maxDepth: 0,
+      }, services);
+      if (generated.status !== 'proved' || !generated.node) {
+        return { ok: false, error: '逐线索局部规则搜索在本次预算内未找到完整证明', stats: generated.stats || null };
+      }
+      const proof = {
+        version: 2, N, rows: compiled.rows.slice(), facts: compiled.factsArray.slice(),
+        evidence: JSON.parse(JSON.stringify(compiled.evidence)),
+        clues: JSON.parse(JSON.stringify(compiled.clues)),
+        target: { cell: compiled.target.cell, value: compiled.target.value },
+        root: generated.node,
+        mode: generated.node.direct ? 'direct' : 'refutation',
+        ...(compiled.domino === true ? { domino: true } : {}),
+        stats: { unifiedSearch: generated.stats, discoveryEffort: generated.effort },
+      };
+      const checked = verifyProof(proof);
+      proof.verified = checked.ok; proof.verifyErrors = checked.errors;
+      return checked.ok
+        ? { ok: true, proof, method: '逐线索局部规则统一推导', alternatives: [] }
+        : { ok: false, error: '逐线索局部规则证书校验失败：' + checked.errors.join('；'), proof };
+    } catch (error) {
+      return { ok: false, error: error.message || String(error), errorCode: error.code };
+    }
   }
 
   function proveUnifiedHint(input,options={}) {
@@ -413,6 +601,10 @@
   // Autoplay has already checked satisfiability and found exactly one forced cell.
   // Thus any direct deduction from these facts must conclude that cell.
   function hasOneStepProof(input) {
+    if (Local && Local.isLocalInput(input)) {
+      const result = proveHint(input, { atomicOnly: true });
+      return result.ok && result.proof.mode === 'direct' && result.proof.root.steps.length === 1;
+    }
     if(['p','e','snake'].some(key=>input[key]===true||
         (input.evidence||[]).some(ev=>ev.kind===key||ev[key]===true))){
       const result=proveHint(input,{atomicOnly:true});
@@ -1160,6 +1352,33 @@
     // exists, fail explicitly instead of falling back to another proof style.
     if (wall && requested?.forceEnumeration === true) {
       const before = Array.from(facts);
+      // Prefer the existing production wall-chain generator. The raw
+      // certificate keeps its original clues, ops, evidence and target; only
+      // a complete fresh ProjectedView replay may select its explicit
+      // small-enumeration presentation.
+      try {
+        const chain = Core.WallChain.prove(ctx, facts, target);
+        if (chain) {
+          const node = { assume: null, direct: true, steps: [chain] };
+          const proof = certify(node, 1);
+          if (proof.verified) {
+            proof.selection = {
+              ...(requested ? { preferences: requested, unmet: [] } : {}),
+              presentation: {
+                type: 'projected-wall-enumeration',
+                mode: 'projected-enumeration',
+                classification: 'small-enumeration-candidate',
+              },
+            };
+            const shown = completeWallProjectedEnumeration(proof, input);
+            if (shown)
+              return { ok: true, proof, method: '雷段投影枚举', alternatives: [] };
+          }
+        }
+      } catch (_) {
+        // Unsupported projected cases fall through to the existing complete
+        // wall-unit enumeration below, or fail explicitly.
+      }
       const wallOrder = clues.slice().sort((a, b) =>
         Number(adj[b.cell].includes(target.cell)) - Number(adj[a.cell].includes(target.cell)));
       const wallPairs = wallOrder.flatMap((a, i) => wallOrder.slice(i + 1)
@@ -1227,7 +1446,8 @@
     // publish authorized liar-count sources, group parity and count differences;
     // keep the legacy tactics as a fallback when it finds no checked proof.
     if ((liar||multi) && !oneStepOnly && !alternatives && requested?.forceRefutation !== true) {
-      const unified=unifiedClueCounts(ctx,facts,target,requested);
+      const directUnified = liar ? unifiedClueCounts(ctx,facts,target,requested,{directOnly:true}) : null;
+      const unified = directUnified?.node ? directUnified : unifiedClueCounts(ctx,facts,target,requested);
       if(unified?.node){
         const node=pruneCandidate(Certificate.pruneDirect(ctx,unified.node)),proof=certify(node,1);
         if(proof.verified){
@@ -1788,5 +2008,6 @@
     }
   }
 
-  return { proveHint, hasOneStepProof, proveUnifiedHint, wallStepImplicationDependencies };
+  return { proveHint, hasOneStepProof, proveUnifiedHint, wallStepImplicationDependencies,
+    isProjectedWallEnumerationPresentation, completeWallProjectedEnumeration };
 });

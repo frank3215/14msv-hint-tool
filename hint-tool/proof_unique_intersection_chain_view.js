@@ -45,6 +45,7 @@
     'conn', 'outside', 'quad', 'triple', 'multi', 'liar', 'wall', 'domino',
     'cancellation', 'cross', 'p', 'e', 'snake', 'balance',
   ];
+  const EVIDENCE_RULES = ['conn', 'outside', 'quad', 'triple', 'domino', 'snake', 'balance'];
   const BANNED = /名额|容量|扣除|扣去|扣减|份雷|联名|枚举|反证|分类|假设|联立|计数扣减|undefined|NaN|bool\.unique-intersection|绿框|坐标|如果|若|一个雷|\u0001|\u0002/;
   const ARITHMETIC = /\d\s*[+\-−=]\s*\d/;
   const fail = message => { throw new Error('唯一交集图卡：' + message); };
@@ -177,7 +178,7 @@
       typeof rows === 'string' ? rows.trim().split(/\r?\n/) : [];
   }
 
-  function validateInputBinding(candidate, input) {
+  function validateInputBinding(candidate, input, options = {}) {
     if (!input || typeof input !== 'object' || Array.isArray(input))
       fail('实际 Audit 输入不是有效对象');
     const n = candidate.N * candidate.N;
@@ -194,33 +195,41 @@
     if (!Array.isArray(input.evidence))
       fail('实际 Audit 输入缺少最小 evidence');
 
-    const evidenceClues = new Map(), evidenceTotals = new Set();
+    const evidenceClues = new Map(), evidenceTotals = [], evidenceKinds = new Set();
     for (const item of input.evidence) {
-      if (!item || typeof item !== 'object' || typeof item.kind !== 'string')
+      if (!plain(item) || typeof item.kind !== 'string')
         fail('实际 Audit 输入的 evidence 项无效');
       if (item.kind === 'clue') {
         if (!validCell(item.cell, n) || !Number.isInteger(item.value) ||
             item.value < 0)
           fail('实际 Audit 输入的线索 evidence 无效');
-        if (evidenceClues.has(item.cell) &&
-            evidenceClues.get(item.cell) !== item.value)
-          fail('实际 Audit 输入的 evidence 含冲突线索');
+        if (evidenceClues.has(item.cell))
+          fail(evidenceClues.get(item.cell) === item.value
+            ? '实际 Audit 输入含重复线索 evidence'
+            : '实际 Audit 输入的 evidence 含冲突线索');
         evidenceClues.set(item.cell, item.value);
+        for (const key of RULE_FLAGS)
+          if (item[key] === true) evidenceKinds.add(key);
       } else if (item.kind === 'total') {
         if (!Number.isInteger(item.value) || item.value < 0)
           fail('实际 Audit 输入的 total evidence 无效');
-        evidenceTotals.add(item.value);
+        evidenceTotals.push(item.value);
+      } else if (RULE_FLAGS.includes(item.kind)) {
+        evidenceKinds.add(item.kind);
+      } else {
+        fail('实际 Audit 输入含未支持的 evidence 类型：' + item.kind);
       }
     }
-    if (evidenceTotals.size > 1)
+    if (new Set(evidenceTotals).size > 1)
       fail('实际 Audit 输入含冲突总雷数');
+    if (evidenceTotals.length > 1)
+      fail('实际 Audit 输入含重复总雷数');
     if (candidate.clues.length !== evidenceClues.size ||
         candidate.clues.some(clue =>
           evidenceClues.get(clue.cell) !== clue.value))
       fail('证明授权线索与实际 Audit 输入最小 evidence 不一致');
 
-    const evidenceTotal = evidenceTotals.size === 1
-      ? [...evidenceTotals][0] : null;
+    const evidenceTotal = evidenceTotals.length === 1 ? evidenceTotals[0] : null;
     const inputHasTotal = owns(input, 'total') &&
       input.total !== null && input.total !== undefined;
     if (inputHasTotal && (!Number.isInteger(input.total) || input.total < 0))
@@ -230,13 +239,38 @@
     if (candidate.total !== null) {
       if (evidenceTotal === null)
         fail('证明使用了实际 Audit 输入最小 evidence 外的总雷数');
-      if (candidate.total !== evidenceTotal ||
-          (inputHasTotal && candidate.total !== input.total))
+      if (candidate.total !== evidenceTotal)
         fail('证明总雷数与实际 Audit 输入不一致');
+      if (inputHasTotal && candidate.total !== input.total)
+        fail('证明总雷数与实际 Audit 输入不一致');
+    } else if (evidenceTotal !== null || inputHasTotal) {
+      fail('实际 Audit 输入含证明未使用的总雷数');
     }
-    for (const name of RULE_FLAGS)
-      if (input[name] === true)
-        fail('实际 Audit 输入启用了本 View 范围外的规则：' + name);
+
+    const proofRules = new Set(RULE_FLAGS.filter(name => candidate[name] === true));
+    const inputRules = new Set(RULE_FLAGS.filter(name => input[name] === true));
+    const evidenceRuleKinds = new Set([...evidenceKinds].filter(name => RULE_FLAGS.includes(name)));
+    for (const name of RULE_FLAGS) {
+      const hasInputFlag = owns(input, name) &&
+        input[name] !== undefined && input[name] !== null;
+      if (hasInputFlag && typeof input[name] !== 'boolean')
+        fail('实际 Audit 输入的规则标记无效：' + name);
+      const proofOn = proofRules.has(name), inputOn = inputRules.has(name);
+      const evidenceOn = evidenceRuleKinds.has(name);
+      if (!proofOn && inputOn)
+        fail('实际 Audit 输入启用了证明未使用的规则：' + name);
+      if (!proofOn && evidenceOn)
+        fail('实际 Audit 输入 evidence 启用了证明未使用的规则：' + name);
+      if (!proofOn) continue;
+      if (hasInputFlag && input[name] === false)
+        fail('实际 Audit 输入规则标记与 evidence/证明冲突：' + name);
+      if (EVIDENCE_RULES.includes(name)) {
+        if (!evidenceOn)
+          fail('证明启用了实际 Audit 输入 evidence 未允许的规则：' + name);
+      } else if (!evidenceOn && !inputOn) {
+        fail('证明启用了实际 Audit 输入未设置的规则：' + name);
+      }
+    }
   }
 
   function expectedTitle(conclusions, letters) {
@@ -530,6 +564,338 @@
     return model;
   }
 
+  function validateCountFact(fact, n, label) {
+    if (!plain(fact) || !Array.isArray(fact.cells) || !fact.cells.length ||
+        fact.cells.some((cell, index) =>
+          !validCell(cell, n) || (index > 0 && fact.cells[index - 1] >= cell)) ||
+        !['min', 'max', 'exact'].includes(fact.side) ||
+        !Number.isInteger(fact.value) || fact.value < 0 ||
+        fact.value > fact.cells.length)
+      fail(label + '不是有效计数事实');
+  }
+
+  function validateUniqueStepClaims(step, entry, candidate, n) {
+    if (!exactFields(step, STEP_FIELDS) || step.kind !== 'operator' || step.op !== OP)
+      fail('唯一交集步骤格式或算子不符');
+    if (!exactFields(step.args, ['val']) ||
+        (step.args.val !== SAFE && step.args.val !== MINE))
+      fail('唯一交集参数 val 必须是 0 或 1');
+    if (!Array.isArray(step.children) || step.children.length)
+      fail('唯一交集步骤不得含子证明');
+    if (!Array.isArray(step.premises) || step.premises.length < 2)
+      fail('唯一交集至少需要整体事实和一个局部事实');
+    if (!Array.isArray(step.claims) || !step.claims.length)
+      fail('唯一交集步骤缺少完整结论');
+    if (!exactFields(entry, ENTRY_FIELDS) || !Array.isArray(entry.premises) ||
+        entry.premises.length !== step.premises.length ||
+        !same(entry.refs, step.premises))
+      fail('唯一交集步骤的完整重放引用不符');
+    const before = validState(entry.before, n, '唯一交集步骤前状态');
+    const facts = entry.premises.map((premise, index) => {
+      if (!plain(premise) || !plain(premise.ref) || !same(premise.ref, step.premises[index]) ||
+          !premise.fact)
+        fail('唯一交集步骤的前提引用不符');
+      validateCountFact(premise.fact, n, '唯一交集步骤的前提');
+      const knownMines = premise.fact.cells.filter(cell => before[cell] === MINE).length;
+      const cells = premise.fact.cells.filter(cell => before[cell] === UNK);
+      return { cells, side: premise.fact.side, value: premise.fact.value - knownMines };
+    });
+    const derived = Composition.uniqueIntersection(facts, step.args.val);
+    if (!derived || !Array.isArray(derived.common) || !derived.common.length ||
+        !Array.isArray(derived.items) || !derived.items.length)
+      fail('独立重算的唯一交集为空或不成立');
+    if (step.claims.length !== derived.items.length)
+      fail('全部根 claims 必须与独立推导逐格、逐值、按序恰好一致');
+    const seenIds = new Set();
+    step.claims.forEach((claim, index) => {
+      if (!exactFields(claim, CLAIM_FIELDS) || !Number.isSafeInteger(claim.id) ||
+          claim.id < 1 || seenIds.has(claim.id) ||
+          !exactFields(claim.prop, PROP_FIELDS) || claim.prop.theory !== 'bool' ||
+          !exactFields(claim.prop.body, BODY_FIELDS) ||
+          !validCell(claim.prop.body.cell, n) ||
+          (claim.prop.body.val !== SAFE && claim.prop.body.val !== MINE))
+        fail('唯一交集步骤 claims 的编号、命题或格值不符合完整原子结论');
+      seenIds.add(claim.id);
+      const item = derived.items[index];
+      if (claim.prop.body.cell !== item.cell || claim.prop.body.val !== item.val)
+        fail('全部根 claims 必须与独立推导逐格、逐值、按序恰好一致');
+    });
+    const expectedFacts = step.claims.map(claim => ({
+      kind: 'prop', id: claim.id, scope: 'root', content: claim.prop,
+    }));
+    if (!same(entry.facts, expectedFacts))
+      fail('步骤发表的 facts 与根 claims 不完整或不一致');
+    return step.claims.map(claim => ({
+      id: claim.id, cell: claim.prop.body.cell, val: claim.prop.body.val,
+    }));
+  }
+
+  function validateMultiStepReplay(candidate, trace) {
+    if (!candidate || candidate.version !== 2 || candidate.mode !== 'direct')
+      fail('只接受 v2 direct 多步唯一交集直接证明');
+    if (!fields(candidate, [...PROOF_FIELDS]) ||
+        Reflect.ownKeys(candidate).some(key => typeof key !== 'string' ||
+          !PROOF_FIELDS.has(key)))
+      fail('proof 含有未支持的顶层字段');
+    if (!Number.isInteger(candidate.N) || candidate.N < 1 ||
+        !Core.validRows(candidate.N, candidate.rows, false))
+      fail('盘面尺寸或行编码无效');
+    const N = candidate.N, n = N * N;
+    for (const name of RULE_FLAGS)
+      if (owns(candidate, name) && typeof candidate[name] !== 'boolean')
+        fail('规则标记元数据无效：' + name);
+    if (owns(candidate, 'coloring') && candidate.coloring !== 'checker')
+      fail('完整证明不得改变数字读法');
+    if (owns(candidate, 'reach') && candidate.reach !== 2)
+      fail('完整证明不得使用扩展线索范围');
+    if (owns(candidate, 'verified') && candidate.verified !== true)
+      fail('proof 自报的 verified 元数据无效');
+    if (owns(candidate, 'verifyErrors') &&
+        (!Array.isArray(candidate.verifyErrors) || candidate.verifyErrors.length))
+      fail('proof 自报的 verifyErrors 元数据无效');
+    if (owns(candidate, 'stats') && !plain(candidate.stats))
+      fail('proof.stats 元数据不是普通对象');
+    if (owns(candidate, 'selection') && !plain(candidate.selection))
+      fail('proof.selection 元数据不是普通对象');
+    const initial = Array.from(Core.parseRows(N, candidate.rows, false));
+    if (!Array.isArray(candidate.facts) || !same(candidate.facts, initial))
+      fail('proof.facts 与盘面已知事实不符');
+    if (!exactFields(candidate.target, ['cell', 'value']) ||
+        !Core.validTarget(candidate.target, n) ||
+        initial[candidate.target.cell] !== UNK)
+      fail('证明目标不是盘面中的未定格');
+    if (!owns(candidate, 'total') ||
+        candidate.total !== null &&
+          (!Number.isInteger(candidate.total) || candidate.total < 0 || candidate.total > n))
+      fail('证明总雷数元数据无效');
+    if (!Array.isArray(candidate.clues))
+      fail('证明缺少授权数字线索列表');
+    const seenClues = new Set();
+    for (const clue of candidate.clues) {
+      if (!exactFields(clue, ['cell', 'value']) || !validCell(clue.cell, n) ||
+          seenClues.has(clue.cell))
+        fail('授权数字线索格式无效或重复');
+      seenClues.add(clue.cell);
+    }
+    if (Core.clueEvidenceError(N, candidate.rows, initial, candidate.clues,
+      false, false, false, false, false))
+      fail('授权数字线索与盘面读数不符');
+
+    const root = candidate.root;
+    if (!exactFields(root, ROOT_FIELDS) || root.scope !== 'root' ||
+        root.direct !== true || !same(root.finish, { type: 'goal' }))
+      fail('根节点必须是 root 作用域的闭合直接目标');
+    if (!Array.isArray(root.imports) || root.imports.length ||
+        !Array.isArray(root.assumptions) || root.assumptions.length)
+      fail('根节点不得含导入或假设');
+    if (!Array.isArray(root.steps) || root.steps.length < 2)
+      fail('多步唯一交集链至少需要两个根步骤');
+
+    if (!exactFields(trace, TRACE_FIELDS) || trace.scope !== 'root' ||
+        trace.version !== 2 || trace.status !== 'proved' ||
+        !same(trace.finish, { type: 'goal' }) ||
+        !same(trace.target, candidate.target))
+      fail('公共重放不是闭合的根级目标证明');
+    if (!Array.isArray(trace.imports) || trace.imports.length ||
+        !Array.isArray(trace.assumptions) || trace.assumptions.length)
+      fail('公共重放不得含导入或假设');
+    if (!Array.isArray(trace.steps) || trace.steps.length !== root.steps.length)
+      fail('完整 trace 的步骤数或链型不符');
+    const traceBefore = validState(trace.before, n, '完整 trace 重放前状态');
+    const traceAssumed = validState(trace.assumed, n, '完整 trace 假设后状态');
+    const traceAfter = validState(trace.after, n, '完整 trace 重放后状态');
+    if (!same(traceBefore, initial) || !same(traceAssumed, initial))
+      fail('完整 trace 的起始或假设状态与盘面不符');
+
+    let previous = initial.slice();
+    for (let index = 0; index < trace.steps.length; index++) {
+      const entry = trace.steps[index];
+      if (!exactFields(entry, ENTRY_FIELDS) || entry.index !== index ||
+          entry.scope !== 'root' || entry.version !== 2 ||
+          !Array.isArray(entry.children) || entry.children.length ||
+          !same(entry.step, root.steps[index]))
+        fail(`第 ${index + 1} 步的完整重放记录格式或步骤不符`);
+      const entryBefore = validState(entry.before, n, `第 ${index + 1} 步前状态`);
+      const entryAfter = validState(entry.after, n, `第 ${index + 1} 步后状态`);
+      if (!same(entryBefore, previous))
+        fail(`第 ${index + 1} 步前状态与完整 trace 不符`);
+      if (entry.step?.kind === 'bound' && owns(entry.step, 'claims'))
+        fail(`第 ${index + 1} 步计数步骤不得夹带额外 claims`);
+      if (entry.step?.kind === 'operator' && entry.step.op === OP)
+        validateUniqueStepClaims(entry.step, entry, candidate, n);
+      previous = entryAfter;
+    }
+    if (!same(previous, traceAfter))
+      fail('最后一步之后的状态与完整 trace 最终盘面不符');
+
+    if (typeof Certificate.directGoalSteps !== 'function')
+      fail('公共 Certificate.directGoalSteps 不可用');
+    const goalSteps = Certificate.directGoalSteps(trace, candidate.target);
+    if (!Array.isArray(goalSteps) || goalSteps.length !== trace.steps.length ||
+        goalSteps.some((entry, index) => entry.index !== index))
+      fail('完整 trace 含有不进入目标依赖链的额外步骤');
+    return { proof: candidate, trace, initial, entries: trace.steps };
+  }
+
+  function walkUniqueEntries(trace, candidate, n) {
+    if (!trace || typeof trace !== 'object') return;
+    for (const entry of trace.steps || []) {
+      if (entry?.step?.kind === 'operator' && entry.step.op === OP)
+        validateUniqueStepClaims(entry.step, entry, candidate, n);
+      for (const child of entry?.children || [])
+        walkUniqueEntries(child?.trace, candidate, n);
+    }
+    for (const child of trace.children || [])
+      walkUniqueEntries(child?.trace, candidate, n);
+  }
+
+  // Raw canonical structure is checked before any traversal, so accessors,
+  // exotic prototypes, holes or non-data descriptors are never read.
+  function validateProofData(proof) {
+    if (!proof || typeof proof !== 'object' || Array.isArray(proof))
+      fail('原 proof 的类型、原型、数组空洞或属性描述符不符合完整证书');
+    if (!canonicalData(proof))
+      fail('原 proof 的类型、原型、数组空洞或属性描述符不符合完整证书');
+  }
+
+  // Full proof trees (refutation/cases/subproofs) legally publish claims on
+  // operator steps inside nested nodes. Collect only those actual step
+  // objects, so claims in metadata/rule/ref/deep or nested inside a claim
+  // remain unauthorized in every mode.
+  function treeStepSet(proof) {
+    const allowed = new Set();
+    const visitNode = node => {
+      if (!plain(node)) return;
+      if (Array.isArray(node.steps)) for (const step of node.steps) visitStep(step);
+      if (node.finish?.type === 'cases-refuted' && Array.isArray(node.finish.cases))
+        for (const item of node.finish.cases)
+          if (plain(item)) visitNode(item.node);
+    };
+    const visitStep = step => {
+      if (!plain(step)) return;
+      if (step.kind === 'operator') {
+        allowed.add(step);
+        if (Array.isArray(step.children)) {
+          if (step.op === 'sequence') {
+            for (const child of step.children) visitStep(child);
+          } else {
+            for (const node of step.children) visitNode(node);
+          }
+        }
+        return;
+      }
+      if (step.kind === 'lemma') {
+        visitNode(step.proof);
+        return;
+      }
+      if (step.kind === 'bound' && step.rule?.type === 'count-refutation') {
+        visitNode(step.rule?.proof);
+        return;
+      }
+      if (step.kind === 'derive' && step.rule?.type === 'cases' &&
+          Array.isArray(step.rule.cases)) {
+        for (const item of step.rule.cases)
+          if (plain(item)) visitNode(item.node);
+      }
+    };
+    visitNode(proof.root);
+    return allowed;
+  }
+
+  // Direct chains accept claims only at the top-level operator steps. Other
+  // proof modes use the full tree render/check path and allow claims only on
+  // the actual operator steps of that tree.
+  function validateClaimsContainers(proof, options = {}) {
+    validateProofData(proof);
+    const directChain = options?.directChain !== false;
+    const treeSteps = directChain ? null : treeStepSet(proof);
+    const walk = (value, path) => {
+      if (value === null || typeof value !== 'object') return;
+      if (Array.isArray(value)) {
+        for (let index = 0; index < value.length; index++) {
+          const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+          walk(descriptor.value, path.concat(String(index)));
+        }
+        return;
+      }
+      for (const key of Object.keys(value)) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, key);
+        const next = path.concat(key);
+        if (key === 'claims') {
+          if (directChain) {
+            const allowed = next.length === 4 && next[0] === 'root' &&
+              next[1] === 'steps' && next[3] === 'claims' &&
+              /^(0|[1-9]\d*)$/.test(next[2]);
+            if (!allowed)
+              fail('证明含未授权 claims 容器：' + next.join('.'));
+            const steps = proof.root?.steps;
+            const index = Number(next[2]);
+            const step = Array.isArray(steps) ? steps[index] : null;
+            if (!plain(step) || step.kind !== 'operator')
+              fail('claims 只允许出现在实际 operator 步骤顶层：' + next.join('.'));
+          } else if (!treeSteps.has(value)) {
+            fail('证明含未授权 claims 容器：' + next.join('.'));
+          }
+          if (!Array.isArray(descriptor.value))
+            fail('operator 步骤顶层 claims 必须是数组：' + next.join('.'));
+        }
+        walk(descriptor.value, next);
+      }
+    };
+    walk(proof, []);
+  }
+
+  // Strict validator for a multi-step chain containing unique-intersection.
+  // Raw proof/trace are checked before cloning; the complete trace must be
+  // closed, every step must belong to the target dependency chain, every
+  // unique step must publish exactly its independently recomputed claims, and
+  // the frozen input/evidence/rule binding must match the proof.
+  function validateChain(proof, suppliedTrace, options = {}) {
+    if (!Certificate || typeof Certificate.verifyProof !== 'function' ||
+        typeof Certificate.directGoalSteps !== 'function')
+      fail('公共 Certificate 重放接口不可用');
+    if (!Composition || typeof Composition.uniqueIntersection !== 'function')
+      fail('公共 uniqueIntersection 重算接口不可用');
+    validateClaimsContainers(proof, { directChain: true });
+    if (!canonicalData(suppliedTrace))
+      fail('传入 trace 的类型、原型、数组空洞或属性描述符不符合完整重放记录');
+    let candidate;
+    try {
+      candidate = structuredClone(proof);
+    } catch (_) {
+      fail('证明无法结构化复制');
+    }
+    let checked;
+    try {
+      checked = Certificate.verifyProof(structuredClone(candidate));
+    } catch (error) {
+      fail('Certificate.verifyProof 异常：' + (error?.message || String(error)));
+    }
+    if (!checked?.ok || !checked.trace)
+      fail('Certificate.verifyProof 失败：' +
+        ((checked?.errors || ['未返回完整 trace']).join('；')));
+    const trace = checked.trace;
+    if (!canonicalData(trace))
+      fail('公共重放 trace 不符合规范数据结构');
+    if (!same(suppliedTrace, trace))
+      fail('传入 trace 与公共重放的完整 trace 不一致');
+    if (!options || !owns(options, 'input') || options.input === undefined)
+      fail('需要该轮原始提示 input，以核对最小证据');
+    const flat = candidate.mode === 'direct' && candidate.root?.direct === true &&
+      Array.isArray(candidate.root?.steps) &&
+      candidate.root.steps.length === trace.steps.length &&
+      trace.steps.every(entry => !entry.children?.length);
+    if (flat && candidate.root.steps.length === 1) {
+      validateReplay(candidate, trace);
+    } else if (flat) {
+      validateMultiStepReplay(candidate, trace);
+    } else {
+      fail('只接受闭合、根级、无假设、无子分支的 direct 含唯一交集链');
+    }
+    validateInputBinding(candidate, options.input);
+    return { proof: candidate, trace, inputBound: true };
+  }
+
   function inspect(proof, suppliedTrace, options = {}) {
     return readReplay(proof, suppliedTrace, options);
   }
@@ -771,6 +1137,6 @@
 
   return Object.freeze({
     OP, handles, inspect, analyze: inspect, inspectTrace: inspect,
-    renderChain, render, html, text,
+    renderChain, render, html, text, validateChain, validateProofData, validateClaimsContainers,
   });
 });
