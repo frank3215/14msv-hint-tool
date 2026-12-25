@@ -1,21 +1,30 @@
-/* Reader-facing single card for a checked connected-small-region proof.
+/* Reader-facing cards for a checked connected-small-region proof.
  *
- * The card accounts for the complete root trace. It accepts only the direct
- * count-source/sum chain that publishes a lower bound, the connected-region
- * atom, and the final count-fill step. No outside fact is injected: every
- * premise used by the atom is reconstructed from the public trace itself.
+ * A simple source/sum -> connected-region -> count-fill trace keeps its single
+ * compact card.  When a checked root trace also contains a supported partner
+ * cover before the region step, or when the region step feeds a final unique
+ * intersection, the complete chain is rebuilt from an independent public
+ * replay.  Every entry independently calls Certificate.verifyProof and requires
+ * the supplied trace to equal the full replayed trace field for field.  A
+ * region step immediately followed by count-fill with the same conclusion is
+ * merged into one card while every step remains mapped through recordIndices.
+ * No step is skipped and no outside fact is injected.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
     module.exports = factory(require('./proof_core.js'), require('./proof_view.js'),
-      require('./proof_connected_small_region.js'));
+      require('./proof_certificate.js'), require('./proof_connected_small_region.js'),
+      require('./proof_composition.js'), require('./proof_domino_partner_cover_view.js'));
   else root.HintProofConnectedSmallRegionView =
     factory(root.HintProofCore, root.HintProofView,
-      root.HintProofConnectedSmallRegion);
-})(typeof self !== 'undefined' ? self : this, function (Core, View, Region) {
+      root.HintProofCertificate, root.HintProofConnectedSmallRegion,
+      root.HintProofComposition, root.HintProofDominoPartnerCoverView);
+})(typeof self !== 'undefined' ? self : this, function (Core, View, Certificate, Region, Composition, DominoPartnerCoverView) {
   'use strict';
 
   const OP = Region.OPERATOR;
+  const DOMINO_OP = DominoPartnerCoverView?.OP || 'bool.domino-partner-cover-safe';
+  const UNIQUE_OP = 'bool.unique-intersection';
   const { UNK, SAFE, MINE } = Core;
   const BANNED = /容量|名额|份雷|计数扣减|联立|反证|分类|假设|枚举|矛盾|如果|若|有雷时|undefined|NaN|\u0001|\u0002/i;
   const fail = message => { throw new Error('连通小片图卡：' + message); };
@@ -32,6 +41,25 @@
   };
   const stable = value => JSON.stringify(normalize(value));
   const same = (a, b) => stable(a) === stable(b);
+  function exactSame(a, b) {
+    if (a === b) return true;
+    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (ArrayBuffer.isView(a) || ArrayBuffer.isView(b)) {
+      if (!ArrayBuffer.isView(a) || !ArrayBuffer.isView(b) || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (!exactSame(a[i], b[i])) return false;
+      return true;
+    }
+    if (Array.isArray(a) || Array.isArray(b)) {
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (!exactSame(a[i], b[i])) return false;
+      return true;
+    }
+    const keysA = Object.keys(a), keysB = Object.keys(b);
+    if (keysA.length !== keysB.length) return false;
+    for (const key of keysA)
+      if (!Object.prototype.hasOwnProperty.call(b, key) || !exactSame(a[key], b[key])) return false;
+    return true;
+  }
 
   function refOf(value, defaultKind = 'prop') {
     if (!plain(value)) return null;
@@ -81,13 +109,14 @@
       cells.every(value => value === UNK || value === SAFE || value === MINE);
   }
 
-  function proofContext(proof) {
+  function proofContext(proof, allowMineTarget = false) {
     if (!proof || proof.version !== 2 || proof.mode !== 'direct' ||
         !proof.root || proof.root.scope !== 'root' || proof.root.direct !== true)
       fail('只支持根作用域的 v2 直接证明');
     const N = proof.N, n = N * N;
     if (!Number.isInteger(N) || N < 1 || !Core.validRows(N, proof.rows) ||
-        !Core.validTarget(proof.target, n) || proof.target.value !== 0)
+        !Core.validTarget(proof.target, n) ||
+        !(allowMineTarget ? [0, 1].includes(proof.target.value) : proof.target.value === 0))
       fail('盘面或目标无效');
     if (!(proof.snake === true || proof.conn === true))
       fail('缺少 [S] 或 [C] 连通规则');
@@ -103,7 +132,7 @@
       clues: Array.isArray(proof.clues) ? proof.clues : [],
       snake: proof.snake === true, conn: proof.conn === true,
       total: Number.isInteger(proof.total) ? proof.total : null,
-      target: proof.target.cell,
+      target: proof.target.cell, targetValue: proof.target.value,
     };
   }
 
@@ -250,8 +279,8 @@
     fail(`第 ${stepIndex + 1} 步不是 count-fill 收尾`);
   }
 
-  function traceContext(proof, trace) {
-    const ctx = proofContext(proof);
+  function traceContext(proof, trace, allowMineTarget = false) {
+    const ctx = proofContext(proof, allowMineTarget);
     if (!trace || trace.version !== 2 || trace.status !== 'proved' ||
         trace.finish?.type !== 'goal' || trace.scope !== 'root')
       fail('需要已证明的根作用域完整 trace');
@@ -275,7 +304,20 @@
     return ctx;
   }
 
-  function analyze(proof, trace) {
+  function verifyCompleteTrace(proof, supplied) {
+    if (!Certificate?.verifyProof) fail('公共 Certificate.verifyProof 不可用');
+    const verified = Certificate.verifyProof(structuredClone(proof));
+    if (!verified?.ok || !plain(verified.trace) ||
+        !Array.isArray(verified.trace.steps) || !verified.trace.steps.length)
+      fail('公共 Certificate.verifyProof 失败：' +
+        ((verified?.errors || ['未返回完整 trace']).join('；')));
+    const trace = verified.trace;
+    if (!exactSame(supplied, trace))
+      fail('传入的 trace 与公共重放的完整 trace 不一致');
+    return trace;
+  }
+
+  function analyzeReplay(proof, trace) {
     const ctx = traceContext(proof, trace);
     const entries = trace.steps;
     const atomIndices = [];
@@ -417,6 +459,10 @@
     };
   }
 
+  function analyze(proof, trace) {
+    return analyzeReplay(proof, verifyCompleteTrace(proof, trace));
+  }
+
   function sourceText(api, analysis) {
     const bound = analysis.lowerBound;
     const flags = analysis.beforeFlags;
@@ -505,10 +551,549 @@
       if (!card.opts.clueBadges.has(cell)) fail('正文线索缺少序号标记');
   }
 
+  function chainNeeded(proof, trace) {
+    return proof?.target?.value === 1 ||
+      trace.steps.some(entry => [DOMINO_OP, UNIQUE_OP].includes(entry?.step?.op));
+  }
+
+  function proofRef(number) {
+    return `<button type="button" class="proof-ref" data-proof-ref="${number}" ` +
+      `aria-label="跳转到结论 ${number}">结论 ${number}</button>`;
+  }
+
+  function scopedKey(ref, defaultKind = 'prop') {
+    const canonical = refOf(ref, defaultKind);
+    return canonical && ['bound', 'prop'].includes(canonical.kind)
+      ? factKey(canonical) : null;
+  }
+
+  function registerChainFact(allFacts, fact, entry, stepIndex) {
+    const key = scopedKey({ kind: fact?.kind, scope: fact?.scope, id: fact?.id });
+    if (!key || !['bound', 'prop'].includes(fact.kind))
+      fail(`第 ${stepIndex + 1} 步发表了无效事实`);
+    if (allFacts.has(key)) fail(`第 ${stepIndex + 1} 步重复发表同一事实`);
+    allFacts.set(key, fact);
+    return key;
+  }
+
+  function checkChainCard(card, entries, recordIndices) {
+    if (!card || !Array.isArray(card.after) || !Array.isArray(recordIndices) ||
+        !recordIndices.length ||
+        recordIndices.some((index, i) => !Number.isInteger(index) || index < 0 ||
+          index >= entries.length || i > 0 && index !== recordIndices[i - 1] + 1))
+      fail('图卡的重放步骤归属无效');
+    const firstIndex = recordIndices[0], lastIndex = recordIndices.at(-1);
+    const label = recordIndices.length === 1
+      ? `第 ${firstIndex + 1} 步` : `第 ${firstIndex + 1}–${lastIndex + 1} 步`;
+    const body = [card.title, card.text, card.figureCaption].map(stripHtml).join('');
+    if (BANNED.test(body)) fail(`${label}图卡含不允许的抽象术语或占位符`);
+    if (!Array.isArray(card.recordIndices) || !same(card.recordIndices, recordIndices))
+      fail(`${label}图卡的 recordIndices 归属不符`);
+    if (!same(card.before, entries[firstIndex].before))
+      fail(`${label}图卡的盘面时机与重放前状态不符`);
+    if (!same(card.after, entries[lastIndex].after))
+      fail(`${label}图卡的盘面结果与重放后状态不符`);
+  }
+
+  function attachChainMeta(card, entry, recordIndices) {
+    card.before = Array.from(entry.before);
+    card.scope = entry.scope || 'root';
+    card.role = 'derive';
+    if (recordIndices) card.recordIndices = recordIndices.slice();
+    return card;
+  }
+
+  function sourceDescribe(ctx, record) {
+    return api => {
+      const from = record.from[0];
+      if (from.kind === 'clue') {
+        return {
+          title: api.count(record.body),
+          text: [api.citeCount({ source: api.clue(from.cell), fact: record.body })],
+        };
+      }
+      const flags = ctx.initial.filter(value => value === MINE).length;
+      return {
+        title: api.count(record.body),
+        text: [`全盘共有 ${ctx.total} 颗雷` +
+          (flags ? `，盘面已有 ${flags} 颗旗` : '') +
+          `，所以${api.count(record.body)}。`],
+      };
+    };
+  }
+
+  function sumDescribe(record, countFacts) {
+    return api => {
+      const parts = record.from.map(ref => countFacts.get(scopedKey(ref, 'bound')).body);
+      return {
+        title: api.count(record.body),
+        text: [api.addBounds({ parts, result: record.body })],
+      };
+    };
+  }
+
+  function inspectChainAtom(ctx, atomEntry, atomIndex, countRecords, countFacts, allFacts) {
+    if (!same(atomEntry.before, atomEntry.after))
+      fail('零上界步骤不得改变盘面');
+    const snapshot = {
+      st: Array.from(atomEntry.before),
+      facts: countRecords.map(record => ({
+        kind: record.fact.kind, scope: record.fact.scope,
+        id: record.fact.id, content: record.fact.content,
+      })),
+      scope: atomEntry.scope || 'root',
+      version: 2,
+    };
+    const step = atomEntry.step;
+    if (!Array.isArray(step.premises) || step.premises.length !== 1 ||
+        !Array.isArray(step.claims) || step.claims.length !== 1)
+      fail('零上界步骤必须恰有一个前提和一条声明');
+    const ruleCtx = {
+      N: ctx.N, snake: ctx.snake, conn: ctx.conn,
+      total: ctx.total === null ? undefined : ctx.total,
+    };
+    const checked = Region.check(ruleCtx, snapshot, {
+      step,
+      claims: step.claims.map(claim => ({ id: claim.id, prop: claim.prop })),
+      premises: atomEntry.premises,
+    });
+    if (!checked) fail('零上界步骤未通过独立连通小片检查');
+    const orderedReads = values => Array.isArray(values)
+      ? values.slice().sort((a, b) => a.cell - b.cell) : null;
+    if (atomEntry.reads !== undefined &&
+        !same(orderedReads(atomEntry.reads), orderedReads(checked.reads)))
+      fail('零上界步骤的读取记录与重算不符');
+    const claim = step.claims[0];
+    const premiseRef = refOf(step.premises[0], 'prop');
+    if (!premiseRef || !['bound', 'prop'].includes(premiseRef.kind) ||
+        !atomEntry.premises?.[0] || !same(atomEntry.premises[0].ref, step.premises[0]))
+      fail('零上界步骤的前提引用无效');
+    const premiseNode = countFacts.get(factKey(premiseRef));
+    if (!premiseNode) fail('零上界步骤引用了 trace 中不可见的计数事实');
+    if (!same(atomEntry.premises[0].fact, premiseNode.body))
+      fail('零上界步骤记录的前提事实与 trace 不一致');
+    const inspected = Region.inspect(ruleCtx, snapshot, atomEntry.premises[0], claim.prop);
+    if (!inspected) fail('零上界步骤的结论与独立重算不符');
+    const unknown = inspected.unknown.slice();
+    if (!unknown.length || unknown.some(cell => atomEntry.before[cell] !== UNK))
+      fail('零上界结论含有当前并非未知的格');
+    const atomFact = {
+      kind: 'prop', scope: atomEntry.scope || 'root',
+      id: claim.id, content: claim.prop,
+    };
+    if (!Array.isArray(atomEntry.facts) || atomEntry.facts.length !== 1 ||
+        !same(atomEntry.facts[0], atomFact))
+      fail('零上界步骤发表的事实与声明不符');
+    const atomRef = { kind: 'prop', scope: atomFact.scope, id: atomFact.id };
+    const atomKey = registerChainFact(allFacts, atomFact, atomEntry, atomIndex);
+    if (countFacts.has(atomKey)) fail('零上界步骤复用了已有计数事实编号');
+    countFacts.set(atomKey, {
+      factRef: atomKey, fact: atomFact, body: inspected.claim.body,
+      kind: 'atom', deps: [premiseNode.factRef],
+    });
+    return {
+      claim, inspected, unknown, atomFact, atomRef, atomKey,
+      premiseNode, claimId: claim.id,
+    };
+  }
+
+  function atomDescribe(atom, premiseNumber, mergedFill = false) {
+    return api => {
+      const { inspected, unknown } = atom;
+      const plural = unknown.length > 1;
+      const region = plural ? api.group(unknown) : api.letter(unknown[0]);
+      const source = atom.premiseNode.body;
+      const flags = inspected.premise.flags;
+      const residual = inspected.premise.residual;
+      const lowerBound = inspected.lowerBound;
+      const countLine = flags
+        ? `由${proofRef(premiseNumber)}，${source.side === 'exact' ? '这些未知格中恰有' : '这些未知格中至少有'} ` +
+          `${residual} 颗雷；盘面已有 ${flags} 颗旗，所以全盘至少有 ${lowerBound} 颗雷。`
+        : `由${proofRef(premiseNumber)}，全盘至少有 ${lowerBound} 颗雷。`;
+      const modeLine = inspected.mode === 'snake'
+        ? '按 [S]，所有雷必须上下左右连成一片。'
+        : '按 [C]，所有雷必须沿上下左右或斜向连成一片。';
+      const emptyTitle = plural ? `${region}全为空` : `${region}为空`;
+      const conclusion = mergedFill
+        ? `所以${region}中没有雷，${emptyTitle}。`
+        : `所以${region}中没有雷。`;
+      return {
+        title: emptyTitle,
+        text: [
+          countLine,
+          modeLine,
+          `全盘至少有 ${lowerBound} 颗雷，所以雷所在的这一片至少有 ${lowerBound} 格。`,
+          `已知安全格把盘面隔开，${region}所在的这一片只有 ${inspected.componentSize} 格，` +
+            `放不下这么多雷。${conclusion}`,
+          `这一关系的通用说明见${api.wiki('connected-small-region-empty', '雷连成一片时小片放不下全部雷')}。`,
+        ],
+      };
+    };
+  }
+
+  function verifyChainFill(ctx, atomEntry, atom, fillEntry, stepIndex) {
+    if (ctx.targetValue !== SAFE || !atom.unknown.includes(ctx.target))
+      fail('收尾 count-fill 必须把目标格一起标为空');
+    const before = Array.from(atomEntry.after);
+    const after = before.slice();
+    for (const cell of atom.unknown) {
+      if (before[cell] !== UNK) fail('零上界结论中的格在收尾前已不是未知格');
+      after[cell] = SAFE;
+    }
+    verifyFillStep(ctx, {
+      before, after, unknown: atom.unknown, claimId: atom.claimId,
+    }, fillEntry, stepIndex);
+    if (after[ctx.target] !== SAFE) fail('目标格在收尾后仍不是空');
+    return after;
+  }
+
+  function abstractCount(body, before) {
+    const flags = body.cells.filter(cell => before[cell] === MINE).length;
+    return {
+      cells: body.cells.filter(cell => before[cell] === UNK).sort((a, b) => a - b),
+      side: body.side, value: body.value - flags,
+    };
+  }
+
+  function verifyUniqueFinish(ctx, countFacts, atom, entry) {
+    const step = entry.step;
+    if (step.kind !== 'operator' || step.op !== UNIQUE_OP ||
+        !plain(step.args) || Object.keys(step.args).length !== 1 || step.args.val !== 0 ||
+        !Array.isArray(step.children) || step.children.length)
+      fail('小片区之后的步骤不是受支持的 bool.unique-intersection 收尾');
+    if (!Array.isArray(step.premises) || step.premises.length !== 2 ||
+        !Array.isArray(entry.premises) || entry.premises.length !== 2 ||
+        !Array.isArray(entry.refs) || entry.refs.length !== 2)
+      fail('bool.unique-intersection 收尾必须恰有线索和小片两条前提');
+
+    const before = Array.from(entry.before);
+    const ref0 = refOf(step.premises[0], 'prop');
+    const ref1 = refOf(step.premises[1], 'prop');
+    if (!ref0 || ref0.kind !== 'clue' || !ref1 ||
+        !same(ref1, atom.atomRef) ||
+        !same(refOf(entry.refs[0], 'prop'), ref0) ||
+        !same(refOf(entry.refs[1], 'prop'), ref1))
+      fail('bool.unique-intersection 收尾必须先引授权线索，再引刚得到的小片区结论');
+    const clue = ctx.clues.find(item => item && item.cell === ref0.cell &&
+      (ref0.value === undefined || item.value === ref0.value));
+    if (!clue || !Number.isInteger(clue.value))
+      fail('bool.unique-intersection 收尾引用了未授权线索');
+    const adjacent = ctx.adj[clue.cell] || [];
+    const flags = adjacent.filter(cell => before[cell] === MINE).length;
+    const whole = {
+      cells: adjacent.filter(cell => before[cell] === UNK).sort((a, b) => a - b),
+      side: 'exact',
+      value: clue.value - flags,
+    };
+    if (!whole.cells.length || whole.value < 0 || whole.value > whole.cells.length ||
+        !plain(entry.premises[0]) || !same(entry.premises[0].ref, step.premises[0]) ||
+        !same(entry.premises[0].fact, whole) ||
+        (entry.premises[0].prop !== undefined && entry.premises[0].prop !== null))
+      fail('bool.unique-intersection 收尾的线索读取记录不符');
+
+    const atomNode = countFacts.get(atom.atomKey);
+    const partBody = atomNode?.body;
+    const part = partBody && abstractCount(partBody, before);
+    if (!part || part.side !== 'max' || part.value !== 0 ||
+        part.cells.length !== 1 || !whole.cells.includes(part.cells[0]) ||
+        !plain(entry.premises[1]) || !same(entry.premises[1].ref, step.premises[1]) ||
+        !same(entry.premises[1].fact, part) ||
+        !same(entry.premises[1].prop, { theory: 'count', body: partBody }))
+      fail('bool.unique-intersection 收尾没有只使用刚得到的小片区结论');
+
+    const derived = Composition?.uniqueIntersection?.([whole, part], 0);
+    if (!derived || derived.common.length !== 1 ||
+        !same(derived.common, part.cells) || derived.items.length !== whole.cells.length)
+      fail('bool.unique-intersection 收尾未通过公共唯一交集重算');
+    if (!Array.isArray(step.claims) || !step.claims.length ||
+        !Array.isArray(entry.facts) || entry.facts.length !== step.claims.length)
+      fail('bool.unique-intersection 收尾的声明或已发表事实数量无效');
+    const derivedAt = new Map(derived.items.map(item => [item.cell, item.val]));
+    const claims = [];
+    const seenCells = new Set();
+    for (let i = 0; i < step.claims.length; i++) {
+      const raw = step.claims[i];
+      const prop = raw?.prop;
+      if (!Number.isSafeInteger(raw?.id) || raw.id < 1 ||
+          !plain(prop) || prop.theory !== 'bool' || !plain(prop.body) ||
+          !Number.isInteger(prop.body.cell) || ![0, 1].includes(prop.body.val) ||
+          seenCells.has(prop.body.cell) || derivedAt.get(prop.body.cell) !== prop.body.val)
+        fail('bool.unique-intersection 收尾含有超出唯一交集的格结论');
+      seenCells.add(prop.body.cell);
+      const fact = entry.facts.find(item => item && item.kind === 'prop' &&
+        item.scope === entry.scope && item.id === raw.id);
+      if (!fact || !same(fact.content, prop))
+        fail('bool.unique-intersection 收尾的已发表事实与声明不符');
+      claims.push({ cell: prop.body.cell, val: prop.body.val, id: raw.id, prop });
+    }
+    const expectedAfter = before.slice();
+    for (const item of claims) {
+      if (expectedAfter[item.cell] !== UNK)
+        fail('bool.unique-intersection 收尾的结论格已不是未知格');
+      expectedAfter[item.cell] = item.val;
+    }
+    if (!same(expectedAfter, entry.after))
+      fail('bool.unique-intersection 收尾的重放后状态与结论不符');
+    const targetClaim = claims.find(item => item.cell === ctx.target);
+    if (!targetClaim || targetClaim.val !== ctx.targetValue)
+      fail('bool.unique-intersection 收尾没有推出目标格');
+    return { clue: { cell: clue.cell, value: clue.value }, whole, part, derived, claims };
+  }
+
+  function uniqueDescribe(atom, unique, atomNumber) {
+    return api => {
+      const safe = unique.part.cells[0];
+      const mines = unique.whole.cells.filter(cell => cell !== safe);
+      const fresh = unique.claims.filter(item =>
+        !(item.val === SAFE && unique.part.cells.includes(item.cell)));
+      const title = (fresh.length ? fresh : unique.claims)
+        .map(item => `${api.letter(item.cell)} ${item.val ? '是雷' : '为空'}`)
+        .join('，');
+      return {
+        title,
+        text: [
+          api.citeCount({ source: api.clue(unique.clue.cell), fact: unique.whole }),
+          `由${proofRef(atomNumber)}，${api.group(unique.part.cells)}中没有雷。`,
+          mines.length === 1
+            ? `所以剩下的${api.letter(mines[0])}是雷。`
+            : `所以剩下的${mines.map(api.letter).join('、')}全是雷。`,
+        ],
+      };
+    };
+  }
+
+  function renderChain(proof, trace, options = {}) {
+    const ctx = traceContext(proof, trace, true);
+    const entries = trace.steps;
+    for (let i = 0; i < entries.length; i++) {
+      const expected = i === 0 ? ctx.initial : entries[i - 1].after;
+      if (!same(entries[i].before, expected))
+        fail(`第 ${i + 1} 步的重放前状态与上一步不连续`);
+    }
+    const atomIndices = [];
+    for (let i = 0; i < entries.length; i++)
+      if (entries[i].step?.op === OP) atomIndices.push(i);
+    if (atomIndices.length !== 1) fail('完整 trace 必须恰有一个连通小片步骤');
+    const atomIndex = atomIndices[0];
+    if (atomIndex < 1 || atomIndex !== entries.length - 2)
+      fail('连通小片步骤后必须紧接唯一收尾步骤');
+    const finalEntry = entries[atomIndex + 1];
+    const finalOp = finalEntry.step.op || finalEntry.step.rule?.type;
+    if (![UNIQUE_OP, 'count-fill'].includes(finalOp))
+      fail(`不支持的末尾步骤：${finalOp || '未知'}`);
+    if (finalOp === UNIQUE_OP && ctx.targetValue !== MINE)
+      fail('当前唯一交集收尾只解释目标为雷');
+    if (finalOp === 'count-fill' && ctx.targetValue !== SAFE)
+      fail('count-fill 收尾只解释目标为空');
+
+    const writer = options.writer || View.createProofWriter(proof);
+    let nextNumber = Number.isInteger(options.number) ? options.number : 1;
+    const cards = [], items = [], records = [], countFacts = new Map();
+    const allFacts = new Map(), referenceNumbers = new Map();
+    const dominoRoots = [];
+
+    for (let i = 0; i < atomIndex; i++) {
+      const entry = entries[i], step = entry.step;
+      const number = nextNumber++;
+      if (step.kind === 'bound' && step.rule?.type === 'source') {
+        const record = verifySourceStep(ctx, countFacts, entry, i);
+        const key = registerChainFact(allFacts, record.fact, entry, i);
+        if (countFacts.has(key)) fail('来源步骤重复使用已有计数事实编号');
+        record.factRef = key;
+        countFacts.set(key, record);
+        records.push(record);
+        referenceNumbers.set(key, number);
+        const card = attachChainMeta(writer.card({
+          number, before: Array.from(entry.before), conclusions: [], css: 'pcount-card',
+          describe: sourceDescribe(ctx, record),
+        }), entry, [i]);
+        checkChainCard(card, entries, card.recordIndices);
+        cards.push(card);
+        items.push({ entry, entries: [entry], analysis: record, card, writer });
+        continue;
+      }
+      if (step.kind === 'bound' && step.rule?.type === 'sum') {
+        const record = verifySumStep(ctx, countFacts, entry, i);
+        const key = registerChainFact(allFacts, record.fact, entry, i);
+        if (countFacts.has(key)) fail('合计步骤重复使用已有计数事实编号');
+        record.factRef = key;
+        countFacts.set(key, record);
+        records.push(record);
+        referenceNumbers.set(key, number);
+        const card = attachChainMeta(writer.card({
+          number, before: Array.from(entry.before), conclusions: [], css: 'pcount-card',
+          describe: sumDescribe(record, countFacts),
+        }), entry, [i]);
+        checkChainCard(card, entries, card.recordIndices);
+        cards.push(card);
+        items.push({ entry, entries: [entry], analysis: record, card, writer });
+        continue;
+      }
+      if (step.kind === 'operator' && step.op === DOMINO_OP) {
+        const cited = ref => {
+          const key = scopedKey(ref, 'bound');
+          const number = key && referenceNumbers.get(key);
+          if (!number) fail('搭档覆盖步骤引用了当前图卡看不到的前置结论');
+          return proofRef(number);
+        };
+        const built = DominoPartnerCoverView.card(proof, entry, {
+          number, writer, reference: cited,
+        });
+        if (!built) fail('搭档覆盖步骤没有被现有 View 接受');
+        for (const fact of entry.facts || [])
+          registerChainFact(allFacts, fact, entry, i);
+        for (const source of built.analysis.sources) {
+          const key = scopedKey(source.ref, 'bound');
+          if (!key || !countFacts.has(key))
+            fail('搭档覆盖步骤使用了当前图卡不可见的计数来源');
+          dominoRoots.push(key);
+        }
+        const card = attachChainMeta(built.card, entry, [i]);
+        checkChainCard(card, entries, card.recordIndices);
+        cards.push(card);
+        items.push({ entry, entries: [entry], analysis: built.analysis, card, writer });
+        continue;
+      }
+      fail(`第 ${i + 1} 步不是本图卡支持的计数来源、合计或搭档覆盖`);
+    }
+
+    const atomEntry = entries[atomIndex];
+    const atom = inspectChainAtom(ctx, atomEntry, atomIndex, records, countFacts, allFacts);
+    const reserved = atom.unknown.length > 1
+      ? [{ cells: atom.unknown.slice(), color: 'blue' }] : [];
+    const premiseNumber = referenceNumbers.get(atom.premiseNode.factRef);
+    if (finalOp === 'count-fill') {
+      const after = verifyChainFill(ctx, atomEntry, atom, finalEntry, atomIndex + 1);
+      const finalNumber = nextNumber++;
+      const finalAnalysisFill = {
+        before: Array.from(atomEntry.before), after,
+        unknown: atom.unknown, claimId: atom.claimId,
+      };
+      const finalCard = attachChainMeta(writer.card({
+        number: finalNumber,
+        before: finalAnalysisFill.before.slice(),
+        conclusions: atom.unknown.map(cell => ({ cell, val: SAFE })),
+        reserved,
+        css: 'pcount-card',
+        describe: atomDescribe(atom, premiseNumber, true),
+      }), atomEntry, [atomIndex, atomIndex + 1]);
+      checkChainCard(finalCard, entries, finalCard.recordIndices);
+      if (!same(sorted(finalCard.opts.newCells), atom.unknown))
+        fail('零上界与填格合卡必须恰好填入连通片的新空格');
+      cards.push(finalCard);
+      items.push({
+        entry: atomEntry, entries: [atomEntry, finalEntry],
+        analysis: finalAnalysisFill, card: finalCard, writer,
+      });
+    } else {
+      const atomNumber = nextNumber++;
+      referenceNumbers.set(atom.atomKey, atomNumber);
+      const atomCard = attachChainMeta(writer.card({
+        number: atomNumber,
+        before: Array.from(atomEntry.before),
+        conclusions: [],
+        reserved,
+        css: 'pcount-card',
+        describe: atomDescribe(atom, premiseNumber, false),
+      }), atomEntry, [atomIndex]);
+      checkChainCard(atomCard, entries, atomCard.recordIndices);
+      if (atomCard.opts.newCells.size)
+        fail('零上界中间结论尚未执行填格，不得提前把格子记成安全');
+      if (atom.unknown.length > 1) {
+        for (const cell of atom.unknown)
+          if (atomCard.opts.regionColors.get(cell) !== 'blue')
+            fail('连通小片区没有完整染成蓝区');
+      } else if (atomCard.opts.regionColors.size) {
+        fail('单格小片区不应染成多格色区');
+      }
+      cards.push(atomCard);
+      items.push({
+        entry: atomEntry, entries: [atomEntry],
+        analysis: atom.inspected, card: atomCard, writer,
+      });
+
+      const finalNumber = nextNumber++;
+      const unique = verifyUniqueFinish(ctx, countFacts, atom, finalEntry);
+      const finalCard = attachChainMeta(writer.card({
+        number: finalNumber,
+        before: Array.from(finalEntry.before),
+        conclusions: unique.claims,
+        css: 'pcount-card',
+        describe: uniqueDescribe(atom, unique, atomNumber),
+      }), finalEntry, [atomIndex + 1]);
+      checkChainCard(finalCard, entries, finalCard.recordIndices);
+      if (!same(sorted(finalCard.opts.newCells),
+          unique.claims.filter(item => finalEntry.before[item.cell] !== item.val)
+            .map(item => item.cell)))
+        fail('唯一交集收尾卡没有只标出新确定的格');
+      for (const fact of finalEntry.facts || [])
+        registerChainFact(allFacts, fact, finalEntry, atomIndex + 1);
+      cards.push(finalCard);
+      items.push({
+        entry: finalEntry, entries: [finalEntry],
+        analysis: unique, card: finalCard, writer,
+      });
+    }
+
+    const used = new Set(), visiting = new Set();
+    const walk = key => {
+      if (!key || used.has(key)) return;
+      if (visiting.has(key)) fail('计数事实依赖链出现循环');
+      const node = countFacts.get(key);
+      if (!node) fail('后续步骤引用了不可见的计数事实');
+      visiting.add(key);
+      used.add(key);
+      for (const dependency of node.deps || []) walk(dependency);
+      visiting.delete(key);
+    };
+    walk(atom.premiseNode.factRef);
+    for (const key of dominoRoots) walk(key);
+    walk(atom.atomKey);
+    if (records.some(record => !used.has(record.factRef)))
+      fail('trace 含有未进入目标推导的计数步骤');
+    const covered = cards.flatMap(card => card.recordIndices || []).slice().sort((a, b) => a - b);
+    if (covered.length !== entries.length ||
+        covered.some((index, i) => index !== i))
+      fail('完整链图卡的 recordIndices 必须恰好覆盖全部重放步骤一次');
+
+    const analysis = {
+      chain: true,
+      N: ctx.N,
+      mode: atom.inspected.mode,
+      initial: ctx.initial,
+      before: Array.from(atomEntry.before),
+      after: Array.from(entries.at(-1).after),
+      target: ctx.target,
+      targetValue: ctx.targetValue,
+      unknown: atom.unknown,
+      component: atom.inspected.component,
+      componentSize: atom.inspected.componentSize,
+      flags: atom.inspected.flags,
+      lowerBound: atom.inspected.lowerBound,
+      premise: atom.inspected.premise,
+      premiseBody: atom.premiseNode.body,
+      claimId: atom.claimId,
+      atomIndex,
+      traceSteps: entries.length,
+      cardCount: cards.length,
+    };
+    return {
+      analysis, writer, cards, items,
+      html: writer.html(proof, cards, options.assumedCells || []),
+      text: writer.text(cards),
+    };
+  }
+
   function render(proof, trace, options = {}) {
-    if (!trace || !Array.isArray(trace.steps) ||
-        !trace.steps.some(entry => entry?.step?.op === OP)) return null;
-    const analysis = analyze(proof, trace);
+    const proofClaims = Array.isArray(proof?.root?.steps) &&
+      proof.root.steps.some(step => step?.op === OP);
+    const suppliedClaims = Array.isArray(trace?.steps) &&
+      trace.steps.some(entry => entry?.step?.op === OP);
+    if (!proofClaims && !suppliedClaims) return null;
+    const realTrace = verifyCompleteTrace(proof, trace);
+    if (chainNeeded(proof, realTrace))
+      return renderChain(proof, realTrace, options);
+    const analysis = analyzeReplay(proof, realTrace);
     const writer = options.writer || View.createProofWriter(proof);
     const number = Number.isInteger(options.number) ? options.number : 1;
     const reserved = analysis.unknown.length > 1
@@ -522,13 +1107,15 @@
       describe: api => cardText(api, analysis),
     });
     card.before = analysis.before.slice();
-    card.scope = trace.scope || 'root';
+    card.scope = realTrace.scope || 'root';
     card.role = 'derive';
+    card.recordIndices = realTrace.steps.map((_, index) => index);
+    checkChainCard(card, realTrace.steps, card.recordIndices);
     checkCard(card, analysis);
     const cards = [card];
     return {
       analysis, writer, cards,
-      items: [{ entry: trace.steps[analysis.atomIndex], analysis, card, writer }],
+      items: [{ entry: realTrace.steps[analysis.atomIndex], analysis, card, writer }],
       html: writer.html(proof, cards, options.assumedCells || []),
       text: writer.text(cards),
     };
