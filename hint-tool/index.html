@@ -847,6 +847,7 @@
 <script id="proofEyePrefixScript" src="proof_eye_prefix.js?v=1"></script>
 <script id="proofWall2SimpleScript" src="proof_wall2_simple.js?v=1"></script>
 <script id="proofPArcSaturationScript" src="proof_p_arc_saturation.js?v=3"></script>
+<script id="proofSnakeBlockCountScript" src="proof_snake_block_count.js?v=1"></script>
 <script id="proofSnakeLocalScript" src="proof_snake_local.js?v=1"></script>
 <script id="proofDominoPartnerCoverScript" src="proof_domino_partner_cover.js?v=1"></script>
 <script id="proofLiarCountSourceScript" src="proof_liar_count_source.js?v=1"></script>
@@ -861,7 +862,7 @@
 <script id="proofDominoKnownMineContactScript" src="proof_domino_known_mine_contact.js?v=1"></script>
 <script id="proofConnectedSmallRegionScript" src="proof_connected_small_region.js?v=1"></script>
 <script id="proofEyeVisibleRelationScript" src="proof_eye_visible_relation.js?v=1"></script>
-<script id="proofCompositionScript" src="proof_composition.js?v=38"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=39"></script>
 <script id="proofCostScript" src="proof_cost.js?v=11"></script>
 <script id="proofStateScript" src="proof_state.js?v=4"></script>
 <script id="proofBalanceEqualLineFloorRecipesScript" src="proof_balance_equal_line_floor_recipes.js?v=1"></script>
@@ -887,7 +888,8 @@
 <script id="proofQuadGroupCoverScript" src="proof_quad_group_cover.js?v=1"></script>
 <script id="proofCancellationZeroFillScript" src="proof_cancellation_zero_fill.js?v=1"></script>
 <script id="proofXOverlapTightSourceScript" src="proof_x_overlap_tight_source.js?v=1"></script>
-<script id="proofOperatorsScript" src="proof_operators.js?v=46"></script>
+<script id="proofConnectedRegionBoundsScript" src="proof_connected_region_bounds.js?v=1"></script>
+<script id="proofOperatorsScript" src="proof_operators.js?v=47"></script>
 <script id="proofCasesScript" src="proof_cases.js?v=7"></script>
 <script id="wallEnumerationViewScript" src="proof_wall_enumeration_view.js?v=2"></script>
 <script id="proofCertificateScript" src="proof_certificate.js?v=51"></script>
@@ -920,7 +922,9 @@
 <script id="proofEyeVisibleRelationViewScript" src="proof_eye_visible_relation_view.js?v=2"></script>
 <script id="proofMineNeighborCoverChainViewScript" src="proof_mine_neighbor_cover_chain_view.js?v=1"></script>
 <script id="proofNoMineNeighborViewScript" src="proof_no_mine_neighbor_view.js?v=1"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=158"></script>
+<script id="proofConnectedRegionBoundsViewScript" src="proof_connected_region_bounds_view.js?v=1"></script>
+<script id="proofSnakeSeparatorChainViewScript" src="proof_snake_separator_chain_view.js?v=1"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=159"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofTripleFillGroupsViewScript" src="proof_triple_fill_groups_view.js?v=1"></script>
 <script id="proofConnGateSingleViewScript" src="proof_conn_gate_single_view.js?v=1"></script>
@@ -2402,8 +2406,11 @@
     ['proofEyeVisibleRelationScript', () => !!window.HintProofEyeVisibleRelation?.operators],
     ['proofConnectedSmallRegionScript', () => !!window.HintProofConnectedSmallRegion?.operators],
     ['proofPArcSaturationScript', () => !!window.HintProofPArcSaturation?.operators],
+    ['proofSnakeBlockCountScript', () => !!window.HintProofSnakeBlockCount?.operators],
     ['proofPArcSaturationViewScript', () => typeof window.HintProofPArcSaturationView?.render === 'function'],
     ['proofMineNeighborCoverChainViewScript', () => typeof window.HintProofMineNeighborCoverChainView?.render === 'function'],
+    ['proofSnakeSeparatorChainViewScript', () => typeof window.HintProofSnakeSeparatorChainView?.render === 'function'],
+    ['proofConnectedRegionBoundsViewScript', () => typeof window.HintProofConnectedRegionBoundsView?.render === 'function'],
     ['proofNoMineNeighborViewScript', () => typeof window.HintProofNoMineNeighborView?.render === 'function'],
     ['proofBalanceEqualLineFloorScript', () => !!window.HintProofBalanceEqualLineFloor?.operators],
     ['proofBalanceEqualLineFloorRecipesScript', () => typeof window.HintProofBalanceEqualLineFloorRecipes?.generate === 'function'],
@@ -2448,6 +2455,7 @@
     ['wallEnumerationViewScript', () => typeof window.HintWallEnumerationView?.inspect === 'function'],
     ['proofQuadGroupCoverScript', () => typeof window.HintQuadGroupCover?.propose === 'function'],
     ['proofXOverlapTightSourceScript', () => typeof window.HintProofXOverlapTightSource?.propose === 'function'],
+    ['proofConnectedRegionBoundsScript', () => typeof window.HintProofConnectedRegionBounds?.generate === 'function'],
     ...['Operators', 'Cases', 'Certificate']
       .map(name => ['proof' + name + 'Script', () => !!window['HintProof' + name]]),
     ['proofCountScript', () => typeof window.HintCountBounds?.read === 'function'],

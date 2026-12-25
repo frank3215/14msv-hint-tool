@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[S] 不相交方块与两片雷数</title>
+<style>
+  .s-region-wiki { max-width: 920px; margin: 28px auto; padding: 0 20px;
+    font: 16px/1.75 system-ui, sans-serif; color: #243629; }
+  .s-region-wiki h1 { font-size: 26px; }
+  .s-region-wiki h2 { font-size: 22px; margin-top: 30px; }
+  .s-region-wiki nav { display: flex; gap: 18px; flex-wrap: wrap; }
+  .s-region-wiki .panels { display: flex; flex-wrap: wrap; gap: 28px; }
+  .s-region-wiki figure { margin: 16px 0; }
+  .s-region-wiki .grid { display: grid; width: max-content; gap: 2px;
+    padding: 5px; background: #78887d; }
+  .s-region-wiki .two { grid-template-columns: repeat(2, 52px); }
+  .s-region-wiki .six { grid-template-columns: repeat(6, 44px); }
+  .s-region-wiki .cell { position: relative; display: grid; place-items: center;
+    width: 44px; height: 44px; box-sizing: border-box; color: #213b30; font-weight: 650; }
+  .s-region-wiki .two .cell { width: 52px; height: 52px; }
+  .s-region-wiki .mine { background: #43352b; color: white; }
+  .s-region-wiki .safe { background: #e4efe7; color: #47724f; }
+  .s-region-wiki .blue { background: #c9dffa; }
+  .s-region-wiki .orange { background: #f9dab6; }
+  .s-region-wiki .violet { background: #e1d1f3; }
+  .s-region-wiki .cycle .cell { border: 3px solid #e6ba59; }
+  .s-region-wiki .bridge { grid-template-columns: repeat(11, 34px); }
+  .s-region-wiki .bridge .cell { width: 34px; height: 34px; font-size: 13px; }
+  .s-region-wiki .badge { position: absolute; right: -4px; top: -9px;
+    z-index: 1; padding: 0 3px; background: white; border-radius: 3px;
+    font-size: 12px; line-height: 1.3; color: #203529; }
+  .s-region-wiki .gate { outline: 3px solid #39874f; z-index: 1; }
+  .s-region-wiki .join { border-bottom: 4px solid #39874f; }
+  .s-region-wiki figcaption { max-width: 720px; margin-top: 10px; font-size: 14px; }
+  .s-region-wiki .rule { border-left: 4px solid #477b52; padding: 10px 16px;
+    background: #f0f5ef; }
+  .s-region-wiki .board-scroll { overflow-x: auto; padding: 12px 6px 4px; }
+</style>
+<div class="s-region-wiki">
+  <!-- Parent inserts the matching visible navigation and articles in the [S]
+       section. The existing s-block-three entry is replaced/merged, not doubled. -->
+  <nav aria-label="本条目录">
+    <a href="#s-block-three">任意 2×2 至多三颗雷</a>
+    <a href="#s-disjoint-region-bounds">不相交方块与两片雷数</a>
+    <a href="#s-four-neighbor-separator">两片含雷时唯一跨边必经</a>
+  </nav>
+  <article id="s-block-three">
+    <h1>任意 2×2 至多三颗雷</h1>
+    <p>[S] 蛇要求所有雷沿上下左右共边的格连成一条路径：有两个端点，没有分叉，也没有闭环。斜着相邻的格不算连接。</p>
+    <p>下面四个未知格组成一个 2×2。能确定其中至少有一个空格吗？</p>
+    <div class="panels">
+      <figure>
+        <div class="grid two" role="img" aria-label="一个2×2，四格都是蓝色未知问号。空格位置尚未确定。">
+          <span class="cell blue">?</span><span class="cell blue">?</span>
+          <span class="cell blue">?</span><span class="cell blue">?</span>
+        </div>
+        <figcaption>四格至少有一个空格；还不知道是哪格，所以仍全部画成问号。</figcaption>
+      </figure>
+      <figure>
+        <div class="grid two cycle" role="img" aria-label="用于检验不合法结构的2×2：四颗雷各与方块内另外两颗雷共边，四条共边关系围成闭环。">
+          <span class="cell mine">雷</span><span class="cell mine">雷</span>
+          <span class="cell mine">雷</span><span class="cell mine">雷</span>
+        </div>
+        <figcaption>四雷闭环是被规则禁止的结构示意，不是一个合法盘面。逐格可数出两颗共边雷邻。</figcaption>
+      </figure>
+    </div>
+    <p>四格全是雷时，上边、右边、下边、左边的共边关系围成一圈。每颗雷已经有两个共边雷邻，没有端点；再从其中一颗向外接雷，会让它有三个共边雷邻，形成分叉。</p>
+    <p class="rule">这种闭环不能属于 [S] 的蛇。因此任何 2×2 至少有一个空格，至多三颗雷。结论只用 [S] 和这四格的位置，不需要数字线索，也不需要知道空格在哪。</p>
+  </article>
+  <article id="s-disjoint-region-bounds">
+    <h2>不相交方块与两片雷数</h2>
+    <p>仍按 [S]，并已知全盘共有 10 颗雷。下面这一片有 12 个未知格，分成三个互不相交的 2×2。全部 10 颗雷能都放在这一片里吗？</p>
+    <figure>
+      <div class="grid six" role="img" aria-label="两行六列共12个未知格，从左到右分成蓝、橙、紫三个互不相交的2×2方块。每块至少有一个空格，整片至少三个空格。">
+        <span class="cell blue">?</span><span class="cell blue">?</span>
+        <span class="cell orange">?</span><span class="cell orange">?</span>
+        <span class="cell violet">?</span><span class="cell violet">?</span>
+        <span class="cell blue">?</span><span class="cell blue">?</span>
+        <span class="cell orange">?</span><span class="cell orange">?</span>
+        <span class="cell violet">?</span><span class="cell violet">?</span>
+      </div>
+      <figcaption>三个色块各至少留一个空格。12 格中至少三个空格，整片至多九颗雷。</figcaption>
+    </figure>
+    <p>每块至少有一个空格。三个块不重叠，这些空格一定在不同的位置，所以这一片至少有三个空格、至多九颗雷。它放不下全部 10 颗雷，片外一定还有雷。</p>
+    <p>如果只用两个方块，尚余的四格就没有“至少一个空格”的保证；这一片仍可能放下 10 颗雷。因此第三个方块在这里确实参与了推导。</p>
+    <p>同样的关系适用于任意多个互不相交的方块，不限定两块、三块或横向排列。范围内还有未被方块覆盖的格时，可以把它们都按可能有雷来数。只要这样数出的整片最多雷数仍小于全盘已知还要放的雷数，片外就必须有雷。</p>
+    <p class="rule">雷数上下界必须覆盖明确的格组。图中的方块不重叠，因此各块保证的空格不会重复。若盘上已有雷，总雷数包含这些已知雷，不能把它们再当成未定格里的雷。</p>
+  </article>
+  <article id="s-four-neighbor-separator">
+    <h2>两片含雷时唯一跨边必经</h2>
+    <p>下面只有蓝、橙两片可放雷，其他格都已知安全。每片都有 12 个未知格，各可分成三个互不相交的 2×2；全盘共有 10 颗雷。绿框的 A 为什么一定是雷？</p>
+    <div class="board-scroll">
+      <figure>
+        <div class="grid bridge" role="img" aria-label="四行十一列小图。上两行左六列是蓝色未知格，下两行右六列是橙色未知格，其余格是已知空。蓝区右下角A与橙区左上角B上下共边，是两片之间唯一的四邻边。A仍是未知问号。">
+          <span class="cell blue">?</span><span class="cell blue">?</span><span class="cell blue">?</span><span class="cell blue">?</span><span class="cell blue">?</span><span class="cell blue">?</span><span class="cell safe">空</span><span class="cell safe">空</span><span class="cell safe">空</span><span class="cell safe">空</span><span class="cell safe">空</span>
+          <span class="cell blue">?</span><span class="cell blue">?</span><span class="cell blue">?</span><span class="cell blue">?</span><span class="cell blue">?</span><span class="cell blue gate join">?<span class="badge">A</span></span><span class="cell safe">空</span><span class="cell safe">空</span><span class="cell safe">空</span><span class="cell safe">空</span><span class="cell safe">空</span>
+          <span class="cell safe">空</span><span class="cell safe">空</span><span class="cell safe">空</span><span class="cell safe">空</span><span class="cell safe">空</span><span class="cell orange">?<span class="badge">B</span></span><span class="cell orange">?</span><span class="cell orange">?</span><span class="cell orange">?</span><span class="cell orange">?</span><span class="cell orange">?</span>
+          <span class="cell safe">空</span><span class="cell safe">空</span><span class="cell safe">空</span><span class="cell safe">空</span><span class="cell safe">空</span><span class="cell orange">?</span><span class="cell orange">?</span><span class="cell orange">?</span><span class="cell orange">?</span><span class="cell orange">?</span><span class="cell orange">?</span>
+        </div>
+        <figcaption>沿蓝、橙边界逐格核对：只有 A–B 上下共边。其他接触都是斜邻，不能连接 [S] 的雷。</figcaption>
+      </figure>
+    </div>
+    <p>蓝片至多九颗雷，放不下全盘 10 颗雷，所以橙片有雷。橙片同样至多九颗雷，所以蓝片也有雷。两片里的雷必须属于同一条蛇。</p>
+    <p>已知安全格挡住所有其他共边连接，蓝片到橙片只能经过 A–B。因此这条边的两个端点都必须是雷，特别是 <strong>A 是雷</strong>。只要两片的正下界已经由合法计数证明，最后这个连接结论不依赖方块的数量或具体形状。</p>
+    <p class="rule">这里的分隔与跨边只看上下左右四邻。普通数字线索的雷数仍看八邻；两种关系不能互相替换。</p>
+  </article>
+</div>
+</html>

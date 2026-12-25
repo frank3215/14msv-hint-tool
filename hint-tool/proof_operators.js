@@ -2,10 +2,10 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
     module.exports = factory(require('./proof_state.js'), require('./count_bounds_core.js'), require('./engine.js'),
-      require('./proof_rules.js'), require('./weighted_counts.js'), require('./linear_bounds.js'), require('./mine_rules.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_quad_group_cover.js'),require('./proof_cancellation_zero_fill.js'),require('./proof_x_overlap_tight_source.js'),require('./proof_domino_partner_exclusion_recipes.js'),require('./proof_balance_equal_line_floor_recipes.js'));
+      require('./proof_rules.js'), require('./weighted_counts.js'), require('./linear_bounds.js'), require('./mine_rules.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_quad_group_cover.js'),require('./proof_cancellation_zero_fill.js'),require('./proof_x_overlap_tight_source.js'),require('./proof_domino_partner_exclusion_recipes.js'),require('./proof_balance_equal_line_floor_recipes.js'),require('./proof_connected_region_bounds.js'));
   else root.HintProofOperators = factory(root.HintProofState, root.HintCountBoundsCore, root.HintEngine,
-    root.HintProofRules, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules, root.HintProofComposition,root.HintOutside,root.HintQuadGroupCover,root.HintProofCancellationZeroFill,root.HintProofXOverlapTightSource,root.HintProofDominoPartnerExclusionRecipes,root.HintProofBalanceEqualLineFloorRecipes);
-})(typeof self !== 'undefined' ? self : this, function (State, Count, E, Rules, Weighted, Linear, MineRules, Composition,Outside,QuadGroupCover,CancellationZeroFill,XOverlapTightSource,DominoPartnerExclusionRecipes,BalanceEqualLineFloorRecipes) {
+    root.HintProofRules, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules, root.HintProofComposition,root.HintOutside,root.HintQuadGroupCover,root.HintProofCancellationZeroFill,root.HintProofXOverlapTightSource,root.HintProofDominoPartnerExclusionRecipes,root.HintProofBalanceEqualLineFloorRecipes,root.HintProofConnectedRegionBounds);
+})(typeof self !== 'undefined' ? self : this, function (State, Count, E, Rules, Weighted, Linear, MineRules, Composition,Outside,QuadGroupCover,CancellationZeroFill,XOverlapTightSource,DominoPartnerExclusionRecipes,BalanceEqualLineFloorRecipes,ConnectedRegionBounds) {
   'use strict';
   const {isCount,body:countContent}=Composition;
   const MAX_GROUP = 8, LOWER_INTERSECTION_WORK = 2048, CONN_SEPARATOR_WORK = 512,
@@ -1546,7 +1546,10 @@
     }
   }
   function* connSeparatorCandidates(ctx,snap,target){
-    if(!ctx.conn||snap.version!==2||!ordinary(ctx)||!Array.isArray(ctx.adj))return;
+    if(!(ctx.conn||ctx.snake)||snap.version!==2||!ordinary(ctx)||!Array.isArray(ctx.adj))return;
+    // Share the existing four-neighbour geometry with the checker for [S].
+    // The clue/source catalog continues to use the untouched eight-neighbour ctx.adj.
+    const adj=ctx.snake?Outside.geometry(ctx.N).adj:ctx.adj;
     const sources=[],sourceSeen=new Set();
     function add(ref,cells,primitive=false){
       cells=[...new Set(cells)].sort((a,b)=>a-b);
@@ -1623,7 +1626,7 @@
             const path=[];for(let x=c;x!==null;x=prev.get(x))path.push(x);
             return path.reverse();
           }
-          for(const n of ctx.adj[c]||[]){
+          for(const n of adj[c]||[]){
             if(blocked.has(n)||snap.st[n]===0||prev.has(n))continue;
             prev.set(n,c);queue.push(n);
           }
@@ -1800,6 +1803,7 @@
       ]:[]),...(!onlyPartitions&&!c.outside&&ordinary(c)?[sameStateCandidates(c,snap,objective?.target)]:[]),
         ...(!onlyPartitions&&c.balance&&BalanceEqualLineFloorRecipes?[BalanceEqualLineFloorRecipes.generate(ctx,snap,objective,{state,registry,inspect:registry===Composition.registry?inspectOperator:createInspector(registry)})]:[]),
         ...(!onlyPartitions&&c.domino&&DominoPartnerExclusionRecipes?[DominoPartnerExclusionRecipes.generate(ctx,snap,objective,{state,registry,inspect:registry===Composition.registry?inspectOperator:createInspector(registry)})]:[]),
+        ...(!onlyPartitions&&c.snake&&ConnectedRegionBounds?[ConnectedRegionBounds.generate(ctx,snap,objective,{state,registry,inspect:registry===Composition.registry?inspectOperator:createInspector(registry)})]:[]),
         ...(!onlyPartitions&&(c.domino||c.snake)?[dominoCapacityCandidates(c,snap,objective?.target)]:[]),
         ...(!onlyPartitions?[uniqueCandidates(c,snap)]:[]),...(!onlyPartitions&&ordinary(c)&&c.clues.length>=3?
         [clueCombinations(c,snap,objective?.target)]:[]),...(!onlyPartitions&&(c.outside||snap.facts.some(f=>f.content?.theory==='implication'))?[outsideCandidates(c,snap,true)]:[]),...Object.entries(registry.operators).filter(([,op])=>op.generate&&!onlyPartitions&&(!op.liarOnly||c?.liar))

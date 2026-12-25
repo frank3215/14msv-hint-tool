@@ -39,10 +39,12 @@ const MineNeighborCoverChainView = require('./proof_mine_neighbor_cover_chain_vi
 const NoMineNeighborView = require('./proof_no_mine_neighbor_view.js');
 const ColorDifferenceView = require('./proof_color_difference_view.js');
 const CrossCountView = require('./proof_cross_count_view.js');
+const ConnectedRegionBoundsView = require('./proof_connected_region_bounds_view.js');
+const SnakeSeparatorChainView = require('./proof_snake_separator_chain_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 24;
+const CARD_METRIC_RENDERER_VERSION = 25;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -923,9 +925,14 @@ function analyzeProofText(proofText) {
       result.cases.push(clause);
     }
 
-    if (/(?:联立|代入两式|连续(?:扣减|作差)|加权(?:计数|组合))/u.test(clause) ||
-        /[0-9零一二三四五六七八九十]+\s*[−+×÷]\s*[0-9零一二三四五六七八九十]+/u.test(clause) ||
-        /=\s*[^。\n]{0,24}[−+×÷]\s*[0-9零一二三四五六七八九十]/u.test(clause)) {
+    // Dimensions name a visible shape; they are not an arithmetic derivation.
+    // Mask only an explicit shape noun, preserving any calculation beside it.
+    const arithmeticClause = clause.replace(
+      /\d+\s*×\s*\d+\s*(?:的)?(?=方块|格组|区域|棋盘|小盘|盘面)/gu, '几何')
+      .replace(/任意\s*\d+\s*×\s*\d+\s*(?=至多|至少|不能)/gu, '任意方块');
+    if (/(?:联立|代入两式|连续(?:扣减|作差)|加权(?:计数|组合))/u.test(arithmeticClause) ||
+        /[0-9零一二三四五六七八九十]+\s*[−+×÷]\s*[0-9零一二三四五六七八九十]+/u.test(arithmeticClause) ||
+        /=\s*[^。\n]{0,24}[−+×÷]\s*[0-9零一二三四五六七八九十]/u.test(arithmeticClause)) {
       result.arithmetic.push(clause);
     }
 
@@ -1021,7 +1028,7 @@ function auditProof(input, result) {
   // These adapters accept only complete checked direct traces. A partial card
   // must never exempt an unexplained step from the readability audit.
   if(proof.mode==='direct'){
-    for(const view of [ConnectedSmallRegionView,EyeVisibleRelationView,CountRelayView,MineNeighborCoverChainView,NoMineNeighborView]){
+    for(const view of [SnakeSeparatorChainView,ConnectedRegionBoundsView,ConnectedSmallRegionView,EyeVisibleRelationView,CountRelayView,MineNeighborCoverChainView,NoMineNeighborView]){
       try{
         const shown=view.render(proof,trace);
         if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
@@ -1470,6 +1477,7 @@ function auditSavedRecord(record, candidate) {
 module.exports = {
   auditProof,
   auditSavedRecord,
+  analyzeProofText,
   evaluateRenderedCards,
   measureRenderedCards,
   unavailableCardMetric,
