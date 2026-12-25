@@ -163,7 +163,8 @@ function testSavedLongCertificate() {
   assert.equal(audit.longProof, true);
   assert.equal(audit.longProofReviewRequired, true);
   assert.equal(audit.longProofCardThreshold, 10);
-  assert.equal(audit.classification, 'verified-simple-candidate');
+  assert.equal(audit.classification, 'unreviewed',
+    'unsupported wall-unit without a complete WallEnumeration View is not simple-candidate');
   assert.equal(audit.verified, true, '实际卡数过长不能把数学有效的证明改判 invalid');
   assert.equal(audit.needsHumanReview, true);
   assert(audit.flags.includes('long-proof-human-review-required'));
@@ -180,10 +181,10 @@ function testSavedLongCertificate() {
   }
 
   const outcome = normalized(audit);
-  assert.equal(outcome.status, 'passed');
-  assert.equal(outcome.ok, true);
-  assert.equal(outcome.accepted, true);
-  assert.equal(outcome.pending, false);
+  assert.equal(outcome.status, 'pending');
+  assert.equal(outcome.ok, null);
+  assert.equal(outcome.accepted, false);
+  assert.equal(outcome.pending, true);
   assert.equal(outcome.needsHumanReview, true);
 
   const offline = Audit.auditSavedRecord({
@@ -282,6 +283,64 @@ function testStaleSavedCardMetric() {
   assert.equal(audit.cardMetric.rendererVersion, Audit.CARD_METRIC_RENDERER_VERSION);
   assert.equal(audit.longProof, false);
   assert(!audit.flags.includes('long-proof-human-review-required'));
+}
+
+function testWallThreeCardsAndStale35Cache() {
+  assert.equal(Audit.CARD_METRIC_RENDERER_VERSION, 36);
+  const input = {
+    N: 5,
+    rows: ['....?', '....a', '.....', '.c...', '.2...'],
+    target: { cell: 10, value: 1 },
+    evidence: [
+      { kind: 'clue', cell: 16, value: 13 },
+      { kind: 'clue', cell: 21, value: 2 },
+    ],
+    wall: true,
+  };
+  const result = Prover.proveHint(structuredClone(input));
+  assert.equal(result.ok, true, result.error);
+  const audit = Audit.auditProof(input, result);
+  assert.equal(audit.renderedCardCount, 3, 'W compact proof实际渲染3张卡');
+  assert.equal(audit.classification, 'small-enumeration-candidate');
+  assert.deepEqual(audit.unmet, []);
+  assert.equal(audit.cardMetric.rendererVersion, 36);
+  assert.equal(audit.cardMetric.source, 'proof-text');
+  assert.equal(audit.longProof, false);
+
+  const staleCards = [1, 2].map(index => ({
+    index, number: index, title: `旧卡 ${index}`, conclusion: `旧卡 ${index}`,
+    titleLength: 4, bodyLength: 2, textLength: 6,
+  }));
+  const staleCheck = {
+    ok: true,
+    errors: [],
+    cardMetric: {
+      available: true,
+      source: 'html',
+      rendererVersion: 35,
+      threshold: 10,
+      renderedCardCount: 2,
+      longProof: true,
+      longProofReviewRequired: true,
+      repeatedConclusionCandidates: [],
+      cards: staleCards,
+      cardTextLengths: staleCards.map(card => card.textLength),
+      totalTextLength: 12,
+      reason: '旧 35 版缓存记录为 2 张卡',
+      renderError: null,
+    },
+    cardMetricProofDigest: Audit.certificateDigest(result.proof),
+  };
+  const saved = Audit.auditProof(input, {
+    ok: true,
+    proof: structuredClone(result.proof),
+    check: staleCheck,
+  });
+  assert.equal(saved.renderedCardCount, 3, '旧 35 版 2 卡缓存必须被当前 writer 重测为 3 张卡');
+  assert.equal(saved.cardMetric.rendererVersion, 36);
+  assert.equal(saved.cardMetric.source, 'proof-text');
+  assert.equal(saved.longProof, false);
+  assert.equal(saved.classification, 'small-enumeration-candidate');
 }
 
 function testRendererPaths() {
@@ -451,6 +510,7 @@ testThresholdAndRecording();
 testSavedLongCertificate();
 testDefaultLFourCards();
 testStaleSavedCardMetric();
+testWallThreeCardsAndStale35Cache();
 testRendererPaths();
 testWorkerCacheAndEvidenceBoundary();
 console.log('PASS scan card count: real 1-step/11-card saved proof, L 15-step/4-card proof, stale 15-card cache rejection without search, threshold 10/11, v1/v2/W renderer paths, duplicate and text-volume records, worker cache, rejection/pending/evidence semantics');

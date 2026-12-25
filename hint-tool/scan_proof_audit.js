@@ -50,7 +50,7 @@ const UniqueIntersectionChainView = require('./proof_unique_intersection_chain_v
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 35;
+const CARD_METRIC_RENDERER_VERSION = 36;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -81,7 +81,7 @@ const EVIDENCE_RULES = Object.freeze(['conn', 'outside', 'quad', 'triple', 'domi
 const SIMPLE_OPERATORS = new Set([
   // Direct clue/rule filling and flag counting.
   'clue-unit', 'bool.clue-unit', 'triple-unit', 'bool.triple-unit',
-  'quad-unit', 'total-unit', 'liar-clue-unit', 'wall-unit',
+  'quad-unit', 'total-unit', 'liar-clue-unit',
   'count.fill', 'count-fill', 'x-clue-fill', 'n-clue-fill',
   // Region inclusion, comparison and extreme capacity.
   'source', 'count.source', 'project', 'count.project',
@@ -957,6 +957,410 @@ function claimsHaveImplication(traceEntry) {
   return step.claims.some(claim => claim && claim.prop && claim.prop.theory === 'implication');
 }
 
+const WALL_COMPACT_PROOF_KEYS = [
+  'version', 'mode', 'N', 'rows', 'facts', 'clues',
+  'conn', 'outside', 'quad', 'triple', 'multi', 'domino', 'liar', 'wall',
+  'cancellation', 'coloring', 'cross', 'reach', 'balance', 'p', 'e', 'snake',
+  'total', 'target', 'root', 'selection', 'stats', 'verified', 'verifyErrors',
+];
+const WALL_COMPACT_TRACE_KEYS = [
+  'scope', 'version', 'before', 'imports', 'assumptions', 'assumed',
+  'steps', 'finish', 'status', 'target', 'after', 'children',
+];
+const WALL_COMPACT_TRACE_ENTRY_KEYS = [
+  'index', 'step', 'scope', 'version', 'before', 'after', 'premises',
+  'reads', 'refs', 'facts', 'provider', 'variant', 'trust', 'children',
+];
+
+function compactPlainObject(value) {
+  return value !== null && typeof value === 'object' &&
+    !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+}
+
+function compactOwn(value, key) {
+  return Object.prototype.hasOwnProperty.call(value, key);
+}
+
+function compactExactKeys(value, keys) {
+  return compactPlainObject(value) && Reflect.ownKeys(value).length === keys.length &&
+    keys.every(key => compactOwn(value, key));
+}
+
+function compactAllowedKeys(value, keys) {
+  return compactPlainObject(value) &&
+    Reflect.ownKeys(value).every(key => typeof key === 'string' && keys.includes(key));
+}
+
+function compactEmptyArray(value) {
+  return Array.isArray(value) && value.length === 0;
+}
+
+function compactState(value, n) {
+  return Array.isArray(value) && value.length === n &&
+    value.every(item => item === -1 || item === 0 || item === 1);
+}
+
+function compactWallStepShape(step, n) {
+  if (!compactExactKeys(step, ['kind', 'rule', 'conclusions']) ||
+      step.kind !== 'derive' ||
+      !compactExactKeys(step.rule, ['type', 'cells']) ||
+      step.rule.type !== 'wall-unit' ||
+      !Array.isArray(step.rule.cells) || step.rule.cells.length !== 2 ||
+      new Set(step.rule.cells).size !== 2 ||
+      step.rule.cells.some(cell =>
+        !Number.isInteger(cell) || cell < 0 || cell >= n) ||
+      !Array.isArray(step.conclusions) || !step.conclusions.length)
+    return false;
+  const seen = new Set();
+  for (const item of step.conclusions) {
+    if (!compactExactKeys(item, ['cell', 'val']) ||
+        !Number.isInteger(item.cell) || item.cell < 0 || item.cell >= n ||
+        (item.val !== 0 && item.val !== 1) || seen.has(item.cell))
+      return false;
+    seen.add(item.cell);
+  }
+  return true;
+}
+
+function sameCompactWallStep(left, right, n) {
+  if (!compactWallStepShape(left, n) || !compactWallStepShape(right, n) ||
+      left.rule.cells.some((cell, index) => cell !== right.rule.cells[index]) ||
+      left.conclusions.length !== right.conclusions.length)
+    return false;
+  return left.conclusions.every((item, index) =>
+    item.cell === right.conclusions[index].cell &&
+    item.val === right.conclusions[index].val);
+}
+
+function strictCompactWallCandidate(proof, trace, selection, records, analysis) {
+  if (!analysis || analysis.mode !== 'compact-window-min-gap') return false;
+  if (!compactAllowedKeys(proof, WALL_COMPACT_PROOF_KEYS) ||
+      proof.version !== 1 || proof.mode !== 'direct' || proof.wall !== true ||
+      !Number.isInteger(proof.N) || proof.N < 1 ||
+      !compactState(proof.facts, proof.N * proof.N) ||
+      !compactExactKeys(proof.target, ['cell', 'value']) ||
+      !Array.isArray(proof.clues) || proof.clues.length !== 2 ||
+      proof.clues.some(clue => !compactExactKeys(clue, ['cell', 'value'])) ||
+      proof.verified === false || (Array.isArray(proof.verifyErrors) && proof.verifyErrors.length))
+    return false;
+  const root = proof.root;
+  if (!compactAllowedKeys(root, ['assume', 'direct', 'steps']) ||
+      !compactOwn(root, 'assume') || root.assume !== null ||
+      root.direct !== true || !Array.isArray(root.steps) || root.steps.length !== 1)
+    return false;
+  if (!compactAllowedKeys(trace, WALL_COMPACT_TRACE_KEYS) ||
+      trace.scope !== 'root' || trace.version !== 1 || trace.status !== 'proved' ||
+      !compactEmptyArray(trace.imports) || !compactEmptyArray(trace.assumptions) ||
+      !compactExactKeys(trace.finish, ['type']) || trace.finish.type !== 'goal' ||
+      !compactExactKeys(trace.target, ['cell', 'value']) ||
+      trace.target.cell !== proof.target.cell || trace.target.value !== proof.target.value ||
+      !compactState(trace.before, proof.N * proof.N) ||
+      !compactState(trace.assumed, proof.N * proof.N) ||
+      !compactState(trace.after, proof.N * proof.N) ||
+      !Array.isArray(trace.steps) || trace.steps.length !== 1 ||
+      (Array.isArray(trace.children) && trace.children.length > 0))
+    return false;
+  const traceEntry = trace.steps[0];
+  if (!compactAllowedKeys(traceEntry, WALL_COMPACT_TRACE_ENTRY_KEYS) ||
+      traceEntry.index !== 0 || traceEntry.scope !== 'root' ||
+      traceEntry.version !== 1 ||
+      !compactEmptyArray(traceEntry.children) ||
+      !sameCompactWallStep(root.steps[0], traceEntry.step, proof.N * proof.N))
+    return false;
+  if (!selection || selection.direct !== true ||
+      !Array.isArray(selection.activeNodeIds) ||
+      selection.activeNodeIds.length !== 1 || selection.activeNodeIds[0] !== 0 ||
+      !Array.isArray(selection.selectedEntries) ||
+      selection.selectedEntries.length !== 1 ||
+      selection.selectedEntries[0].nodeId !== 0 ||
+      selection.selectedEntries[0].entry !== traceEntry ||
+      !Array.isArray(records) || records.length !== 1 ||
+      records[0].name !== 'wall-unit' ||
+      records[0].traceEntry !== traceEntry ||
+      !sameCompactWallStep(root.steps[0], records[0].step, proof.N * proof.N))
+    return false;
+  if (!Array.isArray(analysis.conclusions) ||
+      analysis.conclusions.length !== root.steps[0].conclusions.length ||
+      !analysis.conclusions.every((item, index) =>
+        compactExactKeys(item, ['cell', 'val']) &&
+        item.cell === root.steps[0].conclusions[index].cell &&
+        item.val === root.steps[0].conclusions[index].val))
+    return false;
+  return true;
+}
+
+const WALL_RING_OFFSETS = Object.freeze([
+  [-1, -1], [-1, 0], [-1, 1], [0, 1],
+  [1, 1], [1, 0], [1, -1], [0, -1],
+]);
+
+function compactWallUncutReceiverAttempt(proof, traceEntry) {
+  if (!proof || proof.version !== 1 || proof.mode !== 'direct' ||
+      proof.wall !== true || !Number.isInteger(proof.N) || proof.N < 1 ||
+      !Array.isArray(proof.clues) || proof.clues.length !== 2)
+    return false;
+  const step = traceEntry && traceEntry.step;
+  if (!step || step.kind !== 'derive' || step.rule?.type !== 'wall-unit' ||
+      !Array.isArray(step.rule.cells) || step.rule.cells.length !== 2 ||
+      new Set(step.rule.cells).size !== 2)
+    return false;
+  const before = traceEntry.before;
+  const n = proof.N;
+  if (!compactState(before, n * n)) return false;
+  const rings = [];
+  for (const cell of step.rule.cells) {
+    if (!Number.isInteger(cell) || cell < 0 || cell >= n * n) return false;
+    const row = Math.floor(cell / n);
+    const col = cell % n;
+    const ring = [];
+    for (const [dr, dc] of WALL_RING_OFFSETS) {
+      const rr = row + dr;
+      const cc = col + dc;
+      if (rr < 0 || rr >= n || cc < 0 || cc >= n) {
+        ring.push(-1);
+        continue;
+      }
+      const at = rr * n + cc;
+      if (before[at] === 1) return false;
+      ring.push(at);
+    }
+    rings.push(ring);
+  }
+  const shared = rings[0].filter(cell =>
+    cell >= 0 && rings[1].includes(cell));
+  for (let anchorIndex = 0; anchorIndex < 2; anchorIndex++) {
+    const anchorCell = step.rule.cells[anchorIndex];
+    const clue = proof.clues.find(item => item && item.cell === anchorCell);
+    if (!clue || !Number.isInteger(clue.value) ||
+        clue.value < 1 || clue.value > 8) continue;
+    const anchorRing = rings[anchorIndex];
+    const receiverRing = rings[1 - anchorIndex];
+    const cut = anchorRing.findIndex(at => at < 0 || before[at] === 0);
+    if (cut < 0) continue;
+    const arcs = [];
+    let run = 0;
+    let arc = [];
+    for (let stepIndex = 1; stepIndex <= 8; stepIndex++) {
+      const at = anchorRing[(cut + stepIndex) % 8];
+      if (at >= 0 && before[at] !== 0) {
+        run++;
+        arc.push(at);
+      }
+      else if (run) {
+        arcs.push(arc);
+        arc = [];
+        run = 0;
+      }
+    }
+    if (run) arcs.push(arc);
+    const windows = [];
+    for (const available of arcs) {
+      for (let start = 0; start + clue.value <= available.length; start++)
+        windows.push(available.slice(start, start + clue.value));
+    }
+    if (!windows.length || windows.length > 4) continue;
+    for (const window of windows) {
+      const after = before.slice();
+      const windowSet = new Set(window);
+      for (const cell of shared) after[cell] = windowSet.has(cell) ? 1 : 0;
+      if (!receiverRing.some(at => at < 0 || after[at] === 0)) return true;
+    }
+  }
+  return false;
+}
+
+function sameWallJson(left, right) {
+  if (left === right) return true;
+  if (typeof left !== typeof right) return false;
+  if (left === null || right === null || typeof left !== 'object') return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  if (Array.isArray(left)) {
+    if (left.length !== right.length) return false;
+    return left.every((item, index) => sameWallJson(item, right[index]));
+  }
+  const leftKeys = Reflect.ownKeys(left);
+  const rightKeys = Reflect.ownKeys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  return leftKeys.every(key =>
+    typeof key === 'string' &&
+    Object.prototype.hasOwnProperty.call(right, key) &&
+    sameWallJson(left[key], right[key]));
+}
+
+function collectDeepClaims(entries) {
+  const claims = [];
+  const implications = [];
+  const visited = new WeakSet();
+  const visit = (value, path, depth) => {
+    if (depth > 20 || value === null || typeof value !== 'object') return;
+    if (visited.has(value)) return;
+    visited.add(value);
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => visit(item, `${path}[${index}]`, depth + 1));
+      return;
+    }
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== 'string') continue;
+      const child = value[key];
+      const childPath = path ? `${path}.${key}` : key;
+      if (key === 'claims') {
+        const items = Array.isArray(child) ? child : [child];
+        for (let index = 0; index < items.length; index++) {
+          const claim = items[index];
+          if (claim === undefined || claim === null) continue;
+          const claimPath = Array.isArray(child)
+            ? `${childPath}[${index}]` : childPath;
+          claims.push({ path: claimPath, claim });
+          if (claim && typeof claim === 'object' &&
+              claim.prop && typeof claim.prop === 'object' &&
+              claim.prop.theory === 'implication')
+            implications.push({ path: claimPath, claim });
+          visit(claim, claimPath, depth + 1);
+        }
+        continue;
+      }
+      visit(child, childPath, depth + 1);
+    }
+  };
+  for (const [name, value] of entries) visit(value, name, 0);
+  return { claims, implications };
+}
+
+function strictWallUnitSingleStep(proof, trace, selection, records) {
+  if (!proof || proof.version !== 1 || proof.mode !== 'direct' ||
+      proof.wall !== true || !Number.isInteger(proof.N) || proof.N < 1)
+    return false;
+  const n = proof.N;
+  const root = proof.root;
+  if (!compactPlainObject(root) || !compactOwn(root, 'assume') ||
+      root.assume !== null || root.direct !== true ||
+      !Array.isArray(root.steps) || root.steps.length !== 1)
+    return false;
+  const rawStep = root.steps[0];
+  if (!compactExactKeys(rawStep, ['kind', 'rule', 'conclusions']) ||
+      rawStep.kind !== 'derive' ||
+      !compactPlainObject(rawStep.rule) || rawStep.rule.type !== 'wall-unit' ||
+      !Array.isArray(rawStep.rule.cells) || !rawStep.rule.cells.length ||
+      rawStep.rule.cells.some(cell =>
+        !Number.isInteger(cell) || cell < 0 || cell >= n * n) ||
+      new Set(rawStep.rule.cells).size !== rawStep.rule.cells.length ||
+      !Array.isArray(rawStep.conclusions) || !rawStep.conclusions.length)
+    return false;
+  if (!compactPlainObject(trace) || trace.scope !== 'root' ||
+      trace.version !== 1 || trace.status !== 'proved' ||
+      !compactEmptyArray(trace.imports) || !compactEmptyArray(trace.assumptions) ||
+      !compactExactKeys(trace.finish, ['type']) || trace.finish.type !== 'goal' ||
+      !compactState(trace.before, n * n) || !compactState(trace.assumed, n * n) ||
+      !compactState(trace.after, n * n) ||
+      !Array.isArray(trace.steps) || trace.steps.length !== 1 ||
+      (Array.isArray(trace.children) && trace.children.length > 0))
+    return false;
+  const entry = trace.steps[0];
+  if (!compactPlainObject(entry) || entry.index !== 0 ||
+      entry.scope !== 'root' || entry.version !== 1 ||
+      !compactEmptyArray(entry.children) ||
+      !sameWallJson(rawStep, entry.step))
+    return false;
+  if (!selection || selection.direct !== true ||
+      !Array.isArray(selection.activeNodeIds) ||
+      selection.activeNodeIds.length !== 1 || selection.activeNodeIds[0] !== 0 ||
+      !Array.isArray(selection.selectedEntries) ||
+      selection.selectedEntries.length !== 1 ||
+      selection.selectedEntries[0].nodeId !== 0 ||
+      selection.selectedEntries[0].entry !== entry)
+    return false;
+  if (!Array.isArray(records) || records.length !== 1 ||
+      records[0].name !== 'wall-unit' ||
+      records[0].traceEntry !== entry ||
+      !sameWallJson(records[0].step, entry.step))
+    return false;
+  return true;
+}
+
+function strictWallViewCoverage(proof, traceEntry, analysis) {
+  if (!proof || !traceEntry || !traceEntry.step ||
+      !analysis || typeof analysis !== 'object' || Array.isArray(analysis))
+    return false;
+  const step = traceEntry.step;
+  if (!Array.isArray(step.rule?.cells) || !Array.isArray(step.conclusions) ||
+      !step.conclusions.length || !Array.isArray(proof.clues) ||
+      !proof.target || typeof proof.target !== 'object')
+    return false;
+  if (!Array.isArray(analysis.conclusions) ||
+      analysis.conclusions.length !== step.conclusions.length)
+    return false;
+  const conclusive = new Set(step.conclusions.map(item =>
+    item && Number.isInteger(item.cell) && (item.val === 0 || item.val === 1)
+      ? `${item.cell}:${item.val}` : 'bad'));
+  if (conclusive.has('bad') || conclusive.size !== step.conclusions.length)
+    return false;
+  if (!analysis.conclusions.every(item =>
+    item && conclusive.has(`${item.cell}:${item.val}`)))
+    return false;
+  if (!analysis.target || analysis.target.cell !== proof.target.cell ||
+      analysis.target.value !== proof.target.value)
+    return false;
+  if (!Array.isArray(analysis.evidence) || !analysis.evidence.length)
+    return false;
+  const evidenceCells = new Set();
+  for (const item of analysis.evidence) {
+    if (!item || item.kind !== 'clue' || !Number.isInteger(item.cell) ||
+        !Number.isInteger(item.value) || evidenceCells.has(item.cell))
+      return false;
+    const clue = proof.clues.find(entry => entry && entry.cell === item.cell);
+    if (!clue || clue.value !== item.value) return false;
+    evidenceCells.add(item.cell);
+  }
+  if (!step.rule.cells.every(cell => evidenceCells.has(cell))) return false;
+  return true;
+}
+
+function wallUnitUncutAttempt(proof, trace, records) {
+  if (!proof || !Number.isInteger(proof.N) || proof.N < 1) return false;
+  const entries = [];
+  const seen = new Set();
+  const add = entry => {
+    if (!entry || seen.has(entry)) return;
+    if (entry.step?.rule?.type === 'wall-unit') {
+      seen.add(entry);
+      entries.push(entry);
+    }
+  };
+  if (Array.isArray(trace?.steps)) trace.steps.forEach(add);
+  for (const record of records || [])
+    if (record?.name === 'wall-unit') add(record.traceEntry);
+  if (!entries.length) return false;
+  const n = proof.N;
+  for (const entry of entries) {
+    const step = entry.step;
+    const before = entry.before;
+    if (!Array.isArray(before) || before.length !== n * n ||
+        !Array.isArray(step?.rule?.cells) || !step.rule.cells.length)
+      return true;
+    for (const cell of step.rule.cells) {
+      if (!Number.isInteger(cell) || cell < 0 || cell >= n * n) return true;
+      const row = Math.floor(cell / n);
+      const col = cell % n;
+      let hasCut = false;
+      for (const [dr, dc] of WALL_RING_OFFSETS) {
+        const rr = row + dr;
+        const cc = col + dc;
+        if (rr < 0 || rr >= n || cc < 0 || cc >= n) {
+          hasCut = true;
+          break;
+        }
+        const at = rr * n + cc;
+        if (before[at] === 0) {
+          hasCut = true;
+          break;
+        }
+      }
+      if (!hasCut) return true;
+    }
+  }
+  return false;
+}
+
 function hasArithmeticText(analysis) {
   return Array.isArray(analysis.arithmetic) && analysis.arithmetic.length > 0;
 }
@@ -1368,12 +1772,51 @@ function auditProof(input, result) {
       unmet.add('avoidArithmetic');
     }
 
+    // wall-unit is never approved by operator name; it is classified only
+    // through the strict WallEnumeration coverage gate below.
+    if (name === 'wall-unit') continue;
     if (SIMPLE_OPERATORS.has(name)) continue;
     if (implication || attention || arithmetic) continue;
     if (/^bool\.(?:outside|cover|count-implication|anchored-cover)/.test(name)) continue;
     operatorAudit.neutralOps.push(name);
     operatorAudit.unknownOps.push(name);
   }
+
+  const wallUnitSteps = [
+    ...(Array.isArray(proof?.root?.steps) ? proof.root.steps : []),
+    ...(Array.isArray(trace?.steps)
+      ? trace.steps.map(entry => entry?.step).filter(Boolean) : []),
+    ...records.map(record => record && record.step).filter(Boolean),
+  ];
+  const wallUnitInvolved = wallUnitSteps.some(step =>
+    step && (step.rule?.type === 'wall-unit' || step.op === 'wall-unit'));
+  const wallClaimScan = wallUnitInvolved
+    ? collectDeepClaims([
+      ['proof', proof], ['trace', trace], ['selection', selection], ['records', records],
+    ])
+    : { claims: [], implications: [] };
+  if (wallUnitInvolved && wallClaimScan.implications.length) {
+    if (!operatorAudit.implicationOps.includes('wall-unit')) {
+      operatorAudit.implicationOps.push('wall-unit');
+      flags.push('implication:wall-unit');
+    }
+    unmet.add('avoidImplications');
+  }
+  const wallEnumeration = selection.direct && records.length === 1 &&
+    records[0].name === 'wall-unit'
+    ? WallEnumeration.inspect(proof, records[0].traceEntry.before, records[0].step)
+    : null;
+  const wallSingleStep = wallUnitInvolved
+    ? strictWallUnitSingleStep(proof, trace, selection, records)
+    : false;
+  const wallUncut = wallUnitInvolved && wallEnumeration === null
+    ? wallUnitUncutAttempt(proof, trace, records)
+    : false;
+  const wallViewCovered = wallEnumeration !== null &&
+    strictWallViewCoverage(proof, records[0]?.traceEntry, wallEnumeration);
+  const wallUnitStrictFailure = wallUnitInvolved &&
+    (wallClaimScan.claims.length > 0 || !wallSingleStep || wallUncut ||
+     (wallEnumeration !== null && !wallViewCovered));
 
   if (hasArithmeticText(textAudit)) {
     flags.push('arithmetic-text');
@@ -1424,8 +1867,41 @@ function auditProof(input, result) {
       flags: uniq([...flags, 'definite-reject']),
     });
   }
-  if(selection.direct&&records.length===1&&records[0].name==='wall-unit'&&
-      WallEnumeration.inspect(proof,records[0].traceEntry.before,records[0].step)){
+  if (wallUnitInvolved &&
+      (operatorAudit.implicationOps.length || operatorAudit.attentionOps.length)) {
+    const parts = [];
+    if (operatorAudit.implicationOps.length) {
+      parts.push(`使用蕴含中间结论或蕴含算子 ${uniq(operatorAudit.implicationOps).join('、')}`);
+    }
+    if (operatorAudit.attentionOps.length) {
+      parts.push(`引入高观察负担算子 ${uniq(operatorAudit.attentionOps).join('、')}`);
+    }
+    return finish({
+      ...common,
+      reason: `${parts.join('；')}；“简单直接”仍有一项未满足。`,
+      needsHumanReview: false,
+      classification: Classification.IMPLICATION_ATTENTION_UNMET,
+      flags: uniq([...flags, 'definite-reject']),
+    });
+  }
+  if (wallUnitStrictFailure) {
+    const reason = wallUncut
+      ? '该证明的 [W] wall-unit 步骤至少有一条线索环没有已知空或棋盘外切口，不能把未切环当线性弧，也不能仅按 wall-unit 算子名放行。'
+      : wallEnumeration !== null && !wallViewCovered
+        ? '该 [W] wall-unit 证明的 WallEnumeration View 未完整覆盖原始证明、公共 trace、结论与证据；不能按算子名放行。'
+      : wallClaimScan.claims.length
+        ? '该 [W] wall-unit 证明带有未纳入紧凑模式的 claims，或未满足严格单步原始证明/公共 trace/根步骤/选中覆盖要求；需单个 agent 审核。'
+        : '该 [W] wall-unit 证明未满足严格单步原始证明/公共 trace/根步骤/选中覆盖要求；需单个 agent 审核。';
+    return finish({
+      ...common,
+      reason,
+      needsHumanReview: true,
+      classification: Classification.UNREVIEWED,
+      flags: uniq([...flags, 'compact-w-wall-strict-shape-required', 'human-review-required']),
+    });
+  }
+  if (wallEnumeration && wallEnumeration.mode !== 'compact-window-min-gap' &&
+      wallViewCovered && unmet.size === 0) {
     return finish({...common,classification:Classification.SMALL_ENUMERATION_CANDIDATE,
       needsHumanReview:true,flags:uniq([...flags,'explicit-small-enumeration','human-review-required']),
       reason:'卡面完整列出至多四种起始雷位，以及每种对应的全部另一线索雷位；单独记为少量枚举候选，仍需人工审核。'});
@@ -1489,6 +1965,26 @@ function auditProof(input, result) {
       needsHumanReview: false,
       classification: Classification.IMPLICATION_ATTENTION_UNMET,
       flags: uniq([...flags, 'definite-reject']),
+    });
+  }
+
+  if (wallEnumeration && wallEnumeration.mode === 'compact-window-min-gap') {
+    if (unmet.size === 0 &&
+        strictCompactWallCandidate(proof, trace, selection, records, wallEnumeration)) {
+      return finish({
+        ...common,
+        classification: Classification.SMALL_ENUMERATION_CANDIDATE,
+        needsHumanReview: true,
+        flags: uniq([...flags, 'explicit-small-enumeration', 'human-review-required']),
+        reason: '卡面完整列出至多四个锚窗口、每条可用弧上的全部互异长度次序与固定雷空原因，以及至多四个完整方案；单独记为少量枚举候选，仍需人工审核。',
+      });
+    }
+    return finish({
+      ...common,
+      reason: '卡面属于紧凑 W 最小间距枚举，但原始证明、公共回放 trace、根步骤、完整结论或选中覆盖未满足严格单步要求；需单个 agent 审核。',
+      needsHumanReview: true,
+      classification: Classification.UNREVIEWED,
+      flags: uniq([...flags, 'compact-w-wall-strict-shape-required', 'human-review-required']),
     });
   }
 

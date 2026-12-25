@@ -2783,6 +2783,7 @@ const {xs,ps,reason} = best;
     const hasLocalCover = proof.root.steps.some(s => s.kind === 'mine-fact' && s.rule.type === 'cover');
     const smallEnumeration=direct&&proof.wall&&proof.root.steps.length===1&&
       WallEnumeration.inspect(proof,facts,proof.root.steps[0]);
+    const compactEnumeration = smallEnumeration?.mode === 'compact-window-min-gap';
     const modeText = direct ? (smallEnumeration?'下面逐一核对少量完整雷位。':hasCaseAnalysis ? '下面用分类讨论直接证明。' : hasLocalCover ? '下面分步推导。' : '下面直接证明。')
       : '下面用反证法证明。';
     const legendTail = smallEnumeration
@@ -2806,7 +2807,8 @@ const {xs,ps,reason} = best;
       : onlyMineFacts ? '步骤图中，白框标出本步用到的线索，编号紫框标出用到的 2×2 方块；各步的同一字母代表同一格。'
       : onlyWeighted ? '步骤图中，白框标出本步用到的线索。' +
         (proof.root.steps.some(isParityStep) ? '各步的同一字母代表同一格。' : '')
-      : `${legendTail}若有字母，按本步图中的标记读；算式中有雷为 1，无雷为 0。`;
+      : compactEnumeration ? legendTail
+        : `${legendTail}若有字母，按本步图中的标记读；算式中有雷为 1，无雷为 0。`;
     const regionGuide = hasRegionFormulas
       ? `算式里的色区只对应本步盘面，表示该区的雷数${proof.multi ? '；加权时按点计' : ''}。需要时可展开「逐格算式」。` : '';
     const branchGuide=proof.root.steps.some(s=>['wall-layout-cases','wall-flag-relay-cases','wall-position-cases'].includes(s.rule?.type))
@@ -2832,6 +2834,14 @@ const {xs,ps,reason} = best;
   function renderProofText(proof, input) {
     if (proof && Object.prototype.hasOwnProperty.call(proof, 'version') && proof.version !== 1) {
       return AlgebraView.renderUnifiedProofText(proof, input);
+    }
+    if (proof && proof.wall === true && proof.mode === 'direct' &&
+        proof.root?.steps?.length === 1 &&
+        proof.root.steps[0]?.kind === 'derive' &&
+        proof.root.steps[0]?.rule?.type === 'wall-unit') {
+      const compact = WallEnumeration.render(
+        proof, proof.facts, { ...proof.root.steps[0], kind: 'derive' }, { first: 1 });
+      if (compact?.analysis?.mode === 'compact-window-min-gap') return compact.text;
     }
     const noNeighbor=readableNoMineNeighbor(proof);
     if(noNeighbor)return noNeighbor.text;

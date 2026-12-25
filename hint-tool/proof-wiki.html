@@ -224,6 +224,7 @@
     <a href="#s-degree-safe"><small>[S]</small>　两个雷邻旁的其余格为空</a>
     <a href="#s-only-partner"><small>[S]</small>　唯一的正交搭档是雷</a>
     <a href="#connected-small-region-empty"><small>[S]/[C]</small>　雷连成一片时，小片放不下全部雷</a>
+    <a href="#w-exact-gap-single-arc"><small>[W]</small>　雷段恰好排满时，雷位由段长次序确定</a>
     <a href="#x-cross-line"><small>[X]</small>　十字线上的全空、全雷与共有格</a>
     <a href="#x-quota-fill"><small>[X]</small>　三组的雷已够全盘所需，组外 O 为空</a>
     <a href="#outside-checkerboard"><small>01</small>　2×2 不能雷空交错</a>
@@ -2576,6 +2577,75 @@
       <p>这面旗至少要挨着一颗正交雷邻。上边、左边都没有格子，下邻已知为空，因此只能由右邻接上，<strong>右上角的蓝格是雷</strong>。</p>
       <p class="rule">一般地，一颗已知雷还没有已知正交雷邻，盘内正交邻格中只剩一个未定格，其余都为空时，这个唯一候选是雷。前一步已经推出的空格也能作为这里的已知空格。</p>
     </article>
+<style>
+  .w-exact-gap-wiki .mini-board span { min-width: 2.65em; }
+  .w-exact-gap-wiki .ps-known { background: #eef0e7; color: #334155; }
+  .w-exact-gap-wiki .ps-clue { background: #fff; box-shadow: inset 0 0 0 2px #956018; color: #573c1c; }
+  .w-exact-gap-wiki .ps-arc { background: #cfe2f3 !important; color: #163d5c; }
+  .w-exact-gap-wiki .ps-mine { background: #f4e4be !important; box-shadow: inset 0 0 0 3px #574524; color: #3b2a12; }
+  .w-exact-gap-wiki .ps-empty { background: #e8f3e4 !important; box-shadow: inset 0 0 0 3px #175944; color: #123f28; }
+</style>
+<article id="w-exact-gap-single-arc" aria-labelledby="w-exact-gap-single-arc-title" class="w-exact-gap-wiki">
+  <div class="kicker">[W] 数墙</div>
+  <h2 id="w-exact-gap-single-arc-title">雷段恰好排满时，雷位由段长次序确定</h2>
+  <p class="lead">在 [W] 中，每个数字表示它周围八格围成的环上有哪些连续雷段。例如「1 3」表示环上有一段连续 1 格雷和一段连续 3 格雷；相邻两段雷之间至少要隔 1 格空。盘外没有格子，按空位算。</p>
+
+  <p>已经翻开的空格和棋盘外的位置都不能放雷，它们会把环截断，下面叫作切口。切口之间的未知格如果沿环依次相邻，就形成一串相邻格；这一串格的两端都顶着切口，连续的雷不能跨过切口跳到另一串里。</p>
+
+  <p>下面是一张完整的三乘三小盘。中心的线索读数是「1 3」。上排三个已知空格把中心周围的八格环截断。环上只剩右中、右下、下中、左下、左中五个还没翻开的格，它们沿环依次相邻，连成唯一一串相邻格。</p>
+
+  <p><strong>问题：这串五格相邻格里的雷能怎么排？「1 3」一共有哪些可能？</strong></p>
+
+  <figure class="figure">
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:20px">
+      <div><p><strong>推理前</strong></p>
+        <div class="mini-board" style="--n:3" role="img"
+          aria-label="三乘三盘。上排三格都是已知空格，中心线索是 1 3。右中、右下、下中、左下、左中五格都是未知问号，且沿环连成一串相邻格。">
+          <span class="ps-known">空</span><span class="ps-known">空</span><span class="ps-known">空</span>
+          <span class="ps-arc">?</span><span class="ps-clue">1 3</span><span class="ps-arc">?</span>
+          <span class="ps-arc">?</span><span class="ps-arc">?</span><span class="ps-arc">?</span>
+        </div>
+      </div>
+      <div><p><strong>第 1 种：先 1 后 3</strong></p>
+        <div class="mini-board" style="--n:3" role="img"
+          aria-label="相同三乘三盘。上排仍是三个已知空格。从右中沿下方到左中五格依次是雷、空、雷、雷、雷。">
+          <span class="ps-known">空</span><span class="ps-known">空</span><span class="ps-known">空</span>
+          <span class="ps-mine">雷</span><span class="ps-clue">1 3</span><span class="ps-mine">雷</span>
+          <span class="ps-mine">雷</span><span class="ps-mine">雷</span><span class="ps-empty">空</span>
+        </div>
+      </div>
+      <div><p><strong>第 2 种：先 3 后 1</strong></p>
+        <div class="mini-board" style="--n:3" role="img"
+          aria-label="相同三乘三盘。上排仍是三个已知空格。从右中沿下方到左中五格依次是雷、雷、雷、空、雷。">
+          <span class="ps-known">空</span><span class="ps-known">空</span><span class="ps-known">空</span>
+          <span class="ps-mine">雷</span><span class="ps-clue">1 3</span><span class="ps-mine">雷</span>
+          <span class="ps-empty">空</span><span class="ps-mine">雷</span><span class="ps-mine">雷</span>
+        </div>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#eef0e7;border-color:#718075" aria-hidden="true"></i>已知空格（切口）</span>
+      <span><i style="background:#cfe2f3;border-color:#718075" aria-hidden="true"></i>未定格</span>
+      <span><i style="background:#f4e4be;border-color:#574524" aria-hidden="true"></i>雷</span>
+      <span><i style="background:#e8f3e4;border-color:#175944" aria-hidden="true"></i>空</span>
+    </div>
+    <figcaption>上排三个已知空格把环切开，五个未知格只剩一串相邻格。沿这串格从右中经下方到左中依次看，两种排法分别是「雷、空、雷、雷、雷」和「雷、雷、雷、空、雷」。两种排法都占满这串五格，只有段长次序交换。</figcaption>
+  </figure>
+
+  <p>先数最少需要多少格。「1 3」有一段 1 格雷和一段 3 格雷，两段雷共占 4 格；相邻两段雷之间还至少要隔 1 格空，所以最少需要 5 格。图中这串相邻格恰好只有 5 格，一格不多也一格不少。</p>
+
+  <p>如果这串格的前端或后端再留空，或者两段之间多留一格空，总格数就会超过 5 格，这串格放不下。因此这里没有前端空、后端空，也没有多余空：两段之间的那一格空只能恰好留 1 格，其余格全被两段雷占满。</p>
+
+  <p>于是沿这串相邻格从一端走到另一端，只需要决定先排 1 格段还是先排 3 格段。先排 1 格段时，接着必是 1 格空，再排 3 格段；先排 3 格段时，接着必是 1 格空，再排 1 格段。这两种次序分别唯一确定整串五格相邻格的雷空，没有位移、跳格或第三种位置。</p>
+
+  <p>反过来，每个互不相同的段长次序都能按上面的办法排满整串相邻格：第一段从这串格的一端开始，段与段之间只留一格空，最后一段恰好在另一端结束。因此，当一串相邻格的长度恰好等于「所有雷段长度之和加上段间所需的一格空」时，每一种排法都一一对应一个段长次序。</p>
+
+  <p>段数和每段长度都可以改变。若读数是「2 2」，两段各 2 格，中间隔 1 格空，最少需要 5 格，排法只有「雷、雷、空、雷、雷」一种。把前一段和后一段交换，得到的仍是同一组雷位，不能算成第二种排法。若读数是三段或更多，同样只计算互不相同的段长次序；同长段互换不产生新的雷位。</p>
+
+  <p>上面的结论依赖「切开后只剩一串相邻格」。若已知空格或棋盘外位置把环切成多串，各段可以分散到不同串上，最少格数要按各串分别核对；若环上完全没有切口，整圈首尾相接，也没有哪一格是这串格的前端或后端。两种情况都不能直接套用这里的首尾排满结论。</p>
+
+  <p class="rule">一般地，在 [W] 线索周围的八格环上，已知空格和盘外位置是切口。若切开后只剩一串由未知格连成的相邻格，线索读出的各段雷长之和，再加上相邻雷段之间各一格空，恰好等于这串相邻格的格数，则每一种排法都必须把整串排满：没有前端空、后端空，也没有段间多余空，相邻雷段之间恰隔一格空。排法由沿这串格的段长次序完全决定；多段、各段长和这串格的长度均可改变，同长段互换不产生新排法。切口位置、棋盘大小和目标格位置也都可以改变。</p>
+</article>
     <article id="x-cross-line" class="x-cross-wiki" aria-labelledby="x-cross-title">
   <div class="kicker">[X] 十字线</div>
   <h2 id="x-cross-title">十字线上的全空、全雷与共有格</h2>
