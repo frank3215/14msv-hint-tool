@@ -22,10 +22,12 @@
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
-    module.exports = factory(require('./proof_core.js'), require('./proof_view.js'));
+    module.exports = factory(require('./proof_core.js'), require('./proof_view.js'),
+      require('./proof_cross_count_view.js'));
   else
-    root.HintProofXOverlapTightView = factory(root.HintProofCore, root.HintProofView);
-})(typeof self !== 'undefined' ? self : this, function (Core, View) {
+    root.HintProofXOverlapTightView = factory(root.HintProofCore, root.HintProofView,
+      root.HintProofCrossCountView);
+})(typeof self !== 'undefined' ? self : this, function (Core, View, CrossCountView) {
   'use strict';
 
   const { UNK, SAFE, MINE } = Core;
@@ -87,11 +89,100 @@
     return sourceCardCount(info.sources.length) + (info.sources.length > 3 ? 1 : 0) + 3;
   }
 
+  function analyzeUniqueSourceChain(proof, entries) {
+    if (!proof || proof.version !== 2 || proof.cross !== true || proof.reach !== 2 ||
+        proof.target?.value !== SAFE || proof.total != null)
+      return null;
+    if (['multi', 'liar', 'wall', 'cancellation', 'domino', 'p', 'e', 'snake',
+      'balance', 'conn', 'outside', 'quad', 'triple'].some(key => proof[key] === true))
+      return null;
+    if (entries.length !== 4 || !Array.isArray(proof.clues) || proof.clues.length !== 2)
+      return null;
+    const [e1, e2, e3, e4] = entries;
+    if (e1.step?.kind !== 'operator' || e1.step.op !== 'x.count-source' ||
+        e2.step?.kind !== 'operator' || e2.step.op !== 'x.count-source' ||
+        e3.step?.kind !== 'bound' || e3.step.rule?.type !== 'remainder' ||
+        e4.step?.kind !== 'operator' || e4.step.op !== 'bool.unique-intersection')
+      return null;
+    if (!CrossCountView || typeof CrossCountView.inspect !== 'function' ||
+        typeof CrossCountView.card !== 'function')
+      fail('X 来源卡面接口不可用');
+    const first = CrossCountView.inspect(proof, e1);
+    const second = CrossCountView.inspect(proof, e2);
+    if (!first || !second || first.need !== 1 || second.need <= 1) return null;
+    const cells1 = sorted(first.cells), cells2 = sorted(second.cells);
+    const shared = sorted(cells1.filter(cell => cells2.includes(cell)));
+    const exclusive1 = sorted(cells1.filter(cell => !cells2.includes(cell)));
+    const exclusive2 = sorted(cells2.filter(cell => !cells1.includes(cell)));
+    const boundValue = second.need - first.need;
+    if (!shared.length || !exclusive1.length || !exclusive2.length ||
+        boundValue <= 0 || exclusive2.length !== boundValue) return null;
+    const bound = e3.step;
+    if (!bound.bound || bound.bound.side !== 'min' ||
+        bound.bound.value !== boundValue ||
+        !same(sorted(bound.bound.cells), exclusive2) ||
+        !Array.isArray(bound.conclusions) ||
+        bound.conclusions.length !== exclusive2.length ||
+        bound.conclusions.some((item, index) =>
+          item?.cell !== exclusive2[index] || item?.val !== MINE)) return null;
+    const unique = e4.step;
+    const prem = unique.premises || [];
+    if (unique.args?.val !== 1 || prem.length !== 2 ||
+        prem[0].kind !== 'prop' || prem[0].scope !== 'root' ||
+        prem[0].id !== first.claim.id ||
+        prem[1].kind !== 'prop' || prem[1].scope !== 'root' ||
+        prem[1].id !== second.claim.id) return null;
+    const claims = (unique.claims || []).map(claim => ({
+      id: claim.id, cell: claim.prop.body.cell, val: claim.prop.body.val,
+    }));
+    if (claims.length !== exclusive1.length ||
+        claims.some((item, index) =>
+          item.cell !== exclusive1[index] || item.val !== SAFE) ||
+        !claims.some(item => item.cell === proof.target.cell &&
+          item.val === SAFE)) return null;
+    const n = proof.N * proof.N;
+    const before = entries.map(entry => valuesOf(entry.before));
+    const after = entries.map(entry => valuesOf(entry.after));
+    if (before.some(state => !validState(state, n)) ||
+        after.some(state => !validState(state, n))) return null;
+    if (!same(after[0], before[0]) || !same(after[1], before[1]) ||
+        !same(before[1], after[0]) || !same(before[2], after[1]) ||
+        !same(before[3], after[2])) return null;
+    const expectedThird = before[2].slice();
+    for (const cell of exclusive2) expectedThird[cell] = MINE;
+    if (!same(after[2], expectedThird)) return null;
+    if (!exclusive2.every(cell => before[3][cell] === MINE)) return null;
+    const reads4 = e4.reads;
+    if (!Array.isArray(reads4) || !exclusive2.every(cell =>
+        reads4.some(read => read?.cell === cell && read?.val === MINE))) return null;
+    const expectedFourth = before[3].slice();
+    for (const item of claims) expectedFourth[item.cell] = item.val;
+    if (!same(after[3], expectedFourth)) return null;
+    return {
+      kind: 'x-unique-source-chain',
+      N: proof.N, n, target: proof.target.cell,
+      sources: [first, second], sourceEntries: [e1, e2],
+      first, second, cells1, cells2, shared, exclusive1, exclusive2,
+      boundEntry: e3, boundStep: bound, boundValue,
+      uniqueEntry: e4, uniqueStep: unique, claims,
+      before: {
+        first: before[0].slice(), second: before[1].slice(),
+        third: before[2].slice(), fourth: before[3].slice(),
+      },
+      after: {
+        first: after[0].slice(), second: after[1].slice(),
+        third: after[2].slice(), fourth: after[3].slice(),
+      },
+    };
+  }
+
   function analyze(proof, traceOrEntries) {
     const entries = Array.isArray(traceOrEntries)
       ? traceOrEntries
       : Array.isArray(traceOrEntries?.steps) ? traceOrEntries.steps : [];
     if (!entries.length) return null;
+    const chain = analyzeUniqueSourceChain(proof, entries);
+    if (chain) return chain;
     if (!proof || proof.version !== 2 || proof.cross !== true || proof.target?.value !== SAFE)
       return null;
     if (proof.mode !== 'direct' || proof.root?.direct !== true ||
@@ -658,10 +749,167 @@
       if (finalCard.after[cell] !== SAFE) fail('最后一张卡没有把重叠组推为空');
   }
 
+  function uniqueSourceCards(proof, info, writer) {
+    const sourceCards = info.sourceEntries.map((entry, index) => {
+      const built = CrossCountView.card(proof, entry, { number: index + 1, writer });
+      if (!built?.card) fail('X 来源步骤无法生成来源图卡');
+      const card = built.card;
+      card.before = info.before[index === 0 ? 'first' : 'second'].slice();
+      card.scope = 'root';
+      card.role = 'derive';
+      card.recordIndices = [index];
+      return card;
+    });
+    const boundBefore = info.before.third.slice();
+    const boundConclusions = info.boundStep.conclusions
+      .map(item => ({ cell: item.cell, val: item.val }));
+    const boundCard = writer.card({
+      number: 3,
+      before: boundBefore,
+      conclusions: boundConclusions,
+      css: 'punified-card px-unique-intersection',
+      describe: api => {
+        const firstGroup = api.group(info.cells1);
+        const secondGroup = api.group(info.cells2);
+        const sharedGroup = api.group(info.shared);
+        const exclusiveGroup = api.group(info.exclusive2);
+        const letters = info.exclusive2.map(cell => api.letter(cell));
+        const title = info.exclusive2.length === 1
+          ? `${letters[0]}是雷`
+          : `${letters.join('、')}全是雷`;
+        const clue1 = api.clue(info.first.clue.cell);
+        const clue2 = api.clue(info.second.clue.cell);
+        return {
+          title,
+          text: [
+            `由${clue1}，${firstGroup}里恰有 ${info.first.need} 颗雷。`,
+            `由${clue2}，${secondGroup}里恰有 ${info.second.need} 颗雷。`,
+            `第一组只有 ${info.first.need} 颗雷，所以两组共有的${sharedGroup}里至多有 ${info.first.need} 颗雷。`,
+            `第二组除了共有格，只有${exclusiveGroup}这 ${info.exclusive2.length} 格；第二组还要放 ${info.second.need} 颗雷，共有格至多占 ${info.first.need} 颗，所以${exclusiveGroup}至少有 ${info.boundValue} 颗雷。`,
+            `${exclusiveGroup}一共只有 ${info.exclusive2.length} 格，每格最多放一颗雷，所以${exclusiveGroup}全是雷。`,
+          ],
+        };
+      },
+    });
+    boundCard.before = boundBefore.slice();
+    boundCard.scope = 'root';
+    boundCard.role = 'derive';
+    boundCard.recordIndices = [2];
+
+    const uniqueBefore = info.before.fourth.slice();
+    const uniqueConclusions = info.claims
+      .map(item => ({ cell: item.cell, val: item.val }));
+    const uniqueCard = writer.card({
+      number: 4,
+      before: uniqueBefore,
+      conclusions: uniqueConclusions,
+      css: 'punified-card px-unique-intersection',
+      describe: api => {
+        const firstGroup = api.group(info.cells1);
+        const secondGroup = api.group(info.cells2);
+        const sharedGroup = api.group(info.shared);
+        const exclusiveGroup = api.group(info.exclusive2);
+        const safeGroup = api.group(info.exclusive1);
+        const letters = info.claims.map(item => api.letter(item.cell));
+        const title = info.claims.length === 1
+          ? `${letters[0]}为空`
+          : `${letters.join('、')}全为空`;
+        const clue1 = api.clue(info.first.clue.cell);
+        const clue2 = api.clue(info.second.clue.cell);
+        const targetLetter = api.letter(proof.target.cell);
+        const sharedMines = info.second.need - info.exclusive2.length;
+        return {
+          title,
+          text: [
+            `前一张卡已经说明，第二组独有的这 ${info.exclusive2.length} 格全是雷；它们在本图标作${exclusiveGroup}。`,
+            `由${clue1}，${firstGroup}里恰有 ${info.first.need} 颗雷。`,
+            `由${clue2}，${secondGroup}里恰有 ${info.second.need} 颗雷；${exclusiveGroup}已经占了 ${info.exclusive2.length} 颗，所以共有的${sharedGroup}里恰有 ${sharedMines} 颗雷。`,
+            `第一组只有 ${info.first.need} 颗雷，而这 ${info.first.need} 颗雷已经全在共有的${sharedGroup}里，所以第一组剩下的${safeGroup}不能有雷。`,
+            `因此${safeGroup}全为空，目标${targetLetter}也在其中。`,
+          ],
+        };
+      },
+    });
+    uniqueCard.before = uniqueBefore.slice();
+    uniqueCard.scope = 'root';
+    uniqueCard.role = 'derive';
+    uniqueCard.recordIndices = [3];
+    return [...sourceCards, boundCard, uniqueCard];
+  }
+
+  function assertUniqueSourceCards(proof, info, cards) {
+    if (cards.length !== 4) fail('X 唯一交集链应得到 4 张事实卡');
+    const keys = ['first', 'second', 'third', 'fourth'];
+    for (let index = 0; index < cards.length; index++) {
+      const card = cards[index];
+      if (!card || card.scope !== 'root' || card.role !== 'derive' ||
+          !same(card.recordIndices, [index]) ||
+          !same(card.before, info.before[keys[index]]) ||
+          !same(card.after, info.after[keys[index]]))
+        fail('X 唯一交集卡片的步骤、前后状态或记录索引不符');
+      const text = plain(card.title + ' ' + card.text);
+      if (/(假设|反证|分类讨论|枚举|矛盾|名额|容量|份雷|=|≤|≥|\+|−)/.test(text))
+        fail('X 唯一交集图卡只能使用朴素的雷、空语言：' + text);
+      if (/undefined|NaN|\u0001|\u0002/.test(text))
+        fail('X 唯一交集图卡留有未替换标记');
+      if (/(?:\(\s*\d+\s*[,，]\s*\d+\s*\)|第\s*\d+\s*[行列])/.test(text))
+        fail('X 唯一交集图卡不得出现坐标');
+    }
+    const clues = [info.first.clue.cell, info.second.clue.cell];
+    for (const card of cards.slice(0, 2))
+      if (!clues.some(cell => card.references.clues.includes(cell)))
+        fail('X 来源卡没有用线索序号标出 X 线索');
+    const boundCard = cards[2], uniqueCard = cards[3];
+    if (!same(sorted(boundCard.opts.newCells || []), info.exclusive2) ||
+        !info.exclusive2.every(cell => boundCard.after[cell] === MINE) ||
+        !clues.every(cell => boundCard.references.clues.includes(cell)))
+      fail('X 余量图卡没有完整覆盖全部独有格为雷的结论');
+    const boundLetters = info.exclusive2.map(cell => boundCard.opts.letters.get(cell));
+    const boundTitle = info.exclusive2.length === 1
+      ? `${boundLetters[0]}是雷`
+      : `${boundLetters.join('、')}全是雷`;
+    if (plain(boundCard.title) !== boundTitle)
+      fail('X 余量图卡标题必须直接写全部雷结论');
+    const uniqueCells = info.claims.map(item => item.cell);
+    if (!same(sorted(uniqueCard.opts.newCells || []),
+        sorted(uniqueCells)) ||
+        !info.claims.every(item => uniqueCard.after[item.cell] === SAFE) ||
+        !clues.every(cell => uniqueCard.references.clues.includes(cell)) ||
+        !uniqueCard.opts.letters.has(proof.target.cell))
+      fail('X 唯一交集图卡没有完整覆盖全部空格结论与目标');
+    const uniqueLetters = uniqueCells.map(cell => uniqueCard.opts.letters.get(cell));
+    const uniqueTitle = uniqueCells.length === 1
+      ? `${uniqueLetters[0]}为空`
+      : `${uniqueLetters.join('、')}全为空`;
+    if (plain(uniqueCard.title) !== uniqueTitle)
+      fail('X 唯一交集图卡标题必须直接写全部空结论');
+    const uniqueText = plain(uniqueCard.text);
+    const uniqueExclusiveColors = new Set(info.exclusive2.map(cell =>
+      uniqueCard.opts.regionColors.get(cell)));
+    if (!uniqueText.includes(`前一张卡已经说明，第二组独有的这 ${info.exclusive2.length} 格全是雷；它们在本图标作`) ||
+        uniqueExclusiveColors.size !== 1 || uniqueExclusiveColors.has(undefined) ||
+        !info.exclusive2.every(cell => uniqueCard.opts.regionColors.has(cell)))
+      fail('X 唯一交集图卡没有把前一张卡的独有雷组与当前图区域对应');
+    const declared = new Set([...info.cells1, ...info.cells2]);
+    for (const card of cards.slice(2))
+      for (const cell of card.opts.regionColors.keys())
+        if (!declared.has(cell))
+          fail('X 唯一交集图卡涂出了未经本证书声明的格');
+  }
+
   function render(proof, traceOrEntries, options = {}) {
     const info = analyze(proof, traceOrEntries);
     if (!info) return null;
     const writer = options.writer || View.createProofWriter(proof);
+    if (info.kind === 'x-unique-source-chain') {
+      const cards = uniqueSourceCards(proof, info, writer);
+      assertUniqueSourceCards(proof, info, cards);
+      return {
+        writer, info, cards,
+        html: writer.html(proof, cards, options.assumedCells || []),
+        text: writer.text(cards),
+      };
+    }
     const cards = cardList(proof, info, writer);
     assertCards(proof, info, cards);
     return {

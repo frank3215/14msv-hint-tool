@@ -1,0 +1,36 @@
+{
+  "name": "promoted",
+  "input": {
+    "N": 6,
+    "rows": [
+      "......",
+      "..1...",
+      "...7..",
+      "......",
+      "......",
+      "......"
+    ],
+    "target": {
+      "cell": 2,
+      "value": 0
+    },
+    "evidence": [
+      {
+        "kind": "clue",
+        "cell": 8,
+        "value": 1,
+        "cross": true,
+        "reach": 2
+      },
+      {
+        "kind": "clue",
+        "cell": 15,
+        "value": 7,
+        "cross": true,
+        "reach": 2
+      }
+    ],
+    "cross": true,
+    "reach": 2
+  }
+}
