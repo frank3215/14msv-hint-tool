@@ -44,10 +44,11 @@ const SnakeSeparatorChainView = require('./proof_snake_separator_chain_view.js')
 const PSegmentGroupsView = require('./proof_p_segment_groups_view.js');
 const CrossDisjointGroupsView = require('./proof_cross_disjoint_groups_view.js');
 const LiarSourceChainView = require('./proof_liar_source_chain_view.js');
+const BalanceSourceChainView = require('./proof_balance_source_chain_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 28;
+const CARD_METRIC_RENDERER_VERSION = 29;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -1121,11 +1122,21 @@ function auditProof(input, result) {
   }
   if(proof.mode==='direct'&&proof.balance===true&&
       records.every(record=>!record.traceEntry.children?.length)){
+    let shown=null;
     try{
-      const entries=records.map(record=>record.traceEntry);
-      const shown=BalanceDifferenceFillView.render(proof,trace)||BalanceEqualLineFloorView.render(proof,trace)||BalanceParityView.render(proof,trace)||BalanceLineFillView.render(proof,entries)||BalanceCountView.render(proof,entries);
-      if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
-    }catch(_){}
+      shown=BalanceSourceChainView.render(proof,trace);
+      const covered=shown?.cards.flatMap(card=>card.recordIndices);
+      if(shown?.cards.length&&covered.length===trace.steps.length&&
+          covered.every((index,i)=>index===trace.steps[i].index))
+        records.forEach(record=>readableRecords.add(record));
+    }catch(_){} // A failed/partial B View never grants an audit exception.
+    if(!shown?.cards.length){
+      try{
+        const entries=records.map(record=>record.traceEntry);
+        const legacy=BalanceDifferenceFillView.render(proof,trace)||BalanceEqualLineFloorView.render(proof,trace)||BalanceParityView.render(proof,trace)||BalanceLineFillView.render(proof,entries)||BalanceCountView.render(proof,entries);
+        if(legacy?.cards.length)records.forEach(record=>readableRecords.add(record));
+      }catch(_){}
+    }
   }
   if(proof.mode==='direct'&&proof.conn===true&&
       records.map(record=>record.name).join('|')==='source|remainder|remainder|count.conn-separator|count-fill'){
