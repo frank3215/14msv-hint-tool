@@ -49,7 +49,10 @@ const clue = (cell, value) => ({ cell, value });
   assert.ok(P.verifyProof(e2e.proof).ok);
   assert.deepEqual(e2e.proof.selection?.unmet || [], []);
   const t1 = P.renderProofText(e2e.proof), h1 = P.renderProofHtml(e2e.proof);
-  assert.ok(t1.includes('必为空') && h1.includes('必为空'));
+  for (const rendered of [t1, h1.replace(/<[^>]*>/g, '')]) {
+    assert.ok(rendered.includes('A为空'));
+    assert.ok(rendered.includes('都已知为空') && rendered.includes('雷搭档'));
+  }
   assert.ok(!/[\u0001\u0002]|undefined|NaN|未知推导规则/.test(t1 + h1));
 }
 

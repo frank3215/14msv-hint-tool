@@ -247,19 +247,82 @@ function checkRejections() {
   const originalSnapshot = State.snapshot(
     State.createState(originalCtx, originalCtx.facts));
 
-  // 1. Mixed known-mine/unknown segment is rejected conservatively.
-  const mixedBoard = structuredClone(original.board);
-  original.reject.change(mixedBoard);
-  const mixedCtx = context(mixedBoard);
-  const mixedSnapshot = State.snapshot(State.createState(mixedCtx, mixedCtx.facts));
-  assert.equal(Saturation.analyze(mixedCtx, mixedSnapshot, mixedCtx.clues[0]), null);
-  assert.equal(Saturation.check(mixedCtx, mixedSnapshot, {
+  // 1. Removing the old cut at cell 13 now forms one legal five-cell mixed
+  // segment. The production search must prove it and derive cell 13 is safe.
+  const expandedBoard = structuredClone(original.board);
+  expandedBoard.rows[2] = '.2..F';
+  const expandedCtx = context(expandedBoard);
+  const expandedSnapshot = State.snapshot(
+    State.createState(expandedCtx, expandedCtx.facts));
+  const expandedInfo = Saturation.analyze(
+    expandedCtx, expandedSnapshot, expandedCtx.clues[0]);
+  assert(expandedInfo?.saturated, '移除切口 13 后应形成合法五格混合段');
+  assert.equal(expandedInfo.fixedRuns.length, 0);
+  assert.equal(expandedInfo.arcs.length, 1);
+  assert.equal(expandedInfo.arcs[0].length, 5);
+  assert.equal(expandedInfo.arcs[0].mixed, true);
+  assert.deepEqual(expandedInfo.arcs[0].cells, [24, 23, 18, 13, 14]);
+  assert.deepEqual(expandedInfo.arcs[0].flagPositions, [5]);
+  assert.equal(expandedInfo.totalMax, 3);
+  assert.deepEqual(expandedInfo.claims, [
+    { cell: 13, val: 0 },
+    { cell: 18, val: 1 },
+    { cell: 23, val: 0 },
+    { cell: 24, val: 1 },
+  ]);
+  const expandedProof = publicProof(expandedCtx, expandedCtx.target);
+  assert.equal(expandedProof.checked.trace.steps[0].step.op, Saturation.OP);
+  assert.deepEqual(
+    expandedProof.checked.trace.steps[0].step.claims.map(claim => claim.prop.body),
+    expandedInfo.claims);
+  const expandedRendered = Cards.render(expandedCtx, expandedProof.checked.trace);
+  assert.equal(expandedRendered.cards.length, 2);
+  const expandedCard1 = expandedRendered.cards[0];
+  const expandedCard2 = expandedRendered.cards[1];
+  assert.equal(plain(expandedCard1.title), '蓝区必须形成 3 组雷');
+  assert.match(plain(expandedCard1.text), /最多形成 3 组雷/);
+  assert.equal(expandedCard2.after[13], 0);
+  const expandedMines = expandedInfo.claims.filter(claim => claim.val === 1)
+    .map(claim => expandedCard2.opts.letters.get(claim.cell));
+  const expandedSafes = expandedInfo.claims.filter(claim => claim.val === 0)
+    .map(claim => expandedCard2.opts.letters.get(claim.cell));
+  assert(expandedMines.every(Boolean) && expandedSafes.every(Boolean),
+    '扩大后的每个声明格都应有单格字母');
+  assert.equal(plain(expandedCard2.title), [
+    `${expandedMines.join('、')}是雷`,
+    `${expandedSafes.join('、')}为空`,
+  ].join('，'));
+  const expandedAudit = Audit.auditProof(
+    JSON.parse(JSON.stringify(expandedProof.input)), expandedProof.result);
+  assert.equal(expandedAudit.verified, true, expandedAudit.reason);
+  assert.equal(expandedAudit.classification, 'verified-simple-candidate');
+  assert.equal(expandedAudit.renderedCardCount, 2);
+
+  // 2. The fixture's new negative puts a flag at position 2 of the three-cell
+  // segment. The reading still equals the nominal maximum, but the flags make
+  // that maximum unreachable, so the operator must reject it.
+  const incompatibleBoard = structuredClone(original.board);
+  original.reject.change(incompatibleBoard);
+  const incompatibleCtx = context(incompatibleBoard);
+  const incompatibleSnapshot = State.snapshot(
+    State.createState(incompatibleCtx, incompatibleCtx.facts));
+  const incompatibleInfo = Saturation.analyze(
+    incompatibleCtx, incompatibleSnapshot, incompatibleCtx.clues[0]);
+  assert(incompatibleInfo, '不兼容旗位仍应保留可诊断的分析结果');
+  assert.equal(incompatibleInfo.readingAtMax, true);
+  assert.equal(incompatibleInfo.attainable, false);
+  assert.equal(incompatibleInfo.saturated, false);
+  assert.deepEqual(incompatibleInfo.claims, []);
+  assert.equal(incompatibleInfo.arcs.length, 1);
+  assert.deepEqual(incompatibleInfo.arcs[0].cells, [24, 23, 18]);
+  assert.deepEqual(incompatibleInfo.arcs[0].flagPositions, [2]);
+  assert.equal(Saturation.check(incompatibleCtx, incompatibleSnapshot, {
     step: originalStep,
     claims: originalStep.claims,
     premises: [],
   }), false);
 
-  // 2. Known groups plus unknown maxima exceed a weakened reading.
+  // 3. Known groups plus unknown maxima exceed a weakened reading.
   const weakRows = originalCtx.rows.slice();
   weakRows[3] = '....2';
   const weakCtx = context({
@@ -270,6 +333,8 @@ function checkRejections() {
   const weakSnapshot = State.snapshot(State.createState(weakCtx, weakCtx.facts));
   const weakInfo = Saturation.analyze(weakCtx, weakSnapshot, weakCtx.clues[0]);
   assert.equal(weakInfo.saturated, false);
+  assert.equal(weakInfo.readingAtMax, false);
+  assert.equal(weakInfo.attainable, true);
   assert.equal(weakInfo.totalMax, 3);
   assert.deepEqual(weakInfo.claims, []);
   assert.equal(Saturation.check(weakCtx, weakSnapshot, {
@@ -278,7 +343,7 @@ function checkRejections() {
     premises: [],
   }), false);
 
-  // 3. Even-length arcs consume their maximum but never yield a cell claim.
+  // 4. Even-length arcs consume their maximum but never yield a cell claim.
   const parity = require('./p5-8092-r2-next-promoted-parity');
   const parityCtx = context(parity.board);
   const paritySnapshot = State.snapshot(State.createState(parityCtx, parityCtx.facts));
@@ -301,7 +366,7 @@ function checkRejections() {
     }), false);
   }
 
-  // 4. A full known-mine ring has no two-ended closed segment. It is rejected
+  // 5. A full known-mine ring has no two-ended closed segment. It is rejected
   // rather than recorded as a fixed run.
   const fullRows = ['FFF', 'F1F', 'FFF'];
   const fullState = Array.from(Core.parseRows(3, fullRows));
@@ -317,7 +382,7 @@ function checkRejections() {
   assert.equal(fullInfo, null);
   assert.equal([...Saturation.generate(fullCtx, fullSnapshot)].length, 0);
 
-  // 4b. Known mines at slots 7 and 0 share the ring boundary and form one
+  // 5b. Known mines at slots 7 and 0 share the ring boundary and form one
   // fixed run, not two.
   const boundaryRows = ['F?.', 'F3.', '??.'];
   const boundaryState = Array.from(Core.parseRows(3, boundaryRows));
@@ -346,7 +411,7 @@ function checkRejections() {
     { cell: 8, val: 1 },
   ]);
 
-  // 5. Old no-flag single open arc still stays on wall2-odd-arc-fill.
+  // 6. Old no-flag single open arc still stays on wall2-odd-arc-fill.
   const single = {
     rows: ['...', '?2?', '???'],
     p: true,
@@ -363,7 +428,7 @@ function checkRejections() {
   const singleProof = publicProof(singleCtx, singleCtx.target).checked;
   assert.equal(singleProof.trace.steps[0].step.op, 'bool.wall2-odd-arc-fill');
 
-  // 6. Old r1 behavior stays on the same no-fixed-run branch.
+  // 7. Old r1 behavior stays on the same no-fixed-run branch.
   const legacy = [
     {
       rows: ['...11', '1.2..', '.2.2.', '....3', '1....'],
@@ -418,7 +483,8 @@ function main() {
       `arcs ${checked.info.arcs.length} / 上限 ${checked.info.totalMax} · 2 卡`);
   }
   checkRejections();
-  console.log('PASS 拒绝混合段、弱读数、偶数弧逐格断言；旧无旗与单弧分支保持' +
+  console.log('PASS 旧切口移除已合法扩大并公共重放；不兼容旗位与弱读数仍拒绝，' +
+    '偶数弧逐格断言、旧无旗与单弧分支保持' +
     (frozen ? '；冻结第 3 行已精确核对' : '；未找到冻结文件，跳过外部核对'));
 }
 

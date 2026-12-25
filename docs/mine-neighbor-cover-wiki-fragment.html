@@ -1,0 +1,64 @@
+<!--
+  [S]/[D] mine-neighbor-cover Wiki fragment.
+  Add <a href="#mine-neighbor-cover"> to the visible Wiki table of contents,
+  then place the article inside the Wiki main content area.
+-->
+<nav aria-label="邻雷覆盖目录项">
+  <a href="#mine-neighbor-cover"><small>[S]/[D]</small>　不能与任何正交邻格同时为雷的格为空</a>
+</nav>
+<style>
+  .mnc-wiki .mnc-panels{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:1.4em;margin:.8em 0}
+  .mnc-wiki .mnc-panel{margin:0;text-align:center}
+  .mnc-wiki .mnc-panel p{margin:.25em 0 .45em;font-weight:650}
+  .mnc-wiki .mini-board span{min-width:2.65em;background:#f4f6f8}
+  .mnc-wiki .mnc-safe{background:#eef0e7!important;color:#334155}
+  .mnc-wiki .mnc-clue{background:#fff!important;box-shadow:inset 0 0 0 2px #718075;color:#24342c}
+  .mnc-wiki .mnc-unknown{background:#d7e7f4!important;color:#1d4663}
+  .mnc-wiki .mnc-mine{background:#574524!important;color:#fff}
+  .mnc-wiki .mnc-central{box-shadow:inset 0 0 0 3px #1f7a55}
+  .mnc-wiki .mnc-pair{box-shadow:inset 0 0 0 3px #e0a52b}
+  .mnc-wiki .mnc-target{background:#fff!important;box-shadow:inset 0 0 0 3px #1f7a55;color:#163f2e}
+  .mnc-wiki .mnc-derived{background:#e0f1e2!important;box-shadow:inset 0 0 0 3px #176b45;color:#123f28}
+  .mnc-wiki .mnc-blue{background:#cfe3fb!important;box-shadow:inset 0 0 0 2px #4779ac;color:#163d5c}
+  .mnc-wiki .mnc-orange{background:#ffe1bd!important;box-shadow:inset 0 0 0 2px #ad681e;color:#603a0e}
+  .mnc-wiki .mnc-rule-table{margin:1em auto;border-collapse:collapse;min-width:min(100%,30em)}
+  .mnc-wiki .mnc-rule-table th,.mnc-wiki .mnc-rule-table td{border:1px solid #c8d2cb;padding:.45em .7em;text-align:left}
+  .mnc-wiki .mnc-rule-table th{background:#edf3ed}
+  .mnc-wiki .mnc-note{padding:.55em .8em;background:#f2f6f1;border-left:3px solid #51775d}
+</style>
+<article id="mine-neighbor-cover" aria-labelledby="mine-neighbor-cover-title" class="mnc-wiki">
+  <div class="kicker">[D]/[S] · 正交雷邻</div>
+  <h2 id="mine-neighbor-cover-title">不能与任何正交邻格同时为雷的格为空</h2>
+  <p>[D] 多米诺要求每颗雷在上下左右恰有一颗雷；[S] 蛇要求每颗雷在上下左右有一颗或两颗雷。斜着相邻不算。下面的推理只用它们共有的一点：<strong>每颗雷至少有一个正交雷邻</strong>。</p>
+  <p>两处数字都是普通的 1，表示周围八格恰有一颗雷。问号均未定，中央 A 也未定。<strong>A 能不能是雷？</strong></p>
+  <figure class="figure">
+    <div class="mnc-panels">
+      <figure class="mnc-panel">
+        <p>推理前</p>
+        <div class="mini-board" style="--n:3" role="img" aria-label="三乘三小盘。左上和右下为数字1，中央A未知；A的上、左邻为蓝色问号，右、下邻为橙色问号，另外两角也为问号。">
+          <span class="mnc-clue">1</span><span class="mnc-blue">?</span><span class="mnc-unknown">?</span>
+          <span class="mnc-blue">?</span><span class="mnc-target">A</span><span class="mnc-orange">?</span>
+          <span class="mnc-unknown">?</span><span class="mnc-orange">?</span><span class="mnc-clue">1</span>
+        </div>
+      </figure>
+      <figure class="mnc-panel">
+        <p>推出后</p>
+        <div class="mini-board" style="--n:3" role="img" aria-label="同一小盘，只有中央格由A变为空；其余问号和数字保持不变。">
+          <span class="mnc-clue">1</span><span class="mnc-blue">?</span><span class="mnc-unknown">?</span>
+          <span class="mnc-blue">?</span><span class="mnc-derived">空</span><span class="mnc-orange">?</span>
+          <span class="mnc-unknown">?</span><span class="mnc-orange">?</span><span class="mnc-clue">1</span>
+        </div>
+      </figure>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#cfe3fb;border-color:#4779ac"></i>上、左两邻</span>
+      <span><i style="background:#ffe1bd;border-color:#ad681e"></i>右、下两邻</span>
+      <span><i style="background:#e0f1e2;border-color:#176b45"></i>推出为空</span>
+    </div>
+    <figcaption>左上角的 1 只看到 A 与蓝色两格；右下角的 1 只看到 A 与橙色两格。A 用独立边框标出，两种颜色只强调它的四个正交邻格。</figcaption>
+  </figure>
+  <p>左上角的 1 看到的三格合起来只有一颗雷，因此 A 与任何蓝格都不能同时为雷。右下角的 1 同理：A 与任何橙格都不能同时为雷。两条线索合起来说明，<strong>A 与它的每一个正交邻格都不能同时为雷</strong>；此时蓝格、橙格各自是雷还是空仍未确定。</p>
+  <p>每颗雷都需要一个能和它同时为雷的正交邻格。A 的上、下、左、右四个位置都已被上述关系排除，没有一个能成为它的雷邻，所以 <strong>A 为空</strong>。两个斜角不与 A 共边，不能充当正交雷邻。</p>
+  <p>两条线索各有作用：蓝色两格只挡住上、左，橙色两格只挡住右、下。少掉一条，就不能由这条关系挡住全部四邻。这个小盘也能满足 [S]：上中、右上、中右三格为雷，其余未知格为空时，雷连成一条有两个端点的折线，两条 1 都成立。[D] 下，中左与左下形成一对雷，中右与右上形成另一对雷，其余未知格为空时也成立。</p>
+  <p class="rule">一般地，若已有若干格组，每组至多有一颗雷，并且目标格与它的每一个未定正交邻格都至少同处一组；其余正交邻格已知为空，那么目标格与任何正交邻格都不能同时为雷，目标格必为空。格组可以来自线索，也可以来自前面推出的雷数关系；组数、每组覆盖的邻格数、棋盘大小和目标位置都可以改变。</p>
+</article>

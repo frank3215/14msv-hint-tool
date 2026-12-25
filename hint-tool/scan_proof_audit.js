@@ -35,10 +35,12 @@ const DominoPartnerExclusionChainView = require('./proof_domino_partner_exclusio
 const ConnectedSmallRegionView = require('./proof_connected_small_region_view.js');
 const EyeVisibleRelationView = require('./proof_eye_visible_relation_view.js');
 const CountRelayView = require('./proof_count_relay_view.js');
+const MineNeighborCoverChainView = require('./proof_mine_neighbor_cover_chain_view.js');
+const NoMineNeighborView = require('./proof_no_mine_neighbor_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 16;
+const CARD_METRIC_RENDERER_VERSION = 17;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -1017,7 +1019,7 @@ function auditProof(input, result) {
   // These adapters accept only complete checked direct traces. A partial card
   // must never exempt an unexplained step from the readability audit.
   if(proof.mode==='direct'){
-    for(const view of [ConnectedSmallRegionView,EyeVisibleRelationView,CountRelayView]){
+    for(const view of [ConnectedSmallRegionView,EyeVisibleRelationView,CountRelayView,MineNeighborCoverChainView,NoMineNeighborView]){
       try{
         const shown=view.render(proof,trace);
         if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));

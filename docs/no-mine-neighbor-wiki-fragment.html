@@ -1,0 +1,90 @@
+<!-- 独立 Wiki 片段：可见目录、样式和 article 可并入 proof-wiki.html。 -->
+<nav aria-label="[D]/[S] 无雷邻规则目录">
+  <a href="#no-mine-neighbor"><small>[D]/[S]</small>　没有正交雷邻的格为空</a>
+</nav>
+
+<style>
+  .no-mine-neighbor-wiki{max-width:880px;margin:2em auto;padding:0 1em;color:#253b31;font:16px/1.85 system-ui,sans-serif}
+  .no-mine-neighbor-wiki h2{font-size:1.65em;line-height:1.4}
+  .no-mine-neighbor-wiki h3{font-size:1.15em;line-height:1.45;margin:1.6em 0 .5em}
+  .no-mine-neighbor-wiki a{color:#175944}
+  .no-mine-neighbor-wiki .nmn-kicker,.no-mine-neighbor-wiki figcaption{color:#53645a;font-size:.93em}
+  .no-mine-neighbor-wiki figure{margin:1.1em 0 1.35em;padding:1em;border:1px solid #d7dfd9;border-radius:8px;background:#fbfcfa}
+  .no-mine-neighbor-wiki .nmn-panels{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:26px}
+  .no-mine-neighbor-wiki .nmn-panel{display:flex;flex-direction:column;align-items:center;gap:7px;max-width:260px}
+  .no-mine-neighbor-wiki .nmn-panel-title{font-size:.9em;font-weight:700;color:#42584c}
+  .no-mine-neighbor-wiki .mini-board .nmn-target{background:#d7e8ff;color:#17446d;outline:2px solid #2d6da8;outline-offset:-2px;font-weight:800}
+  .no-mine-neighbor-wiki .mini-board .nmn-orth{background:#e5f0e3;color:#244e30;box-shadow:inset 0 0 0 2px #6b9b75}
+  .no-mine-neighbor-wiki .mini-board .nmn-derived{background:#d8efd8;color:#1f5d31;box-shadow:inset 0 0 0 3px #287448;font-weight:800}
+  .no-mine-neighbor-wiki .nmn-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:7px 18px;margin:.6em 0 0;font-size:.9em;color:#4c5f53}
+  .no-mine-neighbor-wiki .nmn-key{display:inline-block;width:1.1em;height:1.1em;border-radius:3px;border:1px solid #9aa99f;vertical-align:-.2em;margin-right:.35em}
+  .no-mine-neighbor-wiki .nmn-key-known{background:#eef0e7}
+  .no-mine-neighbor-wiki .nmn-key-unknown{background:#d7e8ff;border-color:#477dad}
+  .no-mine-neighbor-wiki .nmn-key-derived{background:#d8efd8;border-color:#287448}
+  .no-mine-neighbor-wiki .nmn-rule{border-left:4px solid #4f765e;background:#f0f5ef;padding:.8em 1em}
+  .no-mine-neighbor-wiki .nmn-note{font-size:.94em;color:#4d6054}
+</style>
+
+<article id="no-mine-neighbor" class="no-mine-neighbor-wiki" aria-labelledby="no-mine-neighbor-title">
+  <div class="nmn-kicker">[D]/[S] 共同的正交雷邻条件</div>
+  <h2 id="no-mine-neighbor-title">没有正交雷邻的格为空</h2>
+  <p class="lead">[D] 多米诺要求每颗雷的上下左右恰有一颗雷；[S] 蛇要求每颗雷的上下左右有一颗或两颗雷。下面只看一块五乘五小盘：中央的 A 还没翻开，上、下、左、右四格已翻开且为空，其余二十格未定。问：<strong>A 是雷还是空？</strong></p>
+
+  <figure class="figure">
+    <div class="nmn-panels">
+      <div class="nmn-panel">
+        <div class="mini-board" style="--n:5" role="img" aria-label="推理前五乘五小盘：中央 A 未翻开并用蓝色标出；上、下、左、右四格已知为空并用边框标出；其余二十格都是未定的问号。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="open nmn-orth">空</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="open nmn-orth">空</span><span class="unknown nmn-target">A</span><span class="open nmn-orth">空</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="open nmn-orth">空</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <div class="nmn-panel-title">推理前：中央 A 未定，四个正邻已空</div>
+      </div>
+      <div class="nmn-panel">
+        <div class="mini-board" style="--n:5" role="img" aria-label="推理后的同一张五乘五小盘：只有中央格由 A 变为空格并用绿色底和边框标出；四格正邻仍为空，其余二十格仍为未定的问号。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="open nmn-orth">空</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="open nmn-orth">空</span><span class="open nmn-derived">空</span><span class="open nmn-orth">空</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="open nmn-orth">空</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <div class="nmn-panel-title">推理后：只有中央格变为空</div>
+      </div>
+    </div>
+    <div class="nmn-legend" aria-hidden="true">
+      <span><i class="nmn-key nmn-key-known"></i>已知空白格</span>
+      <span><i class="nmn-key nmn-key-unknown"></i>未定格（含目标 A）</span>
+      <span><i class="nmn-key nmn-key-derived"></i>推出的空格</span>
+    </div>
+    <figcaption>只有上下左右四个正邻能作为正交雷邻。四格正邻已空，其余二十格以后怎样都不会改变中央格的结论。其余未知格仍可以组成合法的蛇或多米诺。斜角未知格不是正交邻格，不能为中央格提供雷邻。</figcaption>
+  </figure>
+
+  <p><strong>[D] 与 [S] 的共同要求。</strong>[D] 规定每颗雷在上下左右恰有一颗雷；[S] 规定每颗雷在上下左右有一颗或两颗雷。两种规则都包含同一条必要条件：<strong>每颗雷至少要有一个正交雷邻</strong>。</p>
+  <p>看上面的 A。A 的上下左右四格全部已经确定为空，没有任何一格可以成为 A 的正交雷邻。于是 A 没有所需的雷邻，不能是一颗雷；A 是空格。斜着相邻的未知格不算正交邻格，不能成为 A 的正交雷邻。</p>
+  <p><strong>这条推理只用四邻几何。</strong>它不需要知道任何数字线索的读数，也不需要全盘总雷数；[S] 中整条蛇有两个端点、雷格连成一片等额外性质，在这里也没有用到。只用“每颗雷至少有一个正交雷邻”，就足以把上下左右全空的未知格判为空。</p>
+
+  <figure class="figure">
+    <div class="nmn-panels">
+      <div class="nmn-panel">
+        <div class="nmn-panel-title">[D] 多米诺</div>
+        <div class="mini-board" style="--n:2" role="img" aria-label="二乘二小盘：上排两格都是已知雷，下排两格为空。两颗雷互相构成唯一的正交雷邻。">
+          <span class="flag">雷</span><span class="flag">雷</span>
+          <span class="open">空</span><span class="open">空</span>
+        </div>
+        <figcaption>每颗雷恰有一个正交雷邻</figcaption>
+      </div>
+      <div class="nmn-panel">
+        <div class="nmn-panel-title">[S] 蛇</div>
+        <div class="mini-board" style="--n:3" role="img" aria-label="一格高的三格横排：三格都是已知雷。左端和右端各有一个正交雷邻，中间格有两个正交雷邻。">
+          <span class="flag">雷</span><span class="flag">雷</span><span class="flag">雷</span>
+        </div>
+        <figcaption>每颗雷有一个或两个正交雷邻</figcaption>
+      </div>
+    </div>
+    <figcaption>[D] 中的相邻两颗雷，每颗只有一个正交雷邻；[S] 中的三连雷，两端各有一个、中间有两个。单独的雷在两种规则里都没有正交雷邻，不能满足规则。两图的共同点正是：每颗雷都至少有一个正交雷邻。</figcaption>
+  </figure>
+
+  <p class="nmn-rule"><strong>通用结论。</strong>在 [D] 或 [S] 中，若一个尚未翻开的格，其盘内的正交邻格全部已知为空，那么这个格必为空。这些空邻格可以一开始就已知，也可以由前面的线索或其他性质推出。目标在盘边时，只需看盘内的正交邻格。</p>
+</article>

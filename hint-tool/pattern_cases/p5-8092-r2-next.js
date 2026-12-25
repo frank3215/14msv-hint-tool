@@ -24,11 +24,12 @@ module.exports = {
   totalMax: 3,
   uses: [Saturation.OP],
   maxSteps: 1,
-  // Turn safe cell 13 into an unknown cell. It then joins flag 14 and the
-  // three-cell unknown arc into one mixed known-mine/unknown segment.
+  // Put a flag at the second position of the three-cell unknown arc. The
+  // authorized reading stays 3, but a three-cell segment with a flag in
+  // position 2 cannot attain its maximum of two groups.
   reject: {
     op: Saturation.OP,
-    change(board) { board.rows[2] = '.2..F'; },
+    change(board) { board.rows[4] = '1..F.'; },
   },
   find: (ctx, initial, target) =>
     require('./p5-8092-r2-next-support').find(ctx, initial, target),

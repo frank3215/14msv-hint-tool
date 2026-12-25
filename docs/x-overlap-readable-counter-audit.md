@@ -1,5 +1,31 @@
 # X 来源并集四卡可读性反审计
 
+> **当前状态（HEAD `258d339a409ec67a565a47abd93060d3c4b40e6c`）**
+>
+> 共享接线现已存在。当前生产在
+> [proof_operators.js](../hint-tool/proof_operators.js) 第 1785 至 1786 行调用
+> `XOverlapTightSource.propose`，在
+> [proof_algebra_view.js](../hint-tool/proof_algebra_view.js) 第 1148 至 1149 行调用
+> `XOverlapTightView.render`，并由
+> [scan_proof_audit.js](../hint-tool/scan_proof_audit.js) 第 1092 至 1099 行审核完整 trace。
+>
+> 当前公开产物已经验证原盘 2 来源 4 卡、真三来源 4 卡、四来源分页 6 卡、六来源分页 7 卡。
+> 四盘的来源读数全部为 1，support 的 `readerPending` 均为 `false`，共享 audit 均返回
+> `verified-simple-candidate`、`unmet=[]`，同时保留 `needsHumanReview=true`。
+> `P.renderProofText` 与 `P.renderProofHtml` 实际调用 Algebra 的 X view 卡，和独立
+> `XOverlapTightView.render` 的标题及正文一致。
+>
+> 本轮历史结论中的 `defaultWired=false` 以及“父层之后接线”已经过时。当前
+> `anchor-two(2,2)` 仍由 support 标为 `readerPending=true`，共享 audit 返回 `unreviewed`，
+> 因此不能把可读候选范围推广到任意多读数链。derived source 到 prefix 卡的展示链仍未接入。
+> 完整命令、哈希和 `/tmp/x-overlap-integration-review-4uz83w` 产物见
+> [x-current-integration-review.md](x-current-integration-review.md)。
+
+---
+
+> **历史正文标记**：以下保留四卡可读性反审计的原始正文。其末尾的 `defaultWired=false`
+> 和接线待办属于当时状态，当前状态以上面为准。
+
 ## 结论
 
 这轮只审读当前独立文件

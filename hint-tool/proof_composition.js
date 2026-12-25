@@ -285,6 +285,24 @@
     Object.assign(operators,EyePrefix?.operators||{});
     Object.assign(operators,Wall2Simple?.operators||{});
     Object.assign(operators,SnakeLocal?.operators||{});
+    // [D] and [S] both require every mine to have an orthogonal mine
+    // neighbor. This atom reads only current cell states; clue-reading
+    // guards remain in their own source checkers.
+    operators['bool.domino-no-partner-safe']={check(ctx,s,{step,claims,premises}){
+      if(!(ctx.domino||ctx.snake)||!Number.isInteger(ctx.N)||ctx.N<1||
+        s.st.length!==ctx.N*ctx.N||!fields(step.args,['type','target','neighbors'])||
+        step.args.type!==undefined&&step.args.type!=='domino-no-partner-safe'||
+        !cellOK(step.args.target,s)||s.st[step.args.target]!==-1||
+        step.premises.length||premises.length||step.children.length||claims.length!==1)return false;
+      const target=step.args.target,N=ctx.N,r=Math.floor(target/N),c=target%N,
+        neighbors=[r?target-N:null,r+1<N?target+N:null,c?target-1:null,c+1<N?target+1:null]
+          .filter(cell=>cell!==null).sort((a,b)=>a-b);
+      if(!neighbors.length||!neighbors.every(cell=>s.st[cell]===0)||
+        !Array.isArray(step.args.neighbors)||stable(step.args.neighbors)!==stable(neighbors))return false;
+      const p=claims[0].prop;
+      if(p.theory!=='bool'||p.body.cell!==target||p.body.val!==0)return false;
+      return {reads:[target,...neighbors].map(cell=>({cell,val:s.st[cell]}))};
+    }};
     Object.assign(operators,DominoPartnerCover?.operators||{});
     Object.assign(operators,DominoPartnerExclusion?.operators||{});
     Object.assign(operators,DominoKnownMineContact?.operators||{});

@@ -42,16 +42,40 @@
   /*
    * Known-safe in-board cells and off-board positions cut the eight-slot ring
    * into maximal non-safe segments. A segment containing only known mines is
-   * already one fixed mine group. A segment containing only unknown cells is
-   * a bounded open arc of length L, contributing at most ceil(L / 2) groups.
-   * A segment mixing known mines and unknown cells needs a different theorem
-   * and is rejected conservatively.
+   * already one fixed mine group. Every segment containing an unknown cell,
+   * with or without known mines, includes all its flags in its length L and
+   * contributes at most ceil(L / 2) groups.
    *
-   * If the clue reading equals the fixed groups plus all open-arc maxima,
-   * every unknown arc must attain its own maximum. For an odd-length arc at
-   * maximum, every cell is forced in the order mine, safe, mine, ..., mine.
-   * An even-length arc at maximum does not force individual cells.
+   * All flags must be compatible with attaining those upper bounds. This has
+   * a closed form, checked directly without enumeration:
+   * - an odd segment has its flags only at 1-based odd positions;
+   * - an even segment has every odd-position flag before every even-position
+   *   flag, so its last odd-position flag precedes its first even-position flag.
+   * The odd rule follows because a maximum fill uses every position in the
+   * alternating pattern mine, safe, mine, ..., mine. The even rule follows
+   * because a maximum fill of length 2g is the minimum 2g-1 pattern with one
+   * extra position, so the mine parity can shift from odd to even at most once.
+   *
+   * If all segment maxima are attainable and the clue reading equals their
+   * sum, every segment attains its maximum. An odd unknown-containing segment
+   * then forces its still-unknown cells in the alternating pattern. Even
+   * unknown-containing segments contribute to the sum and attainability check
+   * but produce no per-cell claim here.
    */
+  function flagsCanReachMaximum(length, states) {
+    const positions = states.flatMap((value, index) =>
+      value === 1 ? [index + 1] : []);
+    if (length % 2 === 1)
+      return positions.every(position => position % 2 === 1);
+    let lastOdd = 0;
+    let firstEven = length + 1;
+    for (const position of positions) {
+      if (position % 2 === 1) lastOdd = Math.max(lastOdd, position);
+      else firstEven = Math.min(firstEven, position);
+    }
+    return lastOdd < firstEven;
+  }
+
   function analyze(ctx, s, clue) {
     const auth = authorized(ctx, s, clue);
     if (!auth) return null;
@@ -75,26 +99,38 @@
       const states = slots.map(stateAt);
       const hasKnownMine = states.some(val => val === 1);
       const hasUnknown = states.some(val => val === -1);
-      if (hasKnownMine && hasUnknown) return null;
       const cells = slots.map(k => ring[k]);
       const length = cells.length;
-      if (hasKnownMine) {
-        fixedRuns.push({ start, slots, cells, length, maxGroups: 1 });
+      const flagPositions = states.flatMap((value, index) =>
+        value === 1 ? [index + 1] : []);
+      if (!hasUnknown) {
+        fixedRuns.push({
+          start, slots, cells, length, maxGroups: 1,
+          fixed: true, mixed: false, flagPositions, attainable: true,
+        });
         continue;
       }
       const maxGroups = Math.ceil(length / 2);
-      arcs.push({ start, slots, cells, length, maxGroups });
+      arcs.push({
+        start, slots, cells, length, maxGroups,
+        fixed: false, mixed: hasKnownMine, flagPositions,
+        attainable: flagsCanReachMaximum(length, states),
+      });
     }
 
     const fixedMax = fixedRuns.reduce((sum, run) => sum + run.maxGroups, 0);
     const totalMax = fixedMax + arcs.reduce((sum, arc) => sum + arc.maxGroups, 0);
-    const saturated = arcs.length > 0 && auth.value === totalMax;
+    const attainable = arcs.every(arc => arc.attainable);
+    const readingAtMax = auth.value === totalMax;
+    const saturated = arcs.length > 0 && readingAtMax && attainable;
     const claims = [];
     if (saturated) {
       for (const arc of arcs) {
         if (arc.length % 2 === 0) continue;
-        arc.cells.forEach((cell, index) =>
-          claims.push({ cell, val: index % 2 === 0 ? 1 : 0 }));
+        arc.cells.forEach((cell, index) => {
+          if (s.st[cell] === -1)
+            claims.push({ cell, val: index % 2 === 0 ? 1 : 0 });
+        });
       }
       claims.sort((a, b) => a.cell - b.cell);
     }
@@ -108,6 +144,8 @@
       arcs,
       fixedRuns,
       totalMax,
+      attainable,
+      readingAtMax,
       saturated,
       claims,
       reads,
@@ -154,10 +192,12 @@
       if (work-- <= 0) return;
       const info = analyze(ctx, s, { cell: source?.cell, value: source?.value });
       // A single open arc without fixed mine groups already has the production
-      // odd-arc recipe. Keep this generator for multiple arcs there, while a
-      // closed known-mine group makes the residual reading new to this atom.
+      // odd-arc recipe when it contains no flags. Keep this generator for
+      // multiple arcs, fixed flag runs, or any mixed segment, including one
+      // mixed segment with no separate fixed run.
       if (!info?.claims.length) continue;
-      if (info.arcs.length < 2 && info.fixedRuns.length === 0) continue;
+      if (info.arcs.length < 2 && info.fixedRuns.length === 0 &&
+          !info.arcs.some(arc => arc.mixed)) continue;
       const sorted = info.claims.slice().sort((a, b) => a.cell - b.cell);
       yield {
         kind: 'operator',

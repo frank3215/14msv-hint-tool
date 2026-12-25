@@ -1788,7 +1788,7 @@
       ]:[]),...(!onlyPartitions&&!c.outside&&ordinary(c)?[sameStateCandidates(c,snap,objective?.target)]:[]),
         ...(!onlyPartitions&&c.balance&&BalanceEqualLineFloorRecipes?[BalanceEqualLineFloorRecipes.generate(ctx,snap,objective,{state,registry,inspect:registry===Composition.registry?inspectOperator:createInspector(registry)})]:[]),
         ...(!onlyPartitions&&c.domino&&DominoPartnerExclusionRecipes?[DominoPartnerExclusionRecipes.generate(ctx,snap,objective,{state,registry,inspect:registry===Composition.registry?inspectOperator:createInspector(registry)})]:[]),
-        ...(!onlyPartitions&&c.domino?[dominoCapacityCandidates(c,snap,objective?.target)]:[]),
+        ...(!onlyPartitions&&(c.domino||c.snake)?[dominoCapacityCandidates(c,snap,objective?.target)]:[]),
         ...(!onlyPartitions?[uniqueCandidates(c,snap)]:[]),...(!onlyPartitions&&ordinary(c)&&c.clues.length>=3?
         [clueCombinations(c,snap,objective?.target)]:[]),...(!onlyPartitions&&(c.outside||snap.facts.some(f=>f.content?.theory==='implication'))?[outsideCandidates(c,snap,true)]:[]),...Object.entries(registry.operators).filter(([,op])=>op.generate&&!onlyPartitions&&(!op.liarOnly||c?.liar))
         .map(([name,op])=>op.generate(c,snap,objective))];let cursor=0;
@@ -2688,10 +2688,10 @@
       }
     }
   }
-  // [D] 复用旧规则容量生成器，把 quota-overflow 与 shared-partner-safe
-  // 包装成 v2 原子步骤；公共检查器在 Composition 注册表中独立重算。
+  // Reuse the existing local proposals. [S] shares only no-partner-safe;
+  // the other proposals retain their [D] guards and independent checkers.
   function* dominoCapacityCandidates(ctx,snap,target){
-    if(!ctx.domino || snap.version!==2) return;
+    if(!(ctx.domino||ctx.snake) || snap.version!==2) return;
     let steps;
     try { steps = Rules.createLocalRules(ctx).capacityCandidates(snap.st); }
     catch(_) { return; }
@@ -2700,7 +2700,11 @@
       const c = step.conclusions?.[0];
       if(!c) continue;
       if(target && (c.cell!==target.cell || c.val!==target.value)) continue;
-      if(step.rule?.type==='domino-quota-overflow')
+      if(step.rule?.type==='domino-no-partner-safe')
+        yield candidate([{kind:'operator',op:'bool.domino-no-partner-safe',premises:[],
+          args:step.rule,claims:[{id:id++,prop:Composition.bool(c.cell,c.val)}],children:[]}],
+          'domino-no-partner-safe');
+      else if(step.rule?.type==='domino-quota-overflow')
         yield candidate([{kind:'operator',op:'bool.domino-quota-overflow',premises:[],
           args:step.rule,claims:[{id:id++,prop:Composition.bool(c.cell,c.val)}],children:[]}],
           'domino-quota-overflow');

@@ -1,5 +1,30 @@
 # X7470 父级数学审查
 
+> **当前状态（HEAD `258d339a409ec67a565a47abd93060d3c4b40e6c`）**
+>
+> 本报告原先的“尚未接入默认搜索和公共图卡”已经被当前生产代码取代。实际接线为：
+> [proof_operators.js](../hint-tool/proof_operators.js) 第 1785 至 1786 行在通用生成队列调用
+> `XOverlapTightSource.propose`，
+> [proof_algebra_view.js](../hint-tool/proof_algebra_view.js) 第 1148 至 1149 行调用
+> `XOverlapTightView.render`，
+> [scan_proof_audit.js](../hint-tool/scan_proof_audit.js) 第 1092 至 1099 行用同一条完整 trace
+> 审核该视图。`index.html` 与 `index-friendly.html` 也已加载 X 来源与视图脚本。
+>
+> 当前证据：无 options 的 `node hint-tool/check_pattern.js x8-7470-r45 x8-7470-r45-promoted`
+> 与 `node hint-tool/pattern_cases/x8-7470-r45-support.js` 均退出 0。原盘两来源与三来源推广都由
+> 公共默认入口找到直接证书，公开重放、Algebra 渲染和 `scan_proof_audit.auditProof` 均通过。
+> 原盘冻结输入 SHA-256 为
+> `ba36567ecc88a898e0aea00e1e00b018ed658ec9c4a940af3889db13bf8b90bc`。
+> 完整证据和 `/tmp` 产物见 [x-current-integration-review.md](x-current-integration-review.md)。
+>
+> 当前共享审核只把来源读数全为 1 的实际卡面归入 `verified-simple-candidate` 可读候选。
+> 多读数仍可能涉及算术，support 的 `readerPending` 对 `anchor-two(2,2)` 保持为真，
+> 共享 audit 对同一盘返回 `unreviewed`。来源依赖 derived count 时所需的 prefix 卡片链仍未接入。
+
+---
+
+> **历史正文标记**：以下内容保留原审查记录。其中“尚未接入默认搜索和公共图卡”等状态描述属于历史记录，当前状态以上面为准。
+
 状态：通用关系成立，独立样例已通过；尚未接入默认搜索和公共图卡，不算交付完成。
 
 ## 已确认的关系

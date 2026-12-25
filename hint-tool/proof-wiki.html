@@ -70,6 +70,8 @@
     <a href="#conn-gate-quota"><small>[C]</small>　窄口与重叠通道</a>
     <a href="#c-single-connector"><small>[C]</small>　一格须兼顾全部连接</a>
     <a href="#connected-small-region-empty"><small>[C]/[S]</small>　雷连成一片时，小片放不下全部雷</a>
+    <a href="#no-mine-neighbor"><small>[D]/[S]</small>　没有正交雷邻的格为空</a>
+    <a href="#mine-neighbor-cover"><small>[D]/[S]</small>　不能与任何正交邻格同时为雷的格为空</a>
     <a href="#domino-partner-capacity"><small>[D]</small>　搭档唯一与三格块至多两雷</a>
     <a href="#domino-known-mine-contact"><small>[D]</small>　贴着已知雷的两格不能同为雷</a>
     <a href="#domino-partner-exclusion"><small>[D]</small>　A 的搭档只能是 B，旁格不能与 A 同为雷</a>
@@ -93,6 +95,7 @@
     <a href="#p-odd-open-arc"><small>[P]</small>　开弧上的雷空交替</a>
     <a href="#p-arc-max-saturation"><small>[P]</small>　奇数段形成最多雷组时雷空交替</a>
     <a href="#p-fixed-runs"><small>[P]</small>　隔开的旗段与未知格分别形成雷组</a>
+    <a href="#p-mixed-segments"><small>[P]</small>　旗和未知格同段时仍按整段计算最多雷组</a>
     <a href="#s-degree-safe"><small>[S]</small>　两个雷邻旁的其余格为空</a>
     <a href="#s-only-partner"><small>[S]</small>　唯一的正交搭档是雷</a>
     <a href="#connected-small-region-empty"><small>[S]/[C]</small>　雷连成一片时，小片放不下全部雷</a>
@@ -1842,9 +1845,91 @@
   <p>一段连续的未知格如果有 L 格，最多形成 ⌈L/2⌉ 组雷。两组相邻的雷之间至少要隔 1 格空：2 组雷至少需要 2 个雷格和中间的 1 格空，共 3 格；3 组雷至少需要 3 个雷格和中间 2 格空，共 5 格。由此，1 格或 2 格最多形成 1 组，3 格或 4 格最多形成 2 组，5 格最多形成 3 组。</p>
   <p>如果线索的数字正好等于“每一段被空隔开的旗各 1 组”与“每一段未知格各自最多组数”的总和，那么任何一段未知格少形成 1 组，总数都会小于这个数字。因此每一段未知格都必须形成自己最多的组数。</p>
   <p>未知格的长度是奇数并且形成最多组数时，雷格和组间空格正好把整段用完：两端都必须是雷，中间按<strong>雷、空、雷……</strong>交替，并以雷结束。长度为偶数时，即使形成最多组数，也还会多出一格，不能据此判断某一格。例如两格形成 1 组，可以是“雷、空”“空、雷”或“雷、雷”。所以逐格结论只来自达到最多组数的奇数长度未知段。</p>
-  <p>如果同一段里既有旗又有未知格，就不能先把旗单独算作 1 组：未知格为雷时可能直接和旗连成同一组，未知格为空时才会把它们隔开。这种段要另作判断，不能套用上面的数法。</p>
+  <p>如果同一段里既有旗又有未知格，就不能先把旗单独算作 1 组：未知格为雷时可能直接和旗连成同一组，未知格为空时才会把它们隔开。旗和未知格所在的整段仍有自己的最多雷组数，具体关系见<a href="#p-mixed-segments">旗和未知格同段时仍按整段计算最多雷组</a>。</p>
   <p>环上如果既没有已知空格，也没有盘外空位，整圈首尾相接，就没有哪一段的两端都被空隔开。例如整圈都是旗时，整圈连在一起，并不是两端被空隔开的旗段；整圈都是未知格时，也没有被空位隔开的两端。因此上面的数法只用于环上至少有一处已知空格或盘外空位的情形。</p>
   <p class="rule">一般地，在 [P] 线索周围的八格环上，已知空格和盘外空位把环断开。两边都接着空的连续旗段，无论有几面旗，都只形成 1 组。两边都接着空的连续未知格有 L 格时，最多形成 ⌈L/2⌉ 组。线索数字等于这些旗段的组数加上各未知格段最多组数之和时，每一段未知格都必须形成自己最多的组数：奇数长度未知段只能按雷、空、雷……排满并以雷结束，偶数长度未知段不能据此判断每一格。盘面大小、空格位置、旗段的数量和长度、未知格段的数量和长度、奇偶性以及目标格的位置都可以不同。</p>
+</article>
+
+<style>
+  .p-mixed-segments-wiki .mini-board span { min-width: 2.65em; }
+  .p-mixed-segments-wiki .ps-safe { background: #eef0e7; color: #334155; }
+  .p-mixed-segments-wiki .ps-clue { background: #fff; box-shadow: inset 0 0 0 2px #956018; color: #573c1c; }
+  .p-mixed-segments-wiki .ps-flag { background: #574524 !important; color: white !important; }
+  .p-mixed-segments-wiki .ps-mixed { background: #cfe2f3 !important; color: #163d5c; }
+  .p-mixed-segments-wiki .ps-mixed-flag { background: #dbeafe !important; box-shadow: inset 0 0 0 3px #574524; color: #3b2a12; }
+  .p-mixed-segments-wiki .ps-target { outline: 3px solid #20845e; outline-offset: -3px; }
+  .p-mixed-segments-wiki .ps-derived-mine { background: #f4e4be !important; box-shadow: inset 0 0 0 3px #574524; color: #3b2a12; }
+  .p-mixed-segments-wiki .ps-derived-safe { background: #e8f3e4 !important; box-shadow: inset 0 0 0 3px #175944; color: #123f28; }
+  .p-mixed-segments-wiki .mixed-pattern { display: inline-grid; grid-template-columns: repeat(4, 2.2em); gap: 4px; margin: 8px 0; }
+  .p-mixed-segments-wiki .mixed-pattern span { padding: 4px 0; text-align: center; border-radius: 4px; background: #f4f6f8; }
+  .p-mixed-segments-wiki .mixed-pattern .is-mine { background: #f4e4be; color: #3b2a12; }
+  .p-mixed-segments-wiki .mixed-pattern .is-safe { background: #e8f3e4; color: #123f28; }
+</style>
+
+<article id="p-mixed-segments" aria-labelledby="p-mixed-segments-title" class="p-mixed-segments-wiki">
+  <div class="kicker">[P] 墙 2</div>
+  <h2 id="p-mixed-segments-title">旗和未知格同段时仍按整段计算最多雷组</h2>
+  <p class="lead">在 [P] 中，数字表示它周围八格围成的环上有几组连续雷。盘外没有格子，按空位算，因此盘外位置和已经翻开的空格都会截断雷组。</p>
+  <p>下面的三乘三小盘只画中心数字和周围八格。深色“旗”是已经确定的雷，蓝色底表示同一个连续段，“?”是还没翻开的格，绿色框标出正在判断的格。已知空格和盘外位置都会截断这个段。</p>
+
+  <figure class="figure">
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:22px">
+      <div><p><strong>推理前</strong></p>
+        <div class="mini-board" style="--n:3" role="img"
+          aria-label="三乘三盘，中心是3。上中是单独的旗，上左、上右、左中、右中都是已知空格。下排从左到右是旗、问号、问号，三格同属蓝色段，右下问号是目标格。">
+          <span class="ps-safe">空</span><span class="ps-flag">旗</span><span class="ps-safe">空</span>
+          <span class="ps-safe">空</span><span class="ps-clue">3</span><span class="ps-safe">空</span>
+          <span class="ps-mixed-flag">旗</span><span class="ps-mixed">?</span><span class="ps-mixed ps-target">?</span>
+        </div>
+      </div>
+      <div><p><strong>推出后</strong></p>
+        <div class="mini-board" style="--n:3" role="img"
+          aria-label="相同三乘三盘。上中的旗和四周已知空格不变。下排仍为同一个蓝色段：左边原来的旗保持为旗，中间推出为空，右边绿框推出为雷。">
+          <span class="ps-safe">空</span><span class="ps-flag">旗</span><span class="ps-safe">空</span>
+          <span class="ps-safe">空</span><span class="ps-clue">3</span><span class="ps-safe">空</span>
+          <span class="ps-mixed-flag">旗</span><span class="ps-derived-safe">空</span><span class="ps-derived-mine ps-target">雷</span>
+        </div>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#eef0e7;border-color:#718075" aria-hidden="true"></i>已知空格</span>
+      <span><i style="background:#574524;border-color:#574524" aria-hidden="true"></i>已知雷（旗）</span>
+      <span><i style="background:#cfe2f3;border-color:#718075" aria-hidden="true"></i>含旗或未知格的段</span>
+      <span><i style="background:#f4e4be;border-color:#574524" aria-hidden="true"></i>推出为雷</span>
+      <span><i style="background:#e8f3e4;border-color:#175944" aria-hidden="true"></i>推出为空</span>
+    </div>
+    <figcaption>上中的旗两侧都是空，已经固定形成 1 组雷。下排三格是同一段：左边是已有旗，右边两格未翻开，整段三格最多形成 2 组雷。中心读数为 3，恰好等于 1 加 2，因此下排整段必须形成 2 组，只能排成雷、空、雷。右下绿框是雷。</figcaption>
+  </figure>
+
+  <p>下排左格已经是旗，但旗和右边的未知格处在同一段里，不能先把这面旗单独算成 1 组。沿环看，这三格是“未知格、未知格、旗”。整段长度仍然是 3，旗占据其中一个格子，所以最多形成 2 组雷；达到 2 组时，三格正好排成“雷、空、雷”，其中最后一格与已有旗一致，前两格分别被确定为雷和空。</p>
+
+  <p>从已知空格和盘外空位处把环断开，只看每个最大的连续段，段内只有旗和未知格。全部是旗的段已经连成 1 组雷。只要段里至少有一个未知格，就把段内已有的旗和未知格合计为长度 <strong>L</strong>，最多形成 <strong>⌈L/2⌉</strong> 组雷。</p>
+
+  <p>为什么上限是 ⌈L/2⌉？若一段要形成 g 组雷，至少需要 g 个雷格，还要在相邻两组之间各留 1 个空格，共需 g+(g−1)=2g−1 格。于是 2g−1≤L，g 不超过 L 的一半向上取整。2 组至少占 3 格，3 组至少占 5 格；多出来的旗并不会把同段所需的最少格数变大或变小。</p>
+
+  <p>各段之间隔着已知空格或盘外空位，雷组不可能跨过切口接在一起。把每个只含旗的段的 1 组和各含未知格段的上限相加，就得到整个环最多能形成的雷组数总和。中心线索的读数等于这个总和，并且每一段的已有旗都允许该段达到自己的上限时，任何一段少形成一组都会使总数不足，因此每一段都必须形成自己的最多组数。</p>
+
+  <h3>奇数长度段达到最多组数</h3>
+  <p>长度为 2g−1 的段若形成 g 组，所需的最少格数已经全部用上：两端必须是雷，组内不能多放雷，组间不能多留空格，所以整段唯一地排成“雷、空、雷、空……雷”。从段的一端开始给位置编号 1、2、3……，雷只能落在第 1、3、5……格。已有旗若全在这些奇数位置，它们就与最多排法一致；若有旗落在偶数位置，这一段不可能达到该上限，读数也不可能由各段同时达到上限得到，因此不能据此推出其他奇数段的格子。</p>
+
+  <h3>偶数长度段与旗的相容条件</h3>
+  <p>长度为 2g 的段若形成 g 组，比最少需要的 2g−1 格恰好多 1 格。这一格只能放在段端、某个雷组内或两个雷组之间；从段头走向段尾，雷所在位置的奇偶性至多改变一次：多出的一格之前，雷在奇数位置；经过这一格后，雷改在偶数位置。因此，所有位于奇数位置的旗必须都排在所有位于偶数位置的旗之前。也就是说，最后一面奇数位置的旗要早于第一面偶数位置的旗。</p>
+
+  <div class="mixed-pattern" aria-label="长度为4、形成2组雷的全部五种排法">
+    <span class="is-safe">空</span><span class="is-mine">雷</span><span class="is-safe">空</span><span class="is-mine">雷</span>
+    <span class="is-mine">雷</span><span class="is-mine">雷</span><span class="is-safe">空</span><span class="is-mine">雷</span>
+    <span class="is-mine">雷</span><span class="is-safe">空</span><span class="is-safe">空</span><span class="is-mine">雷</span>
+    <span class="is-mine">雷</span><span class="is-safe">空</span><span class="is-mine">雷</span><span class="is-mine">雷</span>
+    <span class="is-mine">雷</span><span class="is-safe">空</span><span class="is-mine">雷</span><span class="is-safe">空</span>
+  </div>
+
+  <p>四格排成两组的全部排法都在上面。第一行的雷都在偶数位置，第五行的雷都在奇数位置；第二、三、四行先出现奇数位置的雷，之后才出现偶数位置的雷，没有反过来的排法。若已有旗满足这种先后关系，从段头到最后一面奇数位置的旗为止，按奇数位置放雷；之后按偶数位置放雷，就能容纳所有旗，并形成 g 组。没有奇数位置的旗时，整段按偶数位置放雷即可。所以这条先后条件既是必要的，也是充分的。</p>
+
+  <p>偶数长度段仅达到最多组数时，通常还存在多种排法；加入已有旗后，有时会只剩一种。例如“旗、旗、未知、未知”四格形成两组时，只能是“雷、雷、空、雷”。奇数长度段则不同：达到最多组数本身就确定了整段的雷空交替。</p>
+
+  <p>“各段都形成最多组数”要求每一段的已有旗都与相应排法相容，包括不含目标格的段。例如四格“未知、旗、旗、未知”的中间两面旗已经连成一组，两端的雷也只能接入这一组，整段不可能形成两组。即使旁边一条奇数段能够交替，中心读数也不能由所有段同时形成最多组数来实现。这个结论还要求环上至少有一处已知空格或盘外空位：整圈首尾相接时，没有两端被空隔开的线性段。</p>
+
+  <p class="rule">一般地，在 [P] 线索周围的八格环上，已知空格和盘外空位把它截成若干段。全部是旗的段固定为 1 组；含未知格的段连同段内已有的旗共 L 格，最多形成 ⌈L/2⌉ 组。线索读数等于各段最多组数之和，且每一段都能容纳已有旗并排出这么多组雷时，每段都必须形成最多组数。奇数段的旗只能位于第 1、3、5……格，整段按雷、空、雷……排布；偶数段中，每一面奇数位置的旗都须在每一面偶数位置的旗之前，具体雷空仍受已有旗影响。盘面大小、切口位置、段数、段长、旗数和旗位以及目标位置都可以不同。</p>
 </article>
 
 
@@ -2295,6 +2380,150 @@
       <p>中心格是已知雷时也一样：例如，周围八格中至少有四颗雷，那么正上、正下、正左、正右这四格中至少有两颗雷。理由相同：一个方向最多只够放三颗。</p></details>
       </section>
     </article>
+
+<style>
+  .no-mine-neighbor-wiki{max-width:880px;margin:2em auto;padding:0 1em;color:#253b31;font:16px/1.85 system-ui,sans-serif}
+  .no-mine-neighbor-wiki h2{font-size:1.65em;line-height:1.4}
+  .no-mine-neighbor-wiki h3{font-size:1.15em;line-height:1.45;margin:1.6em 0 .5em}
+  .no-mine-neighbor-wiki a{color:#175944}
+  .no-mine-neighbor-wiki .nmn-kicker,.no-mine-neighbor-wiki figcaption{color:#53645a;font-size:.93em}
+  .no-mine-neighbor-wiki figure{margin:1.1em 0 1.35em;padding:1em;border:1px solid #d7dfd9;border-radius:8px;background:#fbfcfa}
+  .no-mine-neighbor-wiki .nmn-panels{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;gap:26px}
+  .no-mine-neighbor-wiki .nmn-panel{display:flex;flex-direction:column;align-items:center;gap:7px;max-width:260px}
+  .no-mine-neighbor-wiki .nmn-panel-title{font-size:.9em;font-weight:700;color:#42584c}
+  .no-mine-neighbor-wiki .mini-board .nmn-target{background:#d7e8ff;color:#17446d;outline:2px solid #2d6da8;outline-offset:-2px;font-weight:800}
+  .no-mine-neighbor-wiki .mini-board .nmn-orth{background:#e5f0e3;color:#244e30;box-shadow:inset 0 0 0 2px #6b9b75}
+  .no-mine-neighbor-wiki .mini-board .nmn-derived{background:#d8efd8;color:#1f5d31;box-shadow:inset 0 0 0 3px #287448;font-weight:800}
+  .no-mine-neighbor-wiki .nmn-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:7px 18px;margin:.6em 0 0;font-size:.9em;color:#4c5f53}
+  .no-mine-neighbor-wiki .nmn-key{display:inline-block;width:1.1em;height:1.1em;border-radius:3px;border:1px solid #9aa99f;vertical-align:-.2em;margin-right:.35em}
+  .no-mine-neighbor-wiki .nmn-key-known{background:#eef0e7}
+  .no-mine-neighbor-wiki .nmn-key-unknown{background:#d7e8ff;border-color:#477dad}
+  .no-mine-neighbor-wiki .nmn-key-derived{background:#d8efd8;border-color:#287448}
+  .no-mine-neighbor-wiki .nmn-rule{border-left:4px solid #4f765e;background:#f0f5ef;padding:.8em 1em}
+  .no-mine-neighbor-wiki .nmn-note{font-size:.94em;color:#4d6054}
+</style>
+
+<article id="no-mine-neighbor" class="no-mine-neighbor-wiki" aria-labelledby="no-mine-neighbor-title">
+  <div class="nmn-kicker">[D]/[S] 共同的正交雷邻条件</div>
+  <h2 id="no-mine-neighbor-title">没有正交雷邻的格为空</h2>
+  <p class="lead">[D] 多米诺要求每颗雷的上下左右恰有一颗雷；[S] 蛇要求每颗雷的上下左右有一颗或两颗雷。下面只看一块五乘五小盘：中央的 A 还没翻开，上、下、左、右四格已翻开且为空，其余二十格未定。问：<strong>A 是雷还是空？</strong></p>
+
+  <figure class="figure">
+    <div class="nmn-panels">
+      <div class="nmn-panel">
+        <div class="mini-board" style="--n:5" role="img" aria-label="推理前五乘五小盘：中央 A 未翻开并用蓝色标出；上、下、左、右四格已知为空并用边框标出；其余二十格都是未定的问号。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="open nmn-orth">空</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="open nmn-orth">空</span><span class="unknown nmn-target">A</span><span class="open nmn-orth">空</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="open nmn-orth">空</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <div class="nmn-panel-title">推理前：中央 A 未定，四个正邻已空</div>
+      </div>
+      <div class="nmn-panel">
+        <div class="mini-board" style="--n:5" role="img" aria-label="推理后的同一张五乘五小盘：只有中央格由 A 变为空格并用绿色底和边框标出；四格正邻仍为空，其余二十格仍为未定的问号。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="open nmn-orth">空</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="open nmn-orth">空</span><span class="open nmn-derived">空</span><span class="open nmn-orth">空</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="open nmn-orth">空</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <div class="nmn-panel-title">推理后：只有中央格变为空</div>
+      </div>
+    </div>
+    <div class="nmn-legend" aria-hidden="true">
+      <span><i class="nmn-key nmn-key-known"></i>已知空白格</span>
+      <span><i class="nmn-key nmn-key-unknown"></i>未定格（含目标 A）</span>
+      <span><i class="nmn-key nmn-key-derived"></i>推出的空格</span>
+    </div>
+    <figcaption>只有上下左右四个正邻能作为正交雷邻。四格正邻已空，其余二十格以后怎样都不会改变中央格的结论。其余未知格仍可以组成合法的蛇或多米诺。斜角未知格不是正交邻格，不能为中央格提供雷邻。</figcaption>
+  </figure>
+
+  <p><strong>[D] 与 [S] 的共同要求。</strong>[D] 规定每颗雷在上下左右恰有一颗雷；[S] 规定每颗雷在上下左右有一颗或两颗雷。两种规则都包含同一条必要条件：<strong>每颗雷至少要有一个正交雷邻</strong>。</p>
+  <p>看上面的 A。A 的上下左右四格全部已经确定为空，没有任何一格可以成为 A 的正交雷邻。于是 A 没有所需的雷邻，不能是一颗雷；A 是空格。斜着相邻的未知格不算正交邻格，不能成为 A 的正交雷邻。</p>
+  <p><strong>这条推理只用四邻几何。</strong>它不需要知道任何数字线索的读数，也不需要全盘总雷数；[S] 中整条蛇有两个端点、雷格连成一片等额外性质，在这里也没有用到。只用“每颗雷至少有一个正交雷邻”，就足以把上下左右全空的未知格判为空。</p>
+
+  <figure class="figure">
+    <div class="nmn-panels">
+      <div class="nmn-panel">
+        <div class="nmn-panel-title">[D] 多米诺</div>
+        <div class="mini-board" style="--n:2" role="img" aria-label="二乘二小盘：上排两格都是已知雷，下排两格为空。两颗雷互相构成唯一的正交雷邻。">
+          <span class="flag">雷</span><span class="flag">雷</span>
+          <span class="open">空</span><span class="open">空</span>
+        </div>
+        <figcaption>每颗雷恰有一个正交雷邻</figcaption>
+      </div>
+      <div class="nmn-panel">
+        <div class="nmn-panel-title">[S] 蛇</div>
+        <div class="mini-board" style="--n:3" role="img" aria-label="一格高的三格横排：三格都是已知雷。左端和右端各有一个正交雷邻，中间格有两个正交雷邻。">
+          <span class="flag">雷</span><span class="flag">雷</span><span class="flag">雷</span>
+        </div>
+        <figcaption>每颗雷有一个或两个正交雷邻</figcaption>
+      </div>
+    </div>
+    <figcaption>[D] 中的相邻两颗雷，每颗只有一个正交雷邻；[S] 中的三连雷，两端各有一个、中间有两个。单独的雷在两种规则里都没有正交雷邻，不能满足规则。两图的共同点正是：每颗雷都至少有一个正交雷邻。</figcaption>
+  </figure>
+
+  <p class="nmn-rule"><strong>通用结论。</strong>在 [D] 或 [S] 中，若一个尚未翻开的格，其盘内的正交邻格全部已知为空，那么这个格必为空。这些空邻格可以一开始就已知，也可以由前面的线索或其他性质推出。目标在盘边时，只需看盘内的正交邻格。</p>
+</article>
+
+<style>
+  .mnc-wiki .mnc-panels{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:1.4em;margin:.8em 0}
+  .mnc-wiki .mnc-panel{margin:0;text-align:center}
+  .mnc-wiki .mnc-panel p{margin:.25em 0 .45em;font-weight:650}
+  .mnc-wiki .mini-board span{min-width:2.65em;background:#f4f6f8}
+  .mnc-wiki .mnc-safe{background:#eef0e7!important;color:#334155}
+  .mnc-wiki .mnc-clue{background:#fff!important;box-shadow:inset 0 0 0 2px #718075;color:#24342c}
+  .mnc-wiki .mnc-unknown{background:#d7e7f4!important;color:#1d4663}
+  .mnc-wiki .mnc-mine{background:#574524!important;color:#fff}
+  .mnc-wiki .mnc-central{box-shadow:inset 0 0 0 3px #1f7a55}
+  .mnc-wiki .mnc-pair{box-shadow:inset 0 0 0 3px #e0a52b}
+  .mnc-wiki .mnc-target{background:#fff!important;box-shadow:inset 0 0 0 3px #1f7a55;color:#163f2e}
+  .mnc-wiki .mnc-derived{background:#e0f1e2!important;box-shadow:inset 0 0 0 3px #176b45;color:#123f28}
+  .mnc-wiki .mnc-blue{background:#cfe3fb!important;box-shadow:inset 0 0 0 2px #4779ac;color:#163d5c}
+  .mnc-wiki .mnc-orange{background:#ffe1bd!important;box-shadow:inset 0 0 0 2px #ad681e;color:#603a0e}
+  .mnc-wiki .mnc-rule-table{margin:1em auto;border-collapse:collapse;min-width:min(100%,30em)}
+  .mnc-wiki .mnc-rule-table th,.mnc-wiki .mnc-rule-table td{border:1px solid #c8d2cb;padding:.45em .7em;text-align:left}
+  .mnc-wiki .mnc-rule-table th{background:#edf3ed}
+  .mnc-wiki .mnc-note{padding:.55em .8em;background:#f2f6f1;border-left:3px solid #51775d}
+</style>
+<article id="mine-neighbor-cover" aria-labelledby="mine-neighbor-cover-title" class="mnc-wiki">
+  <div class="kicker">[D]/[S] · 正交雷邻</div>
+  <h2 id="mine-neighbor-cover-title">不能与任何正交邻格同时为雷的格为空</h2>
+  <p>[D] 多米诺要求每颗雷在上下左右恰有一颗雷；[S] 蛇要求每颗雷在上下左右有一颗或两颗雷。斜着相邻不算。下面的推理只用它们共有的一点：<strong>每颗雷至少有一个正交雷邻</strong>。</p>
+  <p>两处数字都是普通的 1，表示周围八格恰有一颗雷。问号均未定，中央 A 也未定。<strong>A 能不能是雷？</strong></p>
+  <figure class="figure">
+    <div class="mnc-panels">
+      <figure class="mnc-panel">
+        <p>推理前</p>
+        <div class="mini-board" style="--n:3" role="img" aria-label="三乘三小盘。左上和右下为数字1，中央A未知；A的上、左邻为蓝色问号，右、下邻为橙色问号，另外两角也为问号。">
+          <span class="mnc-clue">1</span><span class="mnc-blue">?</span><span class="mnc-unknown">?</span>
+          <span class="mnc-blue">?</span><span class="mnc-target">A</span><span class="mnc-orange">?</span>
+          <span class="mnc-unknown">?</span><span class="mnc-orange">?</span><span class="mnc-clue">1</span>
+        </div>
+      </figure>
+      <figure class="mnc-panel">
+        <p>推出后</p>
+        <div class="mini-board" style="--n:3" role="img" aria-label="同一小盘，只有中央格由A变为空；其余问号和数字保持不变。">
+          <span class="mnc-clue">1</span><span class="mnc-blue">?</span><span class="mnc-unknown">?</span>
+          <span class="mnc-blue">?</span><span class="mnc-derived">空</span><span class="mnc-orange">?</span>
+          <span class="mnc-unknown">?</span><span class="mnc-orange">?</span><span class="mnc-clue">1</span>
+        </div>
+      </figure>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#cfe3fb;border-color:#4779ac"></i>上、左两邻</span>
+      <span><i style="background:#ffe1bd;border-color:#ad681e"></i>右、下两邻</span>
+      <span><i style="background:#e0f1e2;border-color:#176b45"></i>推出为空</span>
+    </div>
+    <figcaption>左上角的 1 只看到 A 与蓝色两格；右下角的 1 只看到 A 与橙色两格。A 用独立边框标出，两种颜色只强调它的四个正交邻格。</figcaption>
+  </figure>
+  <p>左上角的 1 看到的三格合起来只有一颗雷，因此 A 与任何蓝格都不能同时为雷。右下角的 1 同理：A 与任何橙格都不能同时为雷。两条线索合起来说明，<strong>A 与它的每一个正交邻格都不能同时为雷</strong>；此时蓝格、橙格各自是雷还是空仍未确定。</p>
+  <p>每颗雷都需要一个能和它同时为雷的正交邻格。A 的上、下、左、右四个位置都已被上述关系排除，没有一个能成为它的雷邻，所以 <strong>A 为空</strong>。两个斜角不与 A 共边，不能充当正交雷邻。</p>
+  <p>两条线索各有作用：蓝色两格只挡住上、左，橙色两格只挡住右、下。少掉一条，就不能由这条关系挡住全部四邻。这个小盘也能满足 [S]：上中、右上、中右三格为雷，其余未知格为空时，雷连成一条有两个端点的折线，两条 1 都成立。[D] 下，中左与左下形成一对雷，中右与右上形成另一对雷，其余未知格为空时也成立。</p>
+  <p class="rule">一般地，若已有若干格组，每组至多有一颗雷，并且目标格与它的每一个未定正交邻格都至少同处一组；其余正交邻格已知为空，那么目标格与任何正交邻格都不能同时为雷，目标格必为空。格组可以来自线索，也可以来自前面推出的雷数关系；组数、每组覆盖的邻格数、棋盘大小和目标位置都可以改变。</p>
+</article>
+
   </main>
 </div>
 </body>

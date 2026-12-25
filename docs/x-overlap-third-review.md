@@ -1,5 +1,34 @@
 # X 来源并集第三轮读者侧反审计
 
+> **当前状态（HEAD `258d339a409ec67a565a47abd93060d3c4b40e6c`）**
+>
+> 本轮历史记录之后，共享接线已经实际完成。当前
+> [proof_operators.js](../hint-tool/proof_operators.js) 第 1785 至 1786 行把
+> `XOverlapTightSource.propose` 接入通用生成队列，
+> [proof_algebra_view.js](../hint-tool/proof_algebra_view.js) 第 1148 至 1149 行在完整无分支 trace 上调用
+> `XOverlapTightView.render`，
+> [scan_proof_audit.js](../hint-tool/scan_proof_audit.js) 第 1092 至 1099 行用同一视图审核。
+> 本轮关于 trace 全长、scope 限定引用、目标祖先覆盖全部 trace、逐源授权线索边界和零锚点拒绝的结论
+> 仍然有效。
+>
+> 当前证据：标准命令 `node hint-tool/check_pattern.js x8-7470-r45 x8-7470-r45-promoted`
+> 两项均通过，support 退出 0。冻结原盘的 `proverInput` 无 options 调用得到 8 步直接证明，
+> 公开重放、公共文本与 HTML、`XOverlapTightView.render` 和 `scan_proof_audit.auditProof` 一致。
+> 三来源、四来源、六来源推广分别实际呈现 4、6、7 张卡，四盘来源读数全为 1，
+> `readerPending=false`，audit 为 `verified-simple-candidate` 且 `unmet=[]`，仍需最终人工审核。
+>
+> 边界保持不变：非全一读数的 `anchor-two(2,2)` 在 support 中 `readerPending=true`，
+> 共享 audit 返回 `unreviewed`。公开视图只接受能追到授权 X 线索的来源，
+> derived count 所需的 prefix 链仍未接入共享渲染与 audit。完整证据见
+> [x-current-integration-review.md](x-current-integration-review.md)。
+>
+> 本文件原文中“共享默认接线尚未发生”“不能宣称 view 已接入共享渲染”等表述均已由当前生产状态取代。
+
+---
+
+> **历史正文标记**：以下为第三轮读者侧反审计的历史原文。其中关于共享接入状态和当时 support 诊断元数据的描述，
+> 不应作为当前 HEAD 的接线结论。
+
 ## 本轮结论
 
 本轮只修改和核对了

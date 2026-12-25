@@ -2366,8 +2366,9 @@
     }
 
     function* dominoCapacitySteps(st) {
-      if (!ctx.domino) return;
-      // 1) domino-no-partner-safe：T 的正交邻格全已知安全，则 T 不可能有搭档。
+      if (!ctx.domino && !ctx.snake) return;
+      // 1) domino-no-partner-safe：[D]/[S] 中每颗雷至少有一个正交雷邻；
+      //    T 的正交邻格全已知安全，则 T 不可能有搭档（[S] 下也就不能为雷）。
       for (let t = 0; t < n; t++) {
         if (st[t] !== UNK) continue;
         const nb = E.orthNeighbors(N, t);
@@ -2376,6 +2377,8 @@
           { type: 'domino-no-partner-safe', target: t, neighbors: sortedCells(nb) },
           [{ cell: t, val: SAFE }]);
       }
+      // [S] 只共享这一条“雷必须有正交雷邻”的必要性质，其余均为 [D] 专属规则。
+      if (!ctx.domino) return;
       // 1b) domino-shared-partner-safe：T 的全部未知搭档候选都被未配对已知雷覆盖。
       // 单颗 M 覆盖全部候选时保留 mine/group；多个 M 分别覆盖时使用 cover 见证。
       const unpairedMines = [];
@@ -2683,7 +2686,7 @@
     }
 
     function dominoCapacity(st, conflictsOnly) {
-      if (!ctx.domino || conflictsOnly) return null;
+      if ((!ctx.domino && !ctx.snake) || conflictsOnly) return null;
       const candidates = Array.from(dominoCapacitySteps(st));
       if (!candidates.length) return null;
       if (target) {
@@ -3277,7 +3280,9 @@
       'domino-unique-exit-mine', 'domino-partner-subset-safe', 'domino-residual-run-fill',
       'domino-shared-partner-safe', 'domino-reverse-shared-partner-safe', 'domino-path-shield-safe',
       'domino-run-two-seal-safe', 'domino-corner-support-safe'].includes(rule.type)) {
-      if (!ctx.domino) return '[D] 未启用多米诺规则';
+      const noPartner = rule.type === 'domino-no-partner-safe';
+      if (noPartner ? !(ctx.domino || ctx.snake) : !ctx.domino)
+        return '[D] 未启用多米诺规则';
       const intCell = x => Number.isInteger(x) && x >= 0 && x < n;
       const srt = cells => cells.slice().sort((a, b) => a - b);
       const clueOf = ref => clues.find(c => c.cell === ref?.cell && c.value === ref?.value);

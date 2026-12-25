@@ -1,0 +1,89 @@
+<!--
+  [P] mixed-segment Wiki fragment. Add the directory link after
+  #p-fixed-runs and the article after that article in hint-tool/proof-wiki.html.
+-->
+<style>
+  .p-mixed-segments-wiki .mini-board span { min-width: 2.65em; }
+  .p-mixed-segments-wiki .ps-safe { background: #eef0e7; color: #334155; }
+  .p-mixed-segments-wiki .ps-clue { background: #fff; box-shadow: inset 0 0 0 2px #956018; color: #573c1c; }
+  .p-mixed-segments-wiki .ps-flag { background: #574524 !important; color: white !important; }
+  .p-mixed-segments-wiki .ps-mixed { background: #cfe2f3 !important; color: #163d5c; }
+  .p-mixed-segments-wiki .ps-mixed-flag { background: #dbeafe !important; box-shadow: inset 0 0 0 3px #574524; color: #3b2a12; }
+  .p-mixed-segments-wiki .ps-target { outline: 3px solid #20845e; outline-offset: -3px; }
+  .p-mixed-segments-wiki .ps-derived-mine { background: #f4e4be !important; box-shadow: inset 0 0 0 3px #574524; color: #3b2a12; }
+  .p-mixed-segments-wiki .ps-derived-safe { background: #e8f3e4 !important; box-shadow: inset 0 0 0 3px #175944; color: #123f28; }
+  .p-mixed-segments-wiki .mixed-pattern { display: inline-grid; grid-template-columns: repeat(4, 2.2em); gap: 4px; margin: 8px 0; }
+  .p-mixed-segments-wiki .mixed-pattern span { padding: 4px 0; text-align: center; border-radius: 4px; background: #f4f6f8; }
+  .p-mixed-segments-wiki .mixed-pattern .is-mine { background: #f4e4be; color: #3b2a12; }
+  .p-mixed-segments-wiki .mixed-pattern .is-safe { background: #e8f3e4; color: #123f28; }
+</style>
+
+<!-- Wiki visible directory entry -->
+<a href="#p-mixed-segments"><small>[P]</small>　旗和未知格同段时仍按整段计算最多雷组</a>
+
+<!-- Wiki article body -->
+<article id="p-mixed-segments" aria-labelledby="p-mixed-segments-title" class="p-mixed-segments-wiki">
+  <div class="kicker">[P] 墙 2</div>
+  <h2 id="p-mixed-segments-title">旗和未知格同段时仍按整段计算最多雷组</h2>
+  <p class="lead">在 [P] 中，数字表示它周围八格围成的环上有几组连续雷。盘外没有格子，按空位算，因此盘外位置和已经翻开的空格都会截断雷组。</p>
+  <p>下面的三乘三小盘只画中心数字和周围八格。深色“旗”是已经确定的雷，蓝色底表示同一个连续段，“?”是还没翻开的格，绿色框标出正在判断的格。已知空格和盘外位置都会截断这个段。</p>
+
+  <figure class="figure">
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:22px">
+      <div><p><strong>推理前</strong></p>
+        <div class="mini-board" style="--n:3" role="img"
+          aria-label="三乘三盘，中心是3。上中是单独的旗，上左、上右、左中、右中都是已知空格。下排从左到右是旗、问号、问号，三格同属蓝色段，右下问号是目标格。">
+          <span class="ps-safe">空</span><span class="ps-flag">旗</span><span class="ps-safe">空</span>
+          <span class="ps-safe">空</span><span class="ps-clue">3</span><span class="ps-safe">空</span>
+          <span class="ps-mixed-flag">旗</span><span class="ps-mixed">?</span><span class="ps-mixed ps-target">?</span>
+        </div>
+      </div>
+      <div><p><strong>推出后</strong></p>
+        <div class="mini-board" style="--n:3" role="img"
+          aria-label="相同三乘三盘。上中的旗和四周已知空格不变。下排仍为同一个蓝色段：左边原来的旗保持为旗，中间推出为空，右边绿框推出为雷。">
+          <span class="ps-safe">空</span><span class="ps-flag">旗</span><span class="ps-safe">空</span>
+          <span class="ps-safe">空</span><span class="ps-clue">3</span><span class="ps-safe">空</span>
+          <span class="ps-mixed-flag">旗</span><span class="ps-derived-safe">空</span><span class="ps-derived-mine ps-target">雷</span>
+        </div>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#eef0e7;border-color:#718075" aria-hidden="true"></i>已知空格</span>
+      <span><i style="background:#574524;border-color:#574524" aria-hidden="true"></i>已知雷（旗）</span>
+      <span><i style="background:#cfe2f3;border-color:#718075" aria-hidden="true"></i>含旗或未知格的段</span>
+      <span><i style="background:#f4e4be;border-color:#574524" aria-hidden="true"></i>推出为雷</span>
+      <span><i style="background:#e8f3e4;border-color:#175944" aria-hidden="true"></i>推出为空</span>
+    </div>
+    <figcaption>上中的旗两侧都是空，已经固定形成 1 组雷。下排三格是同一段：左边是已有旗，右边两格未翻开，整段三格最多形成 2 组雷。中心读数为 3，恰好等于 1 加 2，因此下排整段必须形成 2 组，只能排成雷、空、雷。右下绿框是雷。</figcaption>
+  </figure>
+
+  <p>下排左格已经是旗，但旗和右边的未知格处在同一段里，不能先把这面旗单独算成 1 组。沿环看，这三格是“未知格、未知格、旗”。整段长度仍然是 3，旗占据其中一个格子，所以最多形成 2 组雷；达到 2 组时，三格正好排成“雷、空、雷”，其中最后一格与已有旗一致，前两格分别被确定为雷和空。</p>
+
+  <p>从已知空格和盘外空位处把环断开，只看每个最大的连续段，段内只有旗和未知格。全部是旗的段已经连成 1 组雷。只要段里至少有一个未知格，就把段内已有的旗和未知格合计为长度 <strong>L</strong>，最多形成 <strong>⌈L/2⌉</strong> 组雷。</p>
+
+  <p>为什么上限是 ⌈L/2⌉？若一段要形成 g 组雷，至少需要 g 个雷格，还要在相邻两组之间各留 1 个空格，共需 g+(g−1)=2g−1 格。于是 2g−1≤L，g 不超过 L 的一半向上取整。2 组至少占 3 格，3 组至少占 5 格；多出来的旗并不会把同段所需的最少格数变大或变小。</p>
+
+  <p>各段之间隔着已知空格或盘外空位，雷组不可能跨过切口接在一起。把每个只含旗的段的 1 组和各含未知格段的上限相加，就得到整个环最多能形成的雷组数总和。中心线索的读数等于这个总和，并且每一段的已有旗都允许该段达到自己的上限时，任何一段少形成一组都会使总数不足，因此每一段都必须形成自己的最多组数。</p>
+
+  <h3>奇数长度段达到最多组数</h3>
+  <p>长度为 2g−1 的段若形成 g 组，所需的最少格数已经全部用上：两端必须是雷，组内不能多放雷，组间不能多留空格，所以整段唯一地排成“雷、空、雷、空……雷”。从段的一端开始给位置编号 1、2、3……，雷只能落在第 1、3、5……格。已有旗若全在这些奇数位置，它们就与最多排法一致；若有旗落在偶数位置，这一段不可能达到该上限，读数也不可能由各段同时达到上限得到，因此不能据此推出其他奇数段的格子。</p>
+
+  <h3>偶数长度段与旗的相容条件</h3>
+  <p>长度为 2g 的段若形成 g 组，比最少需要的 2g−1 格恰好多 1 格。这一格只能放在段端、某个雷组内或两个雷组之间；从段头走向段尾，雷所在位置的奇偶性至多改变一次：多出的一格之前，雷在奇数位置；经过这一格后，雷改在偶数位置。因此，所有位于奇数位置的旗必须都排在所有位于偶数位置的旗之前。也就是说，最后一面奇数位置的旗要早于第一面偶数位置的旗。</p>
+
+  <div class="mixed-pattern" aria-label="长度为4、形成2组雷的全部五种排法">
+    <span class="is-safe">空</span><span class="is-mine">雷</span><span class="is-safe">空</span><span class="is-mine">雷</span>
+    <span class="is-mine">雷</span><span class="is-mine">雷</span><span class="is-safe">空</span><span class="is-mine">雷</span>
+    <span class="is-mine">雷</span><span class="is-safe">空</span><span class="is-safe">空</span><span class="is-mine">雷</span>
+    <span class="is-mine">雷</span><span class="is-safe">空</span><span class="is-mine">雷</span><span class="is-mine">雷</span>
+    <span class="is-mine">雷</span><span class="is-safe">空</span><span class="is-mine">雷</span><span class="is-safe">空</span>
+  </div>
+
+  <p>四格排成两组的全部排法都在上面。第一行的雷都在偶数位置，第五行的雷都在奇数位置；第二、三、四行先出现奇数位置的雷，之后才出现偶数位置的雷，没有反过来的排法。若已有旗满足这种先后关系，从段头到最后一面奇数位置的旗为止，按奇数位置放雷；之后按偶数位置放雷，就能容纳所有旗，并形成 g 组。没有奇数位置的旗时，整段按偶数位置放雷即可。所以这条先后条件既是必要的，也是充分的。</p>
+
+  <p>偶数长度段仅达到最多组数时，通常还存在多种排法；加入已有旗后，有时会只剩一种。例如“旗、旗、未知、未知”四格形成两组时，只能是“雷、雷、空、雷”。奇数长度段则不同：达到最多组数本身就确定了整段的雷空交替。</p>
+
+  <p>“各段都形成最多组数”要求每一段的已有旗都与相应排法相容，包括不含目标格的段。例如四格“未知、旗、旗、未知”的中间两面旗已经连成一组，两端的雷也只能接入这一组，整段不可能形成两组。即使旁边一条奇数段能够交替，中心读数也不能由所有段同时形成最多组数来实现。这个结论还要求环上至少有一处已知空格或盘外空位：整圈首尾相接时，没有两端被空隔开的线性段。</p>
+
+  <p class="rule">一般地，在 [P] 线索周围的八格环上，已知空格和盘外空位把它截成若干段。全部是旗的段固定为 1 组；含未知格的段连同段内已有的旗共 L 格，最多形成 ⌈L/2⌉ 组。线索读数等于各段最多组数之和，且每一段都能容纳已有旗并排出这么多组雷时，每段都必须形成最多组数。奇数段的旗只能位于第 1、3、5……格，整段按雷、空、雷……排布；偶数段中，每一面奇数位置的旗都须在每一面偶数位置的旗之前，具体雷空仍受已有旗影响。盘面大小、切口位置、段数、段长、旗数和旗位以及目标位置都可以不同。</p>
+</article>
