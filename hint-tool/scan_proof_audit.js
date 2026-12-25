@@ -45,10 +45,11 @@ const PSegmentGroupsView = require('./proof_p_segment_groups_view.js');
 const CrossDisjointGroupsView = require('./proof_cross_disjoint_groups_view.js');
 const LiarSourceChainView = require('./proof_liar_source_chain_view.js');
 const BalanceSourceChainView = require('./proof_balance_source_chain_view.js');
+const WeightedGroupBoundsView = require('./proof_weighted_group_bounds_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 29;
+const CARD_METRIC_RENDERER_VERSION = 30;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -1037,6 +1038,16 @@ function auditProof(input, result) {
           covered.every((index,i)=>index===trace.steps[i].index))
         records.forEach(record=>readableRecords.add(record));
     }catch(_){} // A failed/partial L View never grants an audit exception.
+  }
+  if(proof.mode==='direct'&&proof.multi===true){
+    try{
+      const shown=WeightedGroupBoundsView.render(proof,trace);
+      const covered=shown?.cards.flatMap(card=>card.recordIndices||[]);
+      if(shown?.cards.length&&records.length===trace.steps.length&&
+          covered.length===trace.steps.length&&
+          covered.every((index,i)=>index===trace.steps[i].index))
+        records.forEach(record=>readableRecords.add(record));
+    }catch(_){} // A failed/partial M View never grants an audit exception.
   }
   // These adapters accept only complete checked direct traces. A partial card
   // must never exempt an unexplained step from the readability audit.

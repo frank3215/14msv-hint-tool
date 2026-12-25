@@ -872,7 +872,8 @@
 <script id="proofDominoKnownMineContactScript" src="proof_domino_known_mine_contact.js?v=1"></script>
 <script id="proofConnectedSmallRegionScript" src="proof_connected_small_region.js?v=1"></script>
 <script id="proofEyeVisibleRelationScript" src="proof_eye_visible_relation.js?v=1"></script>
-<script id="proofCompositionScript" src="proof_composition.js?v=40"></script>
+<script id="proofWeightedGroupBoundsScript" src="proof_weighted_group_bounds.js?v=1"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=41"></script>
 <script id="proofCostScript" src="proof_cost.js?v=11"></script>
 <script id="proofStateScript" src="proof_state.js?v=4"></script>
 <script id="proofBalanceEqualLineFloorRecipesScript" src="proof_balance_equal_line_floor_recipes.js?v=1"></script>
@@ -937,7 +938,8 @@
 <script id="proofSnakeSeparatorChainViewScript" src="proof_snake_separator_chain_view.js?v=1"></script>
 <script id="proofLiarSourceChainViewScript" src="proof_liar_source_chain_view.js?v=1"></script>
 <script id="proofBalanceSourceChainViewScript" src="proof_balance_source_chain_view.js?v=1"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=162"></script>
+<script id="proofWeightedGroupBoundsViewScript" src="proof_weighted_group_bounds_view.js?v=1"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=163"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofTripleFillGroupsViewScript" src="proof_triple_fill_groups_view.js?v=1"></script>
 <script id="proofConnGateSingleViewScript" src="proof_conn_gate_single_view.js?v=1"></script>
@@ -2434,7 +2436,9 @@
     ['proofBalanceParityRecipesScript', () => typeof window.HintProofBalanceParityRecipes?.generate === 'function'],
     ['proofDominoPartnerExclusionScript', () => typeof window.HintProofDominoPartnerExclusion?.check === 'function'],
     ['proofDominoKnownMineContactScript', () => typeof window.HintProofDominoKnownMineContact?.check === 'function'],
-    ['proofCompositionScript', () => ['implication.outside-mine-gate', 'bool.wall2-zero-safe', 'bool.eye-visible-prefix-safe', 'bool.snake-degree-safe', 'bool.domino-partner-cover-safe', 'bool.domino-no-partner-safe', 'b.line-difference', 'count.domino-partner-exclusion', 'count.domino-known-mine-contact-cap', 'b.equal-line-floor', 'bool.wall2-open-arc-max-fill', 'count.p-nonzero-mine-bound', 'p.segment-groups-exact', 'bool.p-empty-segment-safe', 'bool.p-single-group-between-flags-mine']
+    ['proofWeightedGroupBoundsScript', () => !!window.HintProofWeightedGroupBounds?.operators],
+    ['proofWeightedGroupBoundsViewScript', () => typeof window.HintProofWeightedGroupBoundsView?.render === 'function'],
+    ['proofCompositionScript', () => ['implication.outside-mine-gate', 'bool.wall2-zero-safe', 'bool.eye-visible-prefix-safe', 'bool.snake-degree-safe', 'bool.domino-partner-cover-safe', 'bool.domino-no-partner-safe', 'b.line-difference', 'count.domino-partner-exclusion', 'count.domino-known-mine-contact-cap', 'b.equal-line-floor', 'bool.wall2-open-arc-max-fill', 'count.p-nonzero-mine-bound', 'p.segment-groups-exact', 'bool.p-empty-segment-safe', 'bool.p-single-group-between-flags-mine', 'weighted.group-bounds']
       .every(op => !!window.HintProofComposition?.registry?.operators[op])],
     ['proofCostScript', () => typeof window.HintProofCost?.fromTrace === 'function'],
     ['proofStateScript', () => !!window.HintProofState],
