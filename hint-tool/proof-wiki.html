@@ -186,6 +186,7 @@
     <a href="#e-visible-length-prefix"><small>[E]</small>　目标方向至少看见的格必须全为空</a>
     <a href="#l-parity-comparison"><small>[L]</small>　独有的两侧仍然一奇一偶</a>
     <a href="#m-weighted-side-comparison"><small>[M]</small>　两侧染色格，一边全雷、一边全空</a>
+    <a href="#m-uniform-group-counts"><small>[M]</small>　计一次与计两次的格组</a>
     <a href="#n-zero-color"><small>[N]</small>　零线索两色雷数相同</a>
     <a href="#n-color-network"><small>[N]</small>　多出的同色格必为空</a>
     <a href="#p-zero"><small>[P]</small>　零组线索周围全为空</a>
@@ -1605,6 +1606,98 @@
     同一上下界说明高侧两格都必须放雷，低侧全空。
     图中 D 为雷与橙框全空，正是这一条结论在两个方向上的同时呈现；
     不需要额外数字读数或全盘总雷数。</p>
+</article>
+
+<style>
+  .m-ugc-wiki{color:#24332b;line-height:1.75}
+  .m-ugc-wiki .m-ugc-legend{display:flex;flex-wrap:wrap;gap:.45em 1.1em;align-items:flex-start;margin:1em 0 .5em;font-size:.9rem;color:#536257}
+  .m-ugc-wiki .m-ugc-legend>span{display:inline-flex;align-items:center;gap:.4em}
+  .m-ugc-wiki .m-ugc-legend i{display:inline-grid;place-items:center;width:1.15em;height:1.15em;flex:none;border:1px solid #93a093;border-radius:3px;font-style:normal;font-size:.72em;line-height:1}
+  .m-ugc-wiki .m-ugc-key-twice{background:#d9eaff;border-color:#6c9dd2;color:#173f70}
+  .m-ugc-wiki .m-ugc-key-once{background:#ffe2c7;border-color:#d58a4d;color:#743a16}
+  .m-ugc-wiki .m-ugc-key-clue{background:#fff5d9;border-color:#b78324;color:#4c3512;box-shadow:inset 0 0 0 2px #b78324}
+  .m-ugc-wiki .m-ugc-key-open{background:#eef0e7;border-color:#b4bba9;color:#536257}
+  .m-ugc-wiki .m-ugc-key-derived{width:2.8em;background:#ffd6a8;border-color:#c0702a;color:#5a2a0a;box-shadow:inset 0 0 0 2px #c0702a}
+  .m-ugc-wiki .m-ugc-note{margin:.45em 0 1.1em;color:#536257;font-size:.93rem}
+  .m-ugc-wiki .m-ugc-figure{margin:0 0 1.3em}
+  .m-ugc-wiki .m-ugc-premise{margin:0 0 .45em;padding:.45em .65em;border:1px dashed #8a7a4a;border-left:4px solid #6f7f62;border-radius:4px;background:#f7f4e8;color:#2f3d2f;font-size:.92rem}
+  .m-ugc-wiki .m-ugc-conclusion{margin:.6em 0 .25em;padding:.5em .7em;border-left:4px solid #2f6b4a;border-radius:3px;background:#eef6ee;color:#1f4a33;font-weight:650}
+  .m-ugc-wiki .m-ugc-reason{margin:.25em 0 0}
+  .m-ugc-wiki .m-ugc-rule{border-left:4px solid #527763;padding:.7em 1em;background:#eef5ee;color:#243d32}
+  .m-ugc-wiki .mini-board span.m-ugc-twice{background:#d9eaff;color:#173f70;box-shadow:inset 0 0 0 2px #6c9dd2}
+  .m-ugc-wiki .mini-board span.m-ugc-once{background:#ffe2c7;color:#743a16;box-shadow:inset 0 0 0 2px #d58a4d}
+  .m-ugc-wiki .mini-board span.m-ugc-clue{background:#fff5d9;color:#4c3512;box-shadow:inset 0 0 0 3px #b78324}
+  .m-ugc-wiki .mini-board span.m-ugc-double{background-image:repeating-linear-gradient(135deg,transparent 0,transparent 5px,rgba(62,74,82,.18) 5px,rgba(62,74,82,.18) 7px)}
+  .m-ugc-wiki .mini-board span.m-ugc-derived{background:#ffd6a8;color:#5a2a0a;box-shadow:inset 0 0 0 3px #b85f18;font-weight:800}
+</style>
+<article class="m-ugc-wiki" id="m-uniform-group-counts" aria-labelledby="m-uniform-group-counts-title">
+  <div class="kicker">[M] 多雷计数</div>
+  <h2 id="m-uniform-group-counts-title">[M] 计一次与计两次的格组</h2>
+
+  <p>在 [M] 中，棋盘原有的染色格里的雷在线索中计两次，普通格里的雷只计一次；每颗雷仍只占一个格，总雷数也仍按实际颗数计算。图中用灰斜纹表示游戏原有的染色格，蓝、橙底色只强调本次比较的格组。下面三图的中心都是普通格上的线索；蓝组两格都是染色格，橙组两格都是普通格，其余四格已知为空。</p>
+
+  <div class="m-ugc-legend" aria-label="图例">
+    <span><i class="m-ugc-key-twice"></i>蓝组：每颗雷计两次</span>
+    <span><i class="m-ugc-key-once"></i>橙组：每颗雷计一次</span>
+    <span><i class="m-ugc-key-clue"></i>中心金色数字：线索读数</span>
+  </div>
+  <p class="m-ugc-note">“?”表示未定格，灰底“空”是盘面已知安全格，带组色的“空”或“雷”是本步结论。之前证明可以给出一组至少、至多或恰有几颗雷；具体雷格尚未定位时，格内仍写“?”。</p>
+
+  <h3>例一</h3>
+  <p>中心线索是 3。蓝组里有几颗雷？</p>
+  <figure class="m-ugc-figure">
+    <div class="mini-board" style="--n:3" role="img" aria-label="三乘三小盘。中心是线索 3。正上方和正下方的两个蓝组格都是带蓝色组色的问号，这些格是游戏原有的染色格，每颗雷计两次；左上和左下的两个橙组格都是带橙色组色的问号，这些格是普通格，每颗雷计一次；其余四格是浅灰已知空。蓝组恰有一颗雷，橙组的具体雷格尚未定位。">
+      <span class="unknown m-ugc-once">?</span>
+      <span class="unknown m-ugc-twice m-ugc-double">?</span>
+      <span class="open">空</span>
+      <span class="open m-ugc-double">空</span>
+      <span class="open m-ugc-clue">3</span>
+      <span class="open m-ugc-double">空</span>
+      <span class="unknown m-ugc-once">?</span>
+      <span class="unknown m-ugc-twice m-ugc-double">?</span>
+      <span class="open">空</span>
+    </div>
+    <p class="m-ugc-conclusion"><strong>本步结论：</strong>蓝组恰有一颗雷，具体哪一格尚未定位。</p>
+    <p class="m-ugc-reason">橙组只有两格，每颗雷只计一次，全放雷也只给读数 2。读数 3 还须由蓝组补上；蓝组每颗雷计两次，读数 3 最多只够一颗蓝雷。所以蓝组恰有一颗雷。</p>
+  </figure>
+
+  <h3>例二</h3>
+  <figure class="m-ugc-figure">
+    <div class="m-ugc-premise">来自之前证明：蓝组至少有一颗雷</div>
+    <div class="mini-board" style="--n:3" role="img" aria-label="三乘三小盘。中心是线索 2。正上方和正下方的两个蓝组格都是带蓝色组色的问号，这些格是游戏原有的染色格，每颗雷计两次；左上和左下的两个橙组格都是带橙色组色、写着“空”的格，是本步推出的空；其余四格是浅灰已知空。来自之前证明的组前提是蓝组至少有一颗雷；本步结论是橙组两格全为空。">
+      <span class="open m-ugc-once m-ugc-derived">空</span>
+      <span class="unknown m-ugc-twice m-ugc-double">?</span>
+      <span class="open">空</span>
+      <span class="open m-ugc-double">空</span>
+      <span class="open m-ugc-clue">2</span>
+      <span class="open m-ugc-double">空</span>
+      <span class="open m-ugc-once m-ugc-derived">空</span>
+      <span class="unknown m-ugc-twice m-ugc-double">?</span>
+      <span class="open">空</span>
+    </div>
+    <p class="m-ugc-conclusion"><strong>本步结论：</strong>橙组两格全为空。</p>
+    <p class="m-ugc-reason">蓝组至少有一颗雷，每颗计两次，已经把读数 2 计足。橙组每颗雷还会再计一次，读数没有剩下的部分。所以橙组两格全为空。</p>
+  </figure>
+
+  <h3>例三</h3>
+  <figure class="m-ugc-figure">
+    <div class="m-ugc-premise">来自之前证明：蓝组恰有一颗雷</div>
+    <div class="mini-board" style="--n:3" role="img" aria-label="三乘三小盘。中心是线索 4。正上方和正下方的两个蓝组格都是带蓝色组色的问号，这些格是游戏原有的染色格，每颗雷计两次；左上和左下的两个橙组格都是带橙色组色、写着“雷”的格，是本步推出的雷；其余四格是浅灰已知空。来自之前证明的组前提是蓝组恰有一颗雷；本步结论是橙组两格全是雷。">
+      <span class="flag m-ugc-once m-ugc-derived">雷</span>
+      <span class="unknown m-ugc-twice m-ugc-double">?</span>
+      <span class="open">空</span>
+      <span class="open m-ugc-double">空</span>
+      <span class="open m-ugc-clue">4</span>
+      <span class="open m-ugc-double">空</span>
+      <span class="flag m-ugc-once m-ugc-derived">雷</span>
+      <span class="unknown m-ugc-twice m-ugc-double">?</span>
+      <span class="open">空</span>
+    </div>
+    <p class="m-ugc-conclusion"><strong>本步结论：</strong>橙组两格全是雷。</p>
+    <p class="m-ugc-reason">蓝组恰有一颗雷，每颗计两次，读数 4 还须由橙组补上 2。橙组只有两格，每颗只计一次，只有两格全是雷才够。所以橙组两格全是雷。</p>
+  </figure>
+
+  <p class="m-ugc-rule">同一条线索周围，计一次组和计两次组一起给出读数：一边计得多，另一边就须计得少；若前面已证明某组至少、至多或恰有几颗雷，它已经计进读数的部分，就限制另一组还能计多少。由此有时能定下组内恰数，有时只得到上界或下界，也可能推出全空或全是雷，不能一概说组内雷数唯一。结论只约束组内雷数，具体哪一格可以未定，组前提须有已校验依据。</p>
 </article>
 
     <article id="n-zero-color" aria-labelledby="n-zero-color-title">

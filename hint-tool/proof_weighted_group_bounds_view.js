@@ -1068,7 +1068,15 @@ function (E, Core, View, Certificate, GroupBounds) {
         conclusions,
         reserved: coloring.reserved,
         css: 'pweighted pweighted-group-bounds',
-        describe: content,
+        describe: api => {
+          const description = content(api);
+          if (record.kind === 'remainder') return description;
+          return {
+            ...description,
+            text: description.text.concat(
+              `计雷关系见${api.wiki('m-uniform-group-counts', '计一次与计两次的格组')}。`),
+          };
+        },
       });
       card.scope = 'root';
       card.role = record.kind === 'finish-group' ? 'derive-end' : 'derive';
