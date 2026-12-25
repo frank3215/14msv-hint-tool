@@ -339,7 +339,9 @@
         return true;
       }
       if(frontier.length&&(!active.length||atomicAdvances>=32||frontier.some(i=>i.progress>expandedProgress))){
-        const lane=frontierTurns%4;let index=0;
+        // Give progress three turns, with one FIFO and one oldest-state turn.
+        // These are scheduling weights; proof and work budgets are unchanged.
+        const lane=frontierTurns%5;let index=0;
         for(let i=1;lane!==0&&i<frontier.length;i++)
           if(lane===3?frontier[i].order<frontier[index].order:frontier[i].progress>frontier[index].progress)index=i;
         const item=frontier[index],ls=labels.get(item.key);
