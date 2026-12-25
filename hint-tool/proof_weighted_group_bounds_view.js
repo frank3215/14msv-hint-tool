@@ -6,8 +6,10 @@
  * only the directly countable family:
  *
  *   - one clue squeezes a uniform group by comparing the adjacent counts;
+ *   - a count-twice group has a directly visible upper bound;
  *   - a later clue consumes one already published count fact;
  *   - optional count.remainder removes a published subgroup;
+ *   - optional partition-tight reaches the upper counts of disjoint parts;
  *   - the last clue fixes a whole light group, followed by count-fill.
  *
  * Wider bounds produced by the mathematical module are deliberately rejected
@@ -103,9 +105,9 @@ function (E, Core, View, Certificate, GroupBounds) {
 
   const ref = value => {
     if (!exactKeys(value, ['kind', 'scope', 'id']) ||
-        value.kind !== 'prop' || value.scope !== 'root' ||
+        !['prop', 'bound'].includes(value.kind) || value.scope !== 'root' ||
         !Number.isSafeInteger(value.id) || value.id < 1) return null;
-    return { kind: 'prop', scope: 'root', id: value.id };
+    return { kind: value.kind, scope: 'root', id: value.id };
   };
   const refKey = value => {
     const normalized = ref(value);
@@ -261,8 +263,8 @@ function (E, Core, View, Certificate, GroupBounds) {
 
   function publishedFacts(published) {
     return Array.from(published.values()).map(record => ({
-      kind: 'prop', scope: 'root', id: record.ref.id,
-      content: clone(record.prop),
+      kind: record.ref.kind, scope: 'root', id: record.ref.id,
+      content: clone(record.ref.kind === 'bound' ? record.body : record.prop),
     }));
   }
 
@@ -337,10 +339,17 @@ function (E, Core, View, Certificate, GroupBounds) {
     // A. No premise: one-count rest cells cap how much a heavy group can
     // contribute, and one more heavy mine exceeds the reading.
     if (!premises.length) {
-      if (info.weight !== 2 || weightOf(rest).some(weight => weight !== 1) ||
-          claim.side !== 'exact' || info.minGroup !== info.maxGroup ||
-          claim.value !== info.minGroup)
+      if (info.weight !== 2 || weightOf(rest).some(weight => weight !== 1))
         fail('无前提步骤只接受“重格组加计一次余格”的相邻夹定');
+      if (claim.side === 'max' && claim.value === info.maxGroup &&
+          claim.value > 0 && claim.value < group.length &&
+          2 * (claim.value + 1) > info.residual)
+        return {
+          kind: 'upper-heavy', group, rest, weight: 2, count: claim.value,
+        };
+      if (claim.side !== 'exact' || info.minGroup !== info.maxGroup ||
+          claim.value !== info.minGroup)
+        fail('无前提步骤只接受相邻夹定或眼前读数直接给出的上界');
       const k = claim.value, length = group.length;
       const lowMax = 2 * (k - 1) + rest.length;
       const highMin = 2 * (k + 1);
@@ -358,8 +367,8 @@ function (E, Core, View, Certificate, GroupBounds) {
     const premise = premises[0], body = premise.fact;
     if (!body) fail('前提不是普通雷数事实');
 
-    // B. One exact heavy-subgroup fact; at most one uncovered light cell is
-    // capped at one, so a heavy group needs at least one mine.
+    // B. One exact heavy-subgroup fact; uncovered light cells count at most
+    // once each, so a heavy group needs at least one mine.
     if (info.weight === 2) {
       if (body.side !== 'exact' ||
           body.cells.some(cell => !rest.includes(cell)) ||
@@ -510,6 +519,58 @@ function (E, Core, View, Certificate, GroupBounds) {
     return { record };
   }
 
+  function readPartition(context, entry, step, index, published, records) {
+    if (!exactKeys(step, ['kind', 'id', 'bound', 'rule']) ||
+        step.kind !== 'bound' || !Number.isSafeInteger(step.id) || step.id < 1 ||
+        !exactKeys(step.rule, ['type', 'from']) ||
+        step.rule.type !== 'partition-tight' ||
+        !Array.isArray(step.rule.from) || step.rule.from.length < 3 ||
+        entry.provider !== 'count' || entry.variant !== 'partition-tight' ||
+        entry.trust !== 'atomic')
+      fail('只接受完整的不相交分组上界收紧');
+    const premises = resolvePremises(entry, {
+      premises: step.rule.from,
+    }, published, true);
+    if (entry.premises.some(item => !exactKeys(item, ['ref', 'fact'])))
+      fail('分组前提含有额外字段');
+    const [whole, ...caps] = premises.map(item => item.fact);
+    const result = countBody({ theory: 'count', body: step.bound });
+    const cells = caps.flatMap(body => body.cells).sort((a, b) => a - b);
+    const targetCap = caps.find(body => sameCells(body.cells, result?.cells));
+    if (!result || whole.side !== 'exact' || result.side !== 'exact' ||
+        caps.some(body => !['exact', 'max'].includes(body.side)) ||
+        !sameCells(cells, whole.cells) ||
+        caps.reduce((sum, body) => sum + body.value, 0) !== whole.value ||
+        targetCap?.side !== 'max' || targetCap.value !== result.value ||
+        premises[0].record.kind !== 'squeeze' ||
+        premises.slice(1).some(item =>
+          !['squeeze', 'upper-heavy'].includes(item.record.kind)) ||
+        new Set(premises.map(item => item.record)).size !== premises.length)
+      fail('分组结论必须来自整组恰有及覆盖整组的不相交上界');
+    const reads = whole.cells.map(cell => ({ cell, val: entry.before[cell] }));
+    if (!same(normalizeReads(entry.reads), normalizeReads(reads)) ||
+        !sameState(entry.after, entry.before))
+      fail('分组步骤的读取或盘面状态不一致');
+    const normalized = { kind: 'bound', scope: 'root', id: step.id };
+    const key = refKey(normalized);
+    if (published.has(key) || !Array.isArray(entry.facts) ||
+        entry.facts.length !== 1 ||
+        !exactKeys(entry.facts[0], ['kind', 'scope', 'id', 'content']) ||
+        entry.facts[0].kind !== 'bound' || entry.facts[0].scope !== 'root' ||
+        entry.facts[0].id !== step.id ||
+        !same(entry.facts[0].content, step.bound))
+      fail('分组步骤没有准确发布其完整结论');
+    const record = {
+      kind: 'partition', ref: normalized, key,
+      prop: { theory: 'count', body: clone(result) }, body: clone(result),
+      whole, caps, result, entry, index, cardNumber: null,
+      premiseRecords: premises.map(item => item.record),
+    };
+    published.set(key, record);
+    records.push(record);
+    return { record };
+  }
+
   function readFill(context, entry, step, index, expected, published, records,
     previous) {
     if (!previous || previous.kind !== 'finish-group')
@@ -650,6 +711,12 @@ function (E, Core, View, Certificate, GroupBounds) {
         steps.push(parsed.record);
         continue;
       }
+      if (step.kind === 'bound' && step.rule?.type === 'partition-tight') {
+        const parsed = readPartition(context, entry, step, index, published, records);
+        expected = entry.after.slice();
+        steps.push(parsed.record);
+        continue;
+      }
       fail('完整链含有本 View 不解释的步骤：' +
         String(step.op || step.rule?.type || step.kind));
     }
@@ -664,10 +731,12 @@ function (E, Core, View, Certificate, GroupBounds) {
       fail('说明链缺少最后的整组收束');
     let prefix = nonfill.slice(0, -1);
     let bridge = null;
-    if (prefix.length && ['min-heavy', 'remainder'].includes(prefix.at(-1).kind))
+    if (prefix.length && ['min-heavy', 'remainder', 'partition'].includes(prefix.at(-1).kind))
       bridge = prefix.pop();
-    if (!prefix.length || prefix.some(record => record.kind !== 'squeeze'))
-      fail('只支持“若干相邻夹定，接一次至多或余组，再接整组收束”');
+    if (!prefix.length || prefix.some(record =>
+      record.kind !== 'squeeze' &&
+      !(bridge?.kind === 'partition' && record.kind === 'upper-heavy')))
+      fail('只支持若干直接夹定及上界，接一次必要计数接力，再接整组收束');
 
     const lastFinish = nonfill.at(-1);
     const expectedPrev = bridge || prefix.at(-1);
@@ -683,6 +752,10 @@ function (E, Core, View, Certificate, GroupBounds) {
           bridge.premiseRecords.some(record => record.kind !== 'squeeze') ||
           new Set(bridge.premiseRecords).size !== 2)
         fail('余组相减必须正好消费两条夹定结论');
+    } else if (bridge?.kind === 'partition') {
+      if (bridge.premiseRecords.length !== prefix.length ||
+          prefix.some(record => !bridge.premiseRecords.includes(record)))
+        fail('分组收紧必须消费前面的全部夹定和上界结论');
     }
 
     const consumed = new Set([refKey(fill.source.ref)]);
@@ -713,12 +786,15 @@ function (E, Core, View, Certificate, GroupBounds) {
   }
 
   function recordSets(record) {
-    if (record.kind === 'squeeze') return [record.group, record.rest];
+    if (['squeeze', 'upper-heavy'].includes(record.kind))
+      return [record.group, record.rest];
     if (record.kind === 'min-heavy')
       return [record.group, record.heavier, record.lighter];
     if (record.kind === 'finish-group') return [record.group, record.covered];
     if (record.kind === 'remainder')
       return [record.whole.cells, record.part.cells, record.result.cells];
+    if (record.kind === 'partition')
+      return [record.whole.cells, ...record.caps.map(body => body.cells)];
     return [];
   }
 
@@ -950,6 +1026,62 @@ function (E, Core, View, Certificate, GroupBounds) {
     };
   }
 
+  function upperContent(record, coloring) {
+    return api => {
+      const g = groupName(api, record.group, coloring);
+      const r = record.rest.length
+        ? groupName(api, record.rest, coloring) : '';
+      const clue = api.clue(record.clue);
+      return {
+        title: `${g}至多有${word(record.count)}颗雷`,
+        text: [
+          `${g}里的雷在${clue}中每颗计两次` +
+            (r ? record.rest.length === 1
+              ? `，${r}是雷时只计一次。` : `，${r}里的雷只计一次。` : '。'),
+          `${clue}的读数是 ${record.residual}；` +
+            `${g}里${word(record.count + 1)}颗雷就会计到 ${2 * (record.count + 1)}，` +
+            `已经超过读数，所以${g}至多有${word(record.count)}颗雷。`,
+        ],
+        figureCaption: `${g}里的雷每颗计两次；其余格里的雷也会增加读数。`,
+      };
+    };
+  }
+
+  function partitionContent(record, preparation, coloring) {
+    return api => {
+      const g = groupName(api, record.result.cells, coloring);
+      const whole = groupName(api, record.whole.cells, coloring);
+      const title = exactTitle(api, record.result.cells, record.result.value, coloring);
+      const lines = preparation ? upperContent(preparation, coloring)(api).text : [];
+      lines.push(
+        `第 ${record.premiseRecords[0].cardNumber} 张图卡已推出${whole}合计恰有` +
+          `${word(record.whole.value)}颗雷。`,
+      );
+      for (let index = 0; index < record.caps.length; index++) {
+        const body = record.caps[index], source = record.premiseRecords[index + 1];
+        if (source === preparation) continue;
+        const name = groupName(api, body.cells, coloring);
+        lines.push(
+          `第 ${source.cardNumber} 张图卡已推出其中${name}` +
+            `${body.side === 'exact' ? '恰' : '至多'}有${word(body.value)}颗雷。`,
+        );
+      }
+      const parts = record.caps.map(body => groupName(api, body.cells, coloring));
+      const limits = record.caps.map((body, index) =>
+        `${parts[index]}${body.side === 'exact' ? '恰有' : '至多有'}` +
+          `${word(body.value)}颗雷`).join('、');
+      lines.push(
+        `${parts.join('、')}互不重叠，合起来是整组。${limits}；` +
+          `各组最多能有的雷合起来，正好是整组已确定的${word(record.whole.value)}颗雷，` +
+          `所以${g}必须有${word(record.result.value)}颗雷。`,
+      );
+      return {
+        title, text: lines,
+        figureCaption: `${parts.join('、')}互不重叠，合起来是整组。`,
+      };
+    };
+  }
+
   function finishContent(record, fill, context, coloring) {
     return api => {
       const g = groupName(api, record.group, coloring);
@@ -1030,6 +1162,11 @@ function (E, Core, View, Certificate, GroupBounds) {
       if (record.kind === 'finish-group') {
         groups.push({ record, fill: chain.fill });
         index++;
+      } else if (record.kind === 'upper-heavy' &&
+          chain.records[index + 1]?.kind === 'partition' &&
+          chain.records[index + 1].premiseRecords.includes(record)) {
+        groups.push({ record: chain.records[index + 1], preparation: record });
+        index++;
       } else {
         groups.push({ record });
       }
@@ -1047,7 +1184,8 @@ function (E, Core, View, Certificate, GroupBounds) {
     for (const group of groups) {
       const record = group.record;
       record.cardNumber = number;
-      const before = record.entry.before.map(value => value);
+      if (group.preparation) group.preparation.cardNumber = number;
+      const before = (group.preparation || record).entry.before.map(value => value);
       let content, conclusions = [], stepIndex = record.index;
       if (record.kind === 'finish-group') {
         conclusions = group.fill.conclusions.map(item => ({ ...item }));
@@ -1059,6 +1197,10 @@ function (E, Core, View, Certificate, GroupBounds) {
         content = minHeavyContent(record, context, coloring);
       } else if (record.kind === 'remainder') {
         content = remainderContent(record, coloring);
+      } else if (record.kind === 'upper-heavy') {
+        content = upperContent(record, coloring);
+      } else if (record.kind === 'partition') {
+        content = partitionContent(record, group.preparation, coloring);
       } else {
         fail('未知卡片类型');
       }
@@ -1081,7 +1223,8 @@ function (E, Core, View, Certificate, GroupBounds) {
       card.scope = 'root';
       card.role = record.kind === 'finish-group' ? 'derive-end' : 'derive';
       card.recordIndices = record.kind === 'finish-group'
-        ? [record.index, group.fill.index] : [record.index];
+        ? [record.index, group.fill.index] : group.preparation
+          ? [group.preparation.index, record.index] : [record.index];
       cards.push(card);
       number++;
     }
