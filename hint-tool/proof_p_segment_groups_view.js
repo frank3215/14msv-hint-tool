@@ -557,6 +557,11 @@ function (Core, Certificate, View, P) {
       '[P] 数字表示八邻环上有几组连续雷；每一组雷至少有一颗雷，' +
         '沿环相邻的雷属于同一组，已知空格和盘外位置会把环切开。',
     ];
+    if (analysis.clue.value === 0) {
+      lines.push(`${clue}的读数是 0。[P] 数字 0 表示环上没有任何连续雷组，` +
+        '因此各段都没有雷。');
+      return lines;
+    }
     const evidence = analysis.occupied.map(segment => {
       const name = segmentLabel(api, segment, analysis.allocation.before);
       const label = name;

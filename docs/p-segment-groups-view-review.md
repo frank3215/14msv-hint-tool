@@ -90,6 +90,31 @@ PASS p5-8092-r7-segment-promoted · p.segment-groups-exact → bool.p-single-gro
 
 support 的拒绝面包括：只有步骤数组或单步、截断 trace、非 `root` 作用域、未完成状态、步骤带额外 `undefined` 字段、数组附加字段、数组洞、非枚举自有属性、最后 `step.args` 从空对象改成 `Date`、`Map` 或 typed array、非空 imports/assumptions/children、错误 version/before/assumed、`reads` 缺项或被改、声明 refs/premises/fact 或 claim 被改、发布 fact 或 after 被改、盘面 rows 与证据不符、删除关键前提或打乱步骤，以及公共 Certificate 仍接受但不属于目标依赖链的额外来源步骤。`count.source`、`count-fill`、`count.remainder`、`x.count-source` 等非四原子算子由 `handles` 明确拒绝，伪造 trace 也返回 `null`。
 
+## P 读数 0 文案修复
+
+`allocationExplanation` 现在对 `clue.value === 0` 直接说明：
+
+> 线索 ①的读数是 0。[P] 数字 0 表示环上没有任何连续雷组，因此各段都没有雷。
+
+此分支不枚举被占用的段，不再生成“这零条已保证有雷的段各恰有一组”或双句号。零组推出各段无雷仍完全由冻结的数学模块和既有 `bool.p-empty-segment-safe` 保证；本次只改文案分支及 View 支持文件，没有改数学模块、共享接线或其他文件。
+
+按“只验证一次纯文案代表”的要求，执行：
+
+```bash
+node -e "require('./hint-tool/pattern_cases/p-segment-groups-view-support.js').checkZeroCopyRegression()"
+```
+
+该回归先确认真实默认入口 `Prover.proveHint` 对已有 P0 输入 `rows: ['0.', '??']`、目标格 1 仍返回原生 `bool.wall2-zero-safe`，公共 Certificate 重放后目标格仍为空。默认搜索没有选择 segment 链，因此另用生产 registry 的 `p.segment-groups-exact.generate` 与 `bool.p-empty-segment-safe.generate` 依次生成完整 P0 证书；claims 不由测试手填，证书经公共 `Certificate.verifyProof` 重放，并由完整 `View.readReplay`、`View.analyze`、`View.render` 接受。这个证书只作 renderer 文案回归，不是新的默认搜索样例或数学推广样例。
+
+实际输出：
+
+```text
+PASS P0 zero-group copy renderer regression (production generators; not a new default-search or math case)
+第 1 步：A为空。[P] 数字表示八邻环上有几组连续雷；每一组雷至少有一颗雷，沿环相邻的雷属于同一组，已知空格和盘外位置会把环切开。 线索 ①的读数是 0。[P] 数字 0 表示环上没有任何连续雷组，因此各段都没有雷。 A所在的分离段没有雷组；没有雷组就是这一段没有任何雷，所以A为空。 这一关系的通用说明见被雷占用的分离段各恰有一组雷。 图下：同一底色表示环上的分离段；推出的空格用字母或另一色区标出。
+```
+
+回归同时断言卡数、`recordIndices [[0, 1]]`、完整 View 文本稳定，以及正文没有“零条”、空集占组措辞或重复标点。该检查也已加入 support 的 `main()`；本轮按限定只运行了这一个代表检查，没有重跑旧的全量标准入口。
+
 ## Wiki 与未接公共展示层的边界
 
 `docs/p-segment-groups-wiki-fragment.html` 提供两个目录项和两篇正文：

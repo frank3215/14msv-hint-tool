@@ -3,10 +3,12 @@
 /*
  * Independent acceptance for the [P] segment-group view.
  *
- * Every certificate is found through the real default Prover.proveHint entry
- * without options, replayed by the public certificate verifier, then read and
- * rendered from the complete no-assumption trace.  The assertions below do
- * not construct a proof or pass a hidden registry.
+ * The four fixture certificates are found through the real default
+ * Prover.proveHint entry without options, replayed by the public certificate
+ * verifier, then read and rendered from the complete no-assumption trace.
+ * A separate P-zero copy regression uses the production registry generators
+ * only to exercise the renderer when default search keeps its native
+ * zero-safe proof; it is not a new default-search or math-generalization case.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -600,6 +602,101 @@ function rejectExtraAndUnsupported(result) {
     '不受支持的普通 count.source 原子');
 }
 
+function checkZeroCopyRegression() {
+  const input = {
+    N: 2,
+    rows: ['0.', '??'],
+    target: { cell: 1, value: 0 },
+    evidence: [{ kind: 'clue', cell: 0, value: 0, p: true }],
+    p: true,
+  };
+  const native = Prover.proveHint(clone(input));
+  assert.equal(native.ok, true, 'P0 默认原生零格证法必须保持：' +
+    (native.error || '无证明'));
+  assert(native.proof.root.steps.some(step =>
+    step.op === 'bool.wall2-zero-safe'),
+  'P0 默认入口应仍保留原生 zero-safe 证法');
+  assert.equal(native.proof.root.steps.some(step =>
+    step.op === P.OP_SEGMENTS || step.op === P.OP_EMPTY), false,
+  'P0 默认入口不应被改成 segment 回归链');
+  const nativeChecked = Certificate.verifyProof(clone(native.proof));
+  assert.equal(nativeChecked.ok, true,
+    'P0 默认原生 zero-safe 证书仍须公共重放成功');
+  assert.equal(nativeChecked.trace.after[input.target.cell], Core.SAFE,
+    'P0 默认原生 zero-safe 结论必须仍为目标格安全');
+
+  const N = input.N, n = N * N;
+  const initial = Array.from(Core.parseRows(N, input.rows));
+  const ctx = {
+    ...clone(native.proof),
+    N, n, facts: initial.slice(), clues: clone(native.proof.clues),
+    adj: Core.buildAdj(N), p: true,
+  };
+  const snapshot = {
+    version: 2, scope: 'root', st: initial.slice(), facts: [],
+  };
+  const segments = Composition.registry.operators[P.OP_SEGMENTS];
+  const empty = Composition.registry.operators[P.OP_EMPTY];
+  assert.equal(typeof segments?.generate, 'function',
+    '生产 registry 缺少 P 段组生成器');
+  assert.equal(typeof empty?.generate, 'function',
+    '生产 registry 缺少 P 零段排空生成器');
+
+  // Claims and arguments come exclusively from the production generators.
+  const segmentStep = segments.generate(
+    ctx, snapshot, native.proof.target).next().value;
+  assert.equal(segmentStep?.op, P.OP_SEGMENTS,
+    '生产段组生成器未生成 P0 步骤');
+  const facts = segmentStep.claims.map(claim => ({
+    kind: 'prop', scope: 'root', id: claim.id, content: clone(claim.prop),
+  }));
+  const emptyStep = empty.generate(
+    ctx, { ...snapshot, facts }, native.proof.target).next().value;
+  assert.equal(emptyStep?.op, P.OP_EMPTY,
+    '生产零段排空生成器未消费 P0 段组事实');
+
+  const proof = clone(native.proof);
+  delete proof.stats;
+  proof.root.steps = [clone(segmentStep), clone(emptyStep)];
+  const checked = Certificate.verifyProof(clone(proof));
+  assert.equal(checked.ok, true,
+    'P0 renderer 回归证书必须通过公共重放：' +
+    (checked.errors || []).join('；'));
+  const replay = View.readReplay(proof, checked.trace);
+  assert(replay, 'P0 renderer 回归必须通过完整 View 重放');
+  const analysis = View.analyze(proof, checked.trace);
+  assert(analysis, 'P0 renderer 回归必须被完整 View 分析');
+  assert.equal(analysis.clue.value, 0, 'P0 回归线索读数应为 0');
+  assert.equal(analysis.occupied.length, 0, 'P0 不应有被占用的段');
+  assert.equal(analysis.zeros.length, 1, 'P0 的未知单格段应为零组');
+
+  const shown = View.render(proof, checked.trace);
+  assert(shown, 'P0 renderer 回归必须生成完整图卡');
+  assert.equal(shown.cards.length, 1, 'P0 空段结论应合成一张卡');
+  assert.deepEqual(shown.recordIndices, [[0, 1]],
+    'P0 卡面必须覆盖段组与排空两条生成步骤');
+  assert.equal(stripHtml(shown.cards[0].title), 'A为空');
+  assert(shown.text.includes(
+    '[P] 数字 0 表示环上没有任何连续雷组，因此各段都没有雷'),
+  'P0 原生正文缺少直接零组解释');
+  for (const bad of [
+    '零条', '这些段各恰有一组雷', '各恰有一组连续雷',
+    '合计满足全部零组', '一共零组',
+  ]) assert.equal(shown.text.includes(bad), false,
+    'P0 正文不得出现空集占组或枚举式措辞：' + bad);
+  assert.equal(/[。；，]\s*[。；，]/.test(shown.text), false,
+    'P0 正文不得出现重复标点');
+  assert.equal(BANNED.test(stripHtml(shown.html)), false,
+    'P0 HTML 不得含禁用措辞');
+  assert.equal(shown.text, View.text(proof, checked.trace),
+    'P0 正文必须由完整 View 稳定生成');
+
+  console.log('PASS P0 zero-group copy renderer regression ' +
+    '(production generators; not a new default-search or math case)');
+  console.log(shown.text);
+  return { native, proof, trace: checked.trace, shown, analysis };
+}
+
 function checkStandaloneModule() {
   const operatorsBefore = new Map(Object.entries(Composition.registry.operators));
   const theoriesBefore = new Map(Object.entries(Composition.registry.theories));
@@ -693,6 +790,7 @@ function main() {
     results.set(fixture.name, checkFixture(fixture));
   rejectBadTraces(results.get('r7 original'));
   rejectExtraAndUnsupported(results.get('r7 original'));
+  checkZeroCopyRegression();
   checkStandaloneModule();
   checkWikiFragment();
   console.log('PASS strict complete-replay view: partial/extra/unsupported and ' +
@@ -710,4 +808,5 @@ module.exports = {
   R7_PROMOTED,
   main,
   checkFixture,
+  checkZeroCopyRegression,
 };
