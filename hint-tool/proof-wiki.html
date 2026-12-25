@@ -57,6 +57,28 @@
   .b-line-wiki .b-legend{font-size:.9em;padding:.65em .85em;background:#f3f5f0;border-radius:4px}
   .b-line-wiki .b-rule{border-left:4px solid #175944;background:#f1f5ed;padding:.8em 1em}
 </style>
+<style>
+  .xr-board{display:grid;grid-template-columns:repeat(6,2.55em);gap:2px;background:#718075;padding:2px;width:max-content;max-width:100%;margin:.55em auto}
+  .xr-board span{position:relative;display:grid;place-items:center;height:2.55em;border-radius:2px;font-weight:700;font-size:.92rem}
+  .xr-board small{position:absolute;top:1px;right:3px;font-size:.58rem;line-height:1;font-weight:800}
+  .xr-board .xr-clue{background:#f0d189;color:#4a3a12;border:1px solid #c98a2e}
+  .xr-board .xr-mine{background:#e7c9c4;color:#7d1f16;box-shadow:inset 0 0 0 3px #b03a2e}
+  .xr-board .xr-empty{background:#eef0e7;color:#33433a}
+  .xr-board .xr-unknown{background:#d3e5f2;color:#193b52}
+  .xr-board .xr-a{background:#cfe3f2;box-shadow:inset 0 0 0 2px #3b7ea1;color:#15435f}
+  .xr-board .xr-b{background:#d9eccf;box-shadow:inset 0 0 0 2px #5a8f3c;color:#27501f}
+  .xr-board .xr-c{background:#ecd9f0;box-shadow:inset 0 0 0 2px #8a4fa3;color:#5b2a6b}
+  .xr-board .xr-o{background:#f6e0c8;box-shadow:inset 0 0 0 2px #c98a2e;color:#7a4a12}
+  .xr-board .xr-derived-safe{background:#dcefe6;box-shadow:inset 0 0 0 3px #175944;color:#0f3d2e}
+  .xr-legend{display:flex;flex-wrap:wrap;gap:.4em 1.1em;justify-content:center;margin:.75em auto 0;font-size:.86rem;color:var(--muted)}
+  .xr-legend span{display:inline-flex;align-items:center;gap:.38em}
+  .xr-legend i{display:inline-block;width:1.05em;height:1.05em;border-radius:3px;border:1px solid #93a093}
+  .xr-legend .xr-key-clue{background:#f0d189;border-color:#c98a2e}
+  .xr-legend .xr-key-mine{background:#e7c9c4;box-shadow:inset 0 0 0 2px #b03a2e}
+  .xr-legend .xr-key-empty{background:#eef0e7}
+  .xr-legend .xr-key-unknown{background:#d3e5f2}
+  .xr-legend .xr-key-derived{background:#dcefe6;box-shadow:inset 0 0 0 2px #175944}
+</style>
 </head>
 <body>
 <header><strong>扫雷推理手册</strong><a href="index.html">返回提示工具</a></header>
@@ -100,8 +122,7 @@
     <a href="#s-only-partner"><small>[S]</small>　唯一的正交搭档是雷</a>
     <a href="#connected-small-region-empty"><small>[S]/[C]</small>　雷连成一片时，小片放不下全部雷</a>
     <a href="#x-cross-line"><small>[X]</small>　十字线零、满额与共有臂段</a>
-    <a href="#x-quota-fill"><small>[X]</small>　私有臂段定额占满</a>
-    <a href="#x-exactly-one-star"><small>[X]</small>　等一星簇与名额夹逼</a>
+    <a href="#x-quota-fill"><small>[X]</small>　三组的雷已够全盘所需，组外 O 为空</a>
     <a href="#outside-checkerboard"><small>01</small>　2×2 不能雷空交错</a>
     <a href="#outside-mine-exit"><small>02</small>　雷路的唯一出口</a>
     <a href="#outside-corner-majority"><small>03</small>　三格定拐角</a>
@@ -2074,131 +2095,54 @@
     </article>
 
     <article id="x-quota-fill" aria-labelledby="x-quota-title">
-      <div class="kicker">[X] 十字线变体 · 容量闭合</div>
-      <h2 id="x-quota-title">私有臂段定额占满</h2>
-      <p class="lead">先记住 [X] 规则：数字数自身十字线（横纵各两格）里的雷，[R] 给全盘总雷数。下图是一张 8×8 小盘，旗是已确定的雷，金色数字是线索，A–C 是三条线索各自<strong>只被自己看到</strong>的私有臂段，O 在三条十字线之外。问：O 这格是什么？</p>
-      <style>
-        .qboard{display:grid;gap:2px;background:#718075;padding:2px;width:max-content;margin:.4em auto}
-        .qboard.s8{grid-template-columns:repeat(8,2.35em)}
-        .qboard.s5{grid-template-columns:repeat(5,2.55em)}
-        .qboard span{display:grid;place-items:center;height:2.35em;font-weight:700;border-radius:2px;font-size:.86rem}
-        .qboard.s5 span{height:2.55em;font-size:.92rem}
-        .qboard .u{background:#dfe6da;color:#9aa79b}
-        .qboard .clue{background:#f0d189;color:#4a3a12;border:1px solid #c98a2e}
-        .qboard .flag{background:#e7c9c4;color:#7d1f16}
-        .qboard .pa{background:#cfe3f2;color:#15435f;outline:2px solid #3b7ea1;outline-offset:-2px}
-        .qboard .pb{background:#d9eccf;color:#27501f;outline:2px solid #5a8f3c;outline-offset:-2px}
-        .qboard .pc{background:#ecd9f0;color:#5b2a6b;outline:2px solid #8a4fa3;outline-offset:-2px}
-        .qboard .pe{background:#f6e0c8;color:#7a4a12;outline:2px solid #c98a2e;outline-offset:-2px}
-        .qboard .mine{background:#e7c9c4;color:#7d1f16;box-shadow:inset 0 0 0 3px #b03a2e}
-        .qboard .safe{background:#dcefe6;color:#0f3d2e;box-shadow:inset 0 0 0 3px #175944}
-        .qboard .derived-safe{background:#dcefe6;color:#0f3d2e;box-shadow:inset 0 0 0 3px #175944}
-        .qboard .derived-mine{background:#e7c9c4;color:#7d1f16;box-shadow:inset 0 0 0 3px #b03a2e}
-        .q-legend{display:flex;flex-wrap:wrap;gap:.4em 1.1em;justify-content:center;margin:.6em auto 0;font-size:.86rem;color:var(--muted)}
-        .q-legend i{width:1.05em;height:1.05em;border-radius:3px;display:inline-block;border:1px solid #93a093;margin-right:.35em;vertical-align:-2px}
-      </style>
-      <figure class="figure">
-        <div class="qboard s8" role="img" aria-label="8×8 棋盘：三条角边线索各有一个私有臂段 A、B、C，段内各有三格；O 在十字线并集之外，推出为空。">
-          <span class="clue">2</span><span class="flag">旗</span><span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="flag">旗</span><span class="pb">B</span><span class="clue">2</span>
-          <span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="pb">B</span>
-          <span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="pb">B</span>
-          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="derived-safe">O</span><span class="u">·</span>
-          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-          <span class="pc">C</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-          <span class="flag">旗</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-          <span class="clue">2</span><span class="pc">C</span><span class="pc">C</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-        </div>
-        <div class="q-legend">
-          <span><i style="background:#f0d189;border-color:#c98a2e"></i>线索</span>
-          <span><i style="background:#e7c9c4"></i>已知旗雷</span>
-          <span><i style="background:#cfe3f2"></i>私有段 A</span>
-          <span><i style="background:#d9eccf"></i>私有段 B</span>
-          <span><i style="background:#ecd9f0"></i>私有段 C</span>
-          <span><i style="background:#dcefe6"></i>推出 O 为空</span>
-        </div>
-        <figcaption>三条线索读数都是 2，各自十字里已有 1 面旗，所以<strong>还差的 1 颗只能落在自己的私有段</strong>：A、B、C 各恰有 1 雷（不指定具体哪格）。</figcaption>
-      </figure>
-      <p>全盘共 6 颗雷，盘上已有 3 面旗，所以所有未知格里还要放 <strong>3 颗</strong>。而 A、B、C 三段已经被钉死要放 <strong>1+1+1=3 颗</strong>——两边名额正好相等。三段两两不相交，已经把剩余名额<strong>全部占满</strong>，于是并集之外的 O <strong>一颗雷也放不下，只能为空</strong>。这就是“私有臂段定额占满”：关键不是某一段里哪格是雷，而是各段定额之和恰好闭合了总额。</p>
-      <p>这个数法与线索条数无关：两条、七条或更多条私有段，只要每条的剩余名额都由它独有的段承担、且定额之和正好等于总额剩余名额，段外所有格子就一起为空。删去总额（少了“名额上界”）或删掉任意一条线索（少一份定额），闭合立即不成立。</p>
-      <figure class="figure">
-        <div class="x-duo">
-          <figure>
-            <div class="qboard s5" role="img" aria-label="雷方向小盘：线索 2 旁有一面旗，私有段 A 恰有一雷；总额 3 留出的最后一个名额只能落在外部 O，O 推出为雷。">
-              <span class="clue">2</span><span class="flag">旗</span><span class="pa">A</span><span class="u">·</span><span class="u">·</span>
-              <span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-              <span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="derived-mine">O</span>
-            </div>
-            <figcaption>雷方向：私有段占 1 颗后，剩余名额恰好等于外部 O 的一格容量，O 被<strong>填满为雷</strong>。</figcaption>
-          </figure>
-          <figure>
-            <div class="qboard s5" role="img" aria-label="同一形状的空方向：私有段定额之和等于全部剩余名额，外部 O 推出为空。">
-              <span class="clue">2</span><span class="flag">旗</span><span class="pa">A</span><span class="u">·</span><span class="u">·</span>
-              <span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-              <span class="pa">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="derived-safe">O</span>
-            </div>
-            <figcaption>空方向：名额被私有段全部占满，O <strong>全空</strong>。两个方向用的是同一条闭合关系。</figcaption>
-          </figure>
-        </div>
-      </figure>
-    </article>
+  <div class="kicker">[X] 十字线变体 · 组计数</div>
+  <h2 id="x-quota-title">三组的雷已够全盘所需，组外 O 为空</h2>
 
-    <article id="x-exactly-one-star" aria-labelledby="x-star-title">
-      <div class="kicker">[X] 十字线变体 · 容量夹逼</div>
-      <h2 id="x-star-title">等一星簇与名额夹逼</h2>
-      <p class="lead">有时几条线索围绕同一个<strong>中心格 C</strong>，每条线索的未知格恰好是“中心 + 一片叶段”，读数要求这一对里有固定数量的雷。下图是 9×9 小盘：A、B 是两条角线索各自钉死的<strong>基数段</strong>（各恰 1 雷），C 是中心，D/E/F 是三片叶段，G 是所有十字线之外唯一的余量格。问：C 和 G 是什么？</p>
-      <figure class="figure">
-        <div class="qboard s8" style="grid-template-columns:repeat(9,2.15em)" role="img" aria-label="9×9 棋盘：基数段 A、B 各三格；中心 C 位于第四行第四列；三片叶 D、E、F 分别与 C 被同一条线索配对；G 是唯一外部余量格。">
-          <span class="clue">2</span><span class="flag">旗</span><span class="pb">A</span><span class="pa">D</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-          <span class="pb">A</span><span class="u">·</span><span class="u">·</span><span class="clue">1</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-          <span class="pb">A</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-          <span class="pa">F</span><span class="clue">1</span><span class="u">·</span><span class="pc">C</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="pa">G</span>
-          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="clue">1</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="pb">B</span><span class="u">·</span><span class="u">·</span>
-          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="pe">E</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="flag">旗</span><span class="u">·</span>
-          <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="pb">B</span><span class="pb">B</span><span class="clue">2</span>
-        </div>
-        <div class="q-legend">
-          <span><i style="background:#f0d189;border-color:#c98a2e"></i>线索</span>
-          <span><i style="background:#d9eccf"></i>基数段 A/B（各 1 雷）</span>
-          <span><i style="background:#ecd9f0"></i>中心 C</span>
-          <span><i style="background:#cfe3f2"></i>叶段 D/E/F</span>
-          <span><i style="background:#f3e2c7"></i>余量格 G</span>
-        </div>
-        <figcaption>三条 <strong>1</strong> 号线索分别把 C 与 D、C 与 E、C 与 F 绑成“这一对恰有 1 雷”。</figcaption>
-      </figure>
-      <p>基数段 A、B 已经固定占了 2 个名额。三片叶与中心配对，使整个星簇的雷数只有两档：<strong>C 为空时</strong>，三片叶各补 1 雷，星簇共 3 颗；<strong>C 为雷时</strong>，三片叶都不能再有雷，星簇只有 C 这 1 颗。总额 7、盘上已有 2 旗，未知格共剩 5 个名额。</p>
-      <p>把名额按“基数段 + 星簇 + 余量格 G”数完：若 C 为雷，星簇只占 1 颗，扣掉基数段的 2 颗后还缺 <strong>2</strong> 颗，只能压到唯一的余量格 G 上，可 G 只有一格、最多 1 颗——<strong>容量装不下</strong>。所以 C 必空，D/E/F 都是雷，星簇正好占 3 颗用掉全部剩余名额，G 随之清空。</p>
-      <figure class="figure">
-        <div class="x-duo">
-          <figure>
-            <div class="qboard s5" role="img" aria-label="空方向：中心 C 空，三叶全雷，余量 G 空。">
-              <span class="u">基</span><span class="u">基</span><span class="mine">叶</span><span class="u">·</span><span class="u">·</span>
-              <span class="u">·</span><span class="u">·</span><span class="mine">叶</span><span class="u">·</span><span class="u">·</span>
-              <span class="mine">叶</span><span class="u">·</span><span class="safe">C 空</span><span class="u">·</span><span class="u">·</span>
-              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="derived-safe">G 空</span>
-            </div>
-            <figcaption>总额 7：中心空 → 三叶雷 → G 空。</figcaption>
-          </figure>
-          <figure>
-            <div class="qboard s5" role="img" aria-label="雷方向：总额少一颗时，中心 C 为雷，三叶全空，余量 G 为雷。">
-              <span class="u">基</span><span class="u">基</span><span class="safe">叶</span><span class="u">·</span><span class="u">·</span>
-              <span class="u">·</span><span class="u">·</span><span class="safe">叶</span><span class="u">·</span><span class="u">·</span>
-              <span class="safe">叶</span><span class="u">·</span><span class="derived-mine">C 雷</span><span class="u">·</span><span class="u">·</span>
-              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span>
-              <span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="u">·</span><span class="derived-mine">G 雷</span>
-            </div>
-            <figcaption>总额 6（剩余 4）：中心空的一档装不下，中心为雷 → 叶空、G 被填满。</figcaption>
-          </figure>
-        </div>
-      </figure>
-      <p>这是正向的<strong>容量夹逼</strong>：不是假设中心是雷再找矛盾，而是把守恒名额在“基数段、星簇两档、余量格容量”之间闭合，只有一档装得下。叶线索可以是任意多条（三条、四条……），每条都必须与中心成对；删掉任意一条，星簇的档数就会变多，夹逼失效。余量格若不止一格、容量足够大，差额就能被接住，结论也不再成立。</p>
-    </article>
+  <p class="lead">[X] 的数字只数自身十字线上的雷。十字线包含中心格，以及上下左右各到第二格，贴边时自动裁短。下面是一张完整的 6×6 小盘，三条线索都是 [X] 的 <strong>2</strong>。盘上另有一项明列条件：全盘总雷数是 <strong>6</strong>。问：三组之外唯一的未定格 O 是雷还是空？</p>
+
+  <figure class="figure">
+    <div class="xr-board" role="img" aria-label="完整六乘六小盘。左上、右上、左下三个十字线线索都是 2，各自十字线上有一颗已知雷。蓝、绿、紫三组各有三格未定，标 O 的一格在三组之外，其余格都已翻开为空。">
+      <span class="xr-clue">2</span><span class="xr-mine">雷</span><span class="xr-unknown xr-a">?</span><span class="xr-unknown xr-b">?</span><span class="xr-mine">雷</span><span class="xr-clue">2</span>
+      <span class="xr-unknown xr-a">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-unknown xr-b">?</span>
+      <span class="xr-unknown xr-a">?</span><span class="xr-empty">空</span><span class="xr-unknown xr-o">?<small>O</small></span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-unknown xr-b">?</span>
+      <span class="xr-unknown xr-c">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span>
+      <span class="xr-unknown xr-c">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span>
+      <span class="xr-clue">2</span><span class="xr-mine">雷</span><span class="xr-unknown xr-c">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span>
+    </div>
+    <div class="xr-legend" aria-label="图例">
+      <span><i class="xr-key-clue"></i>数字：线索</span>
+      <span><i class="xr-key-mine"></i>雷：已知雷</span>
+      <span><i class="xr-key-empty"></i>空：已知安全格</span>
+      <span><i class="xr-key-unknown"></i>?：未定格</span>
+      <span><i class="xr-key-derived"></i>绿框：推出为空</span>
+    </div>
+    <figcaption>同色的三格属于同一组，蓝、绿、紫三组各有三格。O 是这三组之外唯一的未定格。</figcaption>
+  </figure>
+
+  <p>先看左上角的 <strong>2</strong>。它的十字线里已经有一颗已知雷，中心格本身不是雷，除这颗已知雷外，剩下的未定格恰好是蓝色三格。因此蓝组里还要放一颗雷，具体哪一格仍不确定。右上角的 <strong>2</strong> 同样已经数到一颗已知雷，剩下的未定格恰好是绿色三格，所以绿组里还要放一颗雷。左下角的 <strong>2</strong> 已经数到一颗已知雷，剩下的未定格恰好是紫色三格，所以紫组里还要放一颗雷。三组两两不重叠。</p>
+
+  <p>全盘共有六颗雷，图中已经写明三颗已知雷，所以所有未定格合起来还要放三颗雷。蓝、绿、紫三组各要放一颗，三组中的雷合起来正好是三颗。这已经用完全部还要放的雷，三组之外的未定格一颗也不能放。图中三组之外只有 O，所以 <strong>O 为空</strong>。</p>
+
+  <figure class="figure">
+    <div class="xr-board" role="img" aria-label="同一棋盘的推导结果。O 由未定变成推出为空，蓝、绿、紫三组仍是各有三格的未定组，每组恰有一颗雷。">
+      <span class="xr-clue">2</span><span class="xr-mine">雷</span><span class="xr-unknown xr-a">?</span><span class="xr-unknown xr-b">?</span><span class="xr-mine">雷</span><span class="xr-clue">2</span>
+      <span class="xr-unknown xr-a">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-unknown xr-b">?</span>
+      <span class="xr-unknown xr-a">?</span><span class="xr-empty">空</span><span class="xr-derived-safe">空<small>O</small></span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-unknown xr-b">?</span>
+      <span class="xr-unknown xr-c">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span>
+      <span class="xr-unknown xr-c">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span>
+      <span class="xr-clue">2</span><span class="xr-mine">雷</span><span class="xr-unknown xr-c">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span>
+    </div>
+    <figcaption>O 已推出为空。蓝、绿、紫三组仍各恰有一颗雷，图中没有擅自指定组内的雷位。</figcaption>
+  </figure>
+
+  <h3>同一种数法适用于任意多组</h3>
+
+  <p>一般地，全盘在已知雷之外还要放若干颗雷。若若干互不重叠的未定格组都已由线索直接确定各自恰有几颗雷，而这些组要求的雷合起来正好等于全盘还差的雷，那么组外所有未定格都为空。组数、每组的格数、线索读数和全盘总雷数都可以改变。</p>
+
+  <p>这个直接论证需要三个前提。第一，每组的雷数由相应 [X] 线索和盘面已知格推出。在这张图里，每条线索去掉中心、已知雷和已知空格后，剩下的未定格恰好就是一组。第二，各组互不重叠。若同一格被两组同时计入，把各组相加会把那一颗雷算两次。第三，全盘还差的雷数来自已知总雷数。这张图若没有总雷数 6，蓝、绿、紫三组仍可各有一颗雷，O 也可以为空或为雷，前者总数是 6，后者总数是 7，所以不能推出 O 为空。</p>
+</article>
+
+
 
     <article id="outside-checkerboard" aria-labelledby="checker-title">
       <div class="kicker">01 / [O] 外部</div>

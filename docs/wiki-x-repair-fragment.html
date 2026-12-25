@@ -1,0 +1,95 @@
+<!--
+  [X] Wiki 修复片段
+
+  可替换正文：x-quota-fill。保留原 article 和标题锚点 id，只重写这一条。
+  迁移时把 proof-wiki.html 第 103 行目录项替换为：
+    <a href="#x-quota-fill"><small>[X]</small>　三组的雷已够全盘所需，组外 O 为空</a>
+
+  撤下条目：x-exactly-one-star。
+  迁移时删除 proof-wiki.html 第 104 行目录项和原 article，不保留空锚点。
+  该条完整条件虽然能推出结论，但当前证明区分中心为雷与为空，且原 9×9
+  图不满足正文声称的十字线关系。详细数学结论与最小反例见
+  docs/wiki-x-repair-review.md。
+
+  删除以上两条旧正文后，原内嵌的 .qboard 样式在 Wiki 中没有其他使用者。
+  本片段的样式全部使用 xr- 前缀，不依赖也不修改共享样式。
+-->
+
+<style>
+  .xr-board{display:grid;grid-template-columns:repeat(6,2.55em);gap:2px;background:#718075;padding:2px;width:max-content;max-width:100%;margin:.55em auto}
+  .xr-board span{position:relative;display:grid;place-items:center;height:2.55em;border-radius:2px;font-weight:700;font-size:.92rem}
+  .xr-board small{position:absolute;top:1px;right:3px;font-size:.58rem;line-height:1;font-weight:800}
+  .xr-board .xr-clue{background:#f0d189;color:#4a3a12;border:1px solid #c98a2e}
+  .xr-board .xr-mine{background:#e7c9c4;color:#7d1f16;box-shadow:inset 0 0 0 3px #b03a2e}
+  .xr-board .xr-empty{background:#eef0e7;color:#33433a}
+  .xr-board .xr-unknown{background:#d3e5f2;color:#193b52}
+  .xr-board .xr-a{background:#cfe3f2;box-shadow:inset 0 0 0 2px #3b7ea1;color:#15435f}
+  .xr-board .xr-b{background:#d9eccf;box-shadow:inset 0 0 0 2px #5a8f3c;color:#27501f}
+  .xr-board .xr-c{background:#ecd9f0;box-shadow:inset 0 0 0 2px #8a4fa3;color:#5b2a6b}
+  .xr-board .xr-o{background:#f6e0c8;box-shadow:inset 0 0 0 2px #c98a2e;color:#7a4a12}
+  .xr-board .xr-derived-safe{background:#dcefe6;box-shadow:inset 0 0 0 3px #175944;color:#0f3d2e}
+  .xr-legend{display:flex;flex-wrap:wrap;gap:.4em 1.1em;justify-content:center;margin:.75em auto 0;font-size:.86rem;color:var(--muted)}
+  .xr-legend span{display:inline-flex;align-items:center;gap:.38em}
+  .xr-legend i{display:inline-block;width:1.05em;height:1.05em;border-radius:3px;border:1px solid #93a093}
+  .xr-legend .xr-key-clue{background:#f0d189;border-color:#c98a2e}
+  .xr-legend .xr-key-mine{background:#e7c9c4;box-shadow:inset 0 0 0 2px #b03a2e}
+  .xr-legend .xr-key-empty{background:#eef0e7}
+  .xr-legend .xr-key-unknown{background:#d3e5f2}
+  .xr-legend .xr-key-derived{background:#dcefe6;box-shadow:inset 0 0 0 2px #175944}
+</style>
+
+<article id="x-quota-fill" aria-labelledby="x-quota-title">
+  <div class="kicker">[X] 十字线变体 · 组计数</div>
+  <h2 id="x-quota-title">三组的雷已够全盘所需，组外 O 为空</h2>
+
+  <p class="lead">[X] 的数字只数自身十字线上的雷。十字线包含中心格，以及上下左右各到第二格，贴边时自动裁短。下面是一张完整的 6×6 小盘，三条线索都是 [X] 的 <strong>2</strong>。盘上另有一项明列条件：全盘总雷数是 <strong>6</strong>。问：三组之外唯一的未定格 O 是雷还是空？</p>
+
+  <figure class="figure">
+    <div class="xr-board" role="img" aria-label="完整六乘六小盘。左上、右上、左下三个十字线线索都是 2，各自十字线上有一颗已知雷。蓝、绿、紫三组各有三格未定，标 O 的一格在三组之外，其余格都已翻开为空。">
+      <span class="xr-clue">2</span><span class="xr-mine">雷</span><span class="xr-unknown xr-a">?</span><span class="xr-unknown xr-b">?</span><span class="xr-mine">雷</span><span class="xr-clue">2</span>
+      <span class="xr-unknown xr-a">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-unknown xr-b">?</span>
+      <span class="xr-unknown xr-a">?</span><span class="xr-empty">空</span><span class="xr-unknown xr-o">?<small>O</small></span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-unknown xr-b">?</span>
+      <span class="xr-unknown xr-c">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span>
+      <span class="xr-unknown xr-c">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span>
+      <span class="xr-clue">2</span><span class="xr-mine">雷</span><span class="xr-unknown xr-c">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span>
+    </div>
+    <div class="xr-legend" aria-label="图例">
+      <span><i class="xr-key-clue"></i>数字：线索</span>
+      <span><i class="xr-key-mine"></i>雷：已知雷</span>
+      <span><i class="xr-key-empty"></i>空：已知安全格</span>
+      <span><i class="xr-key-unknown"></i>?：未定格</span>
+      <span><i class="xr-key-derived"></i>绿框：推出为空</span>
+    </div>
+    <figcaption>同色的三格属于同一组，蓝、绿、紫三组各有三格。O 是这三组之外唯一的未定格。</figcaption>
+  </figure>
+
+  <p>先看左上角的 <strong>2</strong>。它的十字线里已经有一颗已知雷，中心格本身不是雷，除这颗已知雷外，剩下的未定格恰好是蓝色三格。因此蓝组里还要放一颗雷，具体哪一格仍不确定。右上角的 <strong>2</strong> 同样已经数到一颗已知雷，剩下的未定格恰好是绿色三格，所以绿组里还要放一颗雷。左下角的 <strong>2</strong> 已经数到一颗已知雷，剩下的未定格恰好是紫色三格，所以紫组里还要放一颗雷。三组两两不重叠。</p>
+
+  <p>全盘共有六颗雷，图中已经写明三颗已知雷，所以所有未定格合起来还要放三颗雷。蓝、绿、紫三组各要放一颗，三组中的雷合起来正好是三颗。这已经用完全部还要放的雷，三组之外的未定格一颗也不能放。图中三组之外只有 O，所以 <strong>O 为空</strong>。</p>
+
+  <figure class="figure">
+    <div class="xr-board" role="img" aria-label="同一棋盘的推导结果。O 由未定变成推出为空，蓝、绿、紫三组仍是各有三格的未定组，每组恰有一颗雷。">
+      <span class="xr-clue">2</span><span class="xr-mine">雷</span><span class="xr-unknown xr-a">?</span><span class="xr-unknown xr-b">?</span><span class="xr-mine">雷</span><span class="xr-clue">2</span>
+      <span class="xr-unknown xr-a">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-unknown xr-b">?</span>
+      <span class="xr-unknown xr-a">?</span><span class="xr-empty">空</span><span class="xr-derived-safe">空<small>O</small></span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-unknown xr-b">?</span>
+      <span class="xr-unknown xr-c">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span>
+      <span class="xr-unknown xr-c">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span>
+      <span class="xr-clue">2</span><span class="xr-mine">雷</span><span class="xr-unknown xr-c">?</span><span class="xr-empty">空</span><span class="xr-empty">空</span><span class="xr-empty">空</span>
+    </div>
+    <figcaption>O 已推出为空。蓝、绿、紫三组仍各恰有一颗雷，图中没有擅自指定组内的雷位。</figcaption>
+  </figure>
+
+  <h3>同一种数法适用于任意多组</h3>
+
+  <p>一般地，全盘在已知雷之外还要放若干颗雷。若若干互不重叠的未定格组都已由线索直接确定各自恰有几颗雷，而这些组要求的雷合起来正好等于全盘还差的雷，那么组外所有未定格都为空。组数、每组的格数、线索读数和全盘总雷数都可以改变。</p>
+
+  <p>这个直接论证需要三个前提。第一，每组的雷数由相应 [X] 线索和盘面已知格推出。在这张图里，每条线索去掉中心、已知雷和已知空格后，剩下的未定格恰好就是一组。第二，各组互不重叠。若同一格被两组同时计入，把各组相加会把那一颗雷算两次。第三，全盘还差的雷数来自已知总雷数。这张图若没有总雷数 6，蓝、绿、紫三组仍可各有一颗雷，O 也可以为空或为雷，前者总数是 6，后者总数是 7，所以不能推出 O 为空。</p>
+</article>
+
+<!--
+  原 x-exactly-one-star 在此不提供替换 article。其三条线索的配对计数本身允许
+  中心 C 为雷或为空，加入基数段、总雷数和一个组外格后才排除其中一种状态，
+  目前这一排除仍区分 C 的两种状态，不符合无反证、无分类的直接证明要求。
+  迁移时应同时删除原 article 和目录项，不能把空 anchor 或旧图留下来假装通过。
+  最小反例、原图几何错误和撤下理由见 docs/wiki-x-repair-review.md。
+-->
