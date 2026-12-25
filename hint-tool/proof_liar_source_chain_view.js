@@ -398,24 +398,22 @@
     const max = flags + unknown;
     const group = groupText(api, info.cells, record.entry.before, layout);
     const lines = [
-      `按 [L]，${q}显示 ${clue.value}，实际相邻雷数比读数少一或多一。`,
+      `按 [L]，${q}显示 ${clue.value}，实际相邻雷数与读数相差一。`,
       `线索周围共有 ${total} 格：${flags} 面旗、${unknown} 个未知格、其余 ${safe} 格已经翻开（已知安全）。`,
     ];
     const d = clue.value;
-    for (const [label, actual] of [['少一颗', d - 1], ['多一颗', d + 1]]) {
-      if (actual < 0) lines.push(`${label}会低于 0 颗，不能是实际雷数。`);
-      else if (actual < flags) lines.push(
-        `${label}是 ${actual} 颗，少于已有的 ${flags} 面旗，不符合盘面。`);
-      else if (actual > max) lines.push(
-        `${label}是 ${actual} 颗，多于最多能放的 ${max} 颗` +
-        `（${flags} 面旗加 ${unknown} 个未知格），不符合盘面。`);
-      else lines.push(
-        `${label}是 ${actual} 颗，在 ${flags} 面旗和 ${unknown} 个未知格的范围内，符合 [L]。`);
-    }
     const allowed = info.allowed;
     if (allowed.length === 1) {
       const actual = allowed[0], rem = actual - flags;
-      lines.push(`所以周围实际有 ${actual} 颗雷。`);
+      if (actual < d) lines.push(
+        `周围最多能放 ${max} 颗雷，实际雷数不超过 ${max} 颗，` +
+        `又与读数 ${d} 相差一，所以周围实际有 ${actual} 颗雷。`);
+      else if (flags > 0) lines.push(
+        `周围已有 ${flags} 面旗，实际雷数至少有 ${flags} 颗，` +
+        `又与读数 ${d} 相差一，所以周围实际有 ${actual} 颗雷。`);
+      else lines.push(
+        `周围雷数不能为负，又与读数 ${d} 相差一，` +
+        `所以周围实际有 ${actual} 颗雷。`);
       if (flags > 0) {
         if (rem === 0) lines.push(
           `其中 ${flags} 面旗已经是雷，扣除这 ${flags} 颗雷后，` +
@@ -434,7 +432,11 @@
         `周围没有旗，${unknown} 个未知格里恰有 ${actual} 颗雷，也就是${group}恰有 ${actual} 颗雷。`);
     } else {
       const [low, high] = allowed, rLow = low - flags, rHigh = high - flags;
-      lines.push(`所以周围实际有 ${low} 颗或 ${high} 颗雷。`);
+      lines.push(flags > 0
+        ? `周围已有 ${flags} 面旗，最多能放 ${max} 颗雷，实际雷数至少有 ${flags} 颗、至多有 ${max} 颗，` +
+          `又与读数 ${d} 相差一，所以周围实际有 ${low} 颗或 ${high} 颗雷。`
+        : `周围最多能放 ${max} 颗雷，实际雷数不超过 ${max} 颗，` +
+          `又与读数 ${d} 相差一，所以周围实际有 ${low} 颗或 ${high} 颗雷。`);
       lines.push(flags > 0
         ? `其中 ${flags} 面旗已经是雷，扣除这 ${flags} 颗雷后，${unknown} 个未知格里可以有 ${rLow} 颗或 ${rHigh} 颗雷。`
         : `周围没有旗，${unknown} 个未知格里可以有 ${rLow} 颗或 ${rHigh} 颗雷。`);

@@ -120,6 +120,7 @@ function checkCase(fixture) {
   const globalColor = new Map(), globalLetter = new Map();
   const colorTable = [];
   let promotionSeen = false;
+  let repMinSeen = false, repMaxSeen = false;
   for (const card of shown.cards) {
     const traceEntry = trace.steps[card.recordIndices.at(-1)];
     const first = trace.steps[card.recordIndices[0]];
@@ -182,9 +183,20 @@ function checkCase(fixture) {
       const allowed = info.allowed, remaining = info.remaining;
       assert(plain.includes(`${flags} 面旗`), '来源卡必须显式写旗数');
       assert(plain.includes(`${unknown} 个未知格`), '来源卡必须显式写未知格数');
-      assert(plain.includes('少一颗') && plain.includes('多一颗'));
-      assert(!/实际相邻雷数比读数少一或多一.*隐藏/.test(plain));
+      const d = r.clue.value, max = flags + unknown;
+      assert(plain.includes(`显示 ${d}，实际相邻雷数与读数相差一。`),
+        '规则背景必须写读数与“相差一”');
+      assert(!/少一颗|多一颗|符合 \[L\]|不符合盘面|实际相邻雷数比读数少一或多一/.test(plain),
+        '不得再逐候选写少一颗/多一颗并讨论符合/不符合');
       if (allowed.length === 1) {
+        const actual = allowed[0];
+        const direct = actual < d
+          ? `周围最多能放 ${max} 颗雷，实际雷数不超过 ${max} 颗，又与读数 ${d} 相差一，所以周围实际有 ${actual} 颗雷。`
+          : flags > 0
+            ? `周围已有 ${flags} 面旗，实际雷数至少有 ${flags} 颗，又与读数 ${d} 相差一，所以周围实际有 ${actual} 颗雷。`
+            : `周围雷数不能为负，又与读数 ${d} 相差一，所以周围实际有 ${actual} 颗雷。`;
+        assert(plain.includes(direct),
+          `来源卡必须从实际上下界直接推出实际有 ${actual} 颗雷`);
         assert(plain.includes(`实际有 ${allowed[0]} 颗雷`));
         if (flags > 0) {
           assert(plain.includes(`扣除这 ${flags} 颗雷后`), '有旗时必须显式扣旗');
@@ -199,6 +211,11 @@ function checkCase(fixture) {
       } else {
         assert.equal(allowed.length, 2);
         const [low, high] = allowed, [rLow, rHigh] = remaining;
+        const direct = flags > 0
+          ? `周围已有 ${flags} 面旗，最多能放 ${max} 颗雷，实际雷数至少有 ${flags} 颗、至多有 ${max} 颗，又与读数 ${d} 相差一，所以周围实际有 ${low} 颗或 ${high} 颗雷。`
+          : `周围最多能放 ${max} 颗雷，实际雷数不超过 ${max} 颗，又与读数 ${d} 相差一，所以周围实际有 ${low} 颗或 ${high} 颗雷。`;
+        assert(plain.includes(direct),
+          `来源卡必须从实际上下界直接推出实际有 ${low} 颗或 ${high} 颗雷`);
         assert(plain.includes(`实际有 ${low} 颗或 ${high} 颗雷`));
         if (flags > 0) assert(plain.includes(`扣除这 ${flags} 颗雷后`));
         assert(plain.includes(`${rLow} 颗或 ${rHigh} 颗雷`));
@@ -206,6 +223,22 @@ function checkCase(fixture) {
           assert(plain.includes(`至少有 ${rLow} 颗雷`), '两个读数必须写出下界');
           assert(plain.includes(`至多有 ${rHigh} 颗雷`), '两个读数必须写出上界');
         } else assert(plain.includes(`至多有 ${rHigh} 颗雷`));
+      }
+      // Representative original L: non-negative min derives 1, max=4 derives 3.
+      if (fixture.promotion === null && flags === 0 && unknown === 4 && allowed.length === 1) {
+        if (d === 0 && allowed[0] === 1) {
+          assert(plain.includes('周围雷数不能为负，又与读数 0 相差一，所以周围实际有 1 颗雷。'),
+            '代表例线索 ① 必须由非负下界直接推出实际有 1 颗雷');
+          assert(plain.includes('周围没有旗，4 个未知格里恰有 1 颗雷'),
+            '代表例线索 ① 必须写清 4 个未知格恰有 1 颗雷');
+          repMinSeen = true;
+        } else if (d === 4 && allowed[0] === 3) {
+          assert(plain.includes('周围最多能放 4 颗雷，实际雷数不超过 4 颗，又与读数 4 相差一，所以周围实际有 3 颗雷。'),
+            '代表例线索 ② 必须由上界 max=4 直接推出实际有 3 颗雷');
+          assert(plain.includes('周围没有旗，4 个未知格里恰有 3 颗雷'),
+            '代表例线索 ② 必须写清 4 个未知格恰有 3 颗雷');
+          repMaxSeen = true;
+        }
       }
       for (const fact of r.counts) {
         const exact = r.counts.some(f => f.side === 'exact' &&
@@ -280,6 +313,8 @@ function checkCase(fixture) {
   }
   if (fixture.promotion)
     assert(promotionSeen, fixture.id + ' 缺少预期的条件推广卡');
+  if (fixture.promotion === null)
+    assert(repMinSeen && repMaxSeen, fixture.id + ' 缺少代表例 min/max 直接推导断言');
 
   // HTML/Text from V and from the public entry.
   const parts = htmlCardParts(shown.html);
