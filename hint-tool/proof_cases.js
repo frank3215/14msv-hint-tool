@@ -4,7 +4,7 @@
   else root.HintProofCases=factory(root.HintProofState,root.HintProofOperators,root.HintCountBoundsCore,root.HintProofShortest,root.HintProofCost,root.HintProofComposition);
 })(typeof self!=='undefined'?self:this,function(State,Operators,Count,Shortest,Cost,Composition){
   'use strict';
-  const UNK=-1, clone=x=>JSON.parse(JSON.stringify(x));
+  const UNK=-1, cloneJSON=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x)), clone=cloneJSON;
   function createSession(options={}) {
     const records=[],tasks=[],reasons=new Set(),leases=new Set();let nextId=0;
     const session={deadline:options.deadline??Date.now()+(options.ms??1500),workLeft:options.work??200000,
@@ -59,6 +59,28 @@
     return session;
   }
   function sliceFor(session,slice){return slice||{workLeft:session.quantum,checksLeft:session.checkQuantum};}
+  function clueSignature(step,spec){
+    if(step?.bound!==undefined)return cloneJSON(step.bound);
+    if(step?.kind==='operator'){
+      const signature={kind:'operator'};
+      if(step.op!==undefined)signature.op=step.op;
+      if(step.args!==undefined)signature.args=cloneJSON(step.args);
+      if(step.claims!==undefined)signature.claims=cloneJSON(step.claims);
+      if(step.premises!==undefined)signature.premises=cloneJSON(step.premises);
+      return signature;
+    }
+    if(step?.kind==='lemma')return {kind:'lemma',cell:step.cell,val:step.val};
+    if(step?.kind==='derive'&&step.rule?.type==='cases')
+      return {kind:'derive',ruleType:'cases',split:cloneJSON(step.rule.split)};
+    const signature={};
+    if(step?.kind!==undefined)signature.kind=step.kind;
+    if(step?.op!==undefined)signature.op=step.op;
+    if(step?.rule?.type!==undefined)signature.ruleType=step.rule.type;
+    if(step?.args!==undefined)signature.args=cloneJSON(step.args);
+    if(step?.claims!==undefined)signature.claims=cloneJSON(step.claims);
+    if(step?.bound!==undefined)signature.bound=cloneJSON(step.bound);
+    return signature;
+  }
   function factContent(f){return f.kind==='prop'?f.content.body:f.content||f.bound||f.fact||f;}
   function visibleFacts(state){return State.snapshot(state).facts||[];}
   function factRef(f){return {kind:f.kind||'bound',scope:f.scope,id:f.id};}
@@ -159,7 +181,12 @@
         let replay;
         if(progress.compound.handle){const result=progress.compound.handle.advance(slice,session);if(result.status==='paused')return {paused:true};replay=result.result;}
         else {if(!session.take(1,1,slice))return {paused:true};replay=services.replayNode(ctx,progress.compound.node,next,{type:'segment',target:progress.compound.target},[]);}
-        progress.compound=null;if(replay?.status!=='proved'){session.countLemmaFailures.push({bound:clone(step.bound),error:replay?.error||'replay-open'});return null;}
+        progress.compound=null;if(replay?.status!=='proved'){
+          const error=replay?.error||'replay-open';
+          if(step?.bound!==undefined)session.countLemmaFailures.push({bound:clueSignature(step,spec),error});
+          else session.countLemmaFailures.push({signature:clueSignature(step,spec),error});
+          return null;
+        }
         next=replay.state;progress.state=next;
         if(spec.type==='refute'&&spec.claims[0].prop.theory==='count')session.countLemmas.push({bound:clone(spec.claims[0].prop.body),scope:State.snapshot(next).scope,
           effort:Cost.fromTrace(ctx,replay.trace,progress.ledger).effort});
@@ -665,5 +692,5 @@
     closeAll(session.stopped()?'total-budget':'done');
     return best?.node||null;
   }
-  return {createSession,validateSplit,assumptionsFor,childScope,effort,relatedCells,createSearchHandle,searchBranch,generateProof,generateBoundProof,generatePropProof,proveOverlapCases,proveRegisteredLayouts};
+  return {createSession,validateSplit,assumptionsFor,childScope,effort,relatedCells,createSearchHandle,searchBranch,generateProof,generateBoundProof,generatePropProof,proveOverlapCases,proveRegisteredLayouts,cloneJSON,clueSignature};
 });
