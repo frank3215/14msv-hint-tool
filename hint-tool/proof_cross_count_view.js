@@ -515,14 +515,12 @@
         lines.push(`${clue}读数是 0，这条十字线上不能有雷。`);
       }
     } else {
-      const missing = multi
-        ? `${group}少放一颗，${clue}就达不到 ${source.count} 颗雷。`
-        : `${group}不放雷，${clue}就达不到 ${source.count} 颗雷。`;
+      const need = source.need === 1 ? '一' : ` ${source.need} `;
       lines.push(
-        (source.flags.length
-          ? `这些旗还不够${clue}需要的 ${source.count} 颗雷。`
-          : '') +
-        `这条十字线上还能放雷的只剩${group}；${missing}`
+        `${clue}${source.flags.length ? '还需' : '需要'}${need}颗雷，` +
+        (multi
+          ? `正好填满${group}，所以${group}全为雷。`
+          : `所以${group}是雷。`)
       );
     }
     return { title, text: lines };
@@ -588,8 +586,15 @@
       fail('完整链图卡含抽象术语、内部名或占位符');
     if (/\d\s*[+\-−=]\s*\d/.test(plainTitle + plainBody))
       fail('完整链图卡不应要求读者按算式做加减');
-    if (/所以[^。]*(?:为空|是雷|全为空|全为雷)/.test(plainBody))
+    const newFill = info.fill.val === MINE;
+    if (newFill) {
+      const ending = `所以${plainTitle}。`;
+      if (!plainBody.endsWith(ending) ||
+          plainBody.slice(0, -ending.length).includes(plainTitle))
+        fail('完整链图卡应只在新正向填满句末出现一次标题结论');
+    } else if (/所以[^。]*(?:为空|是雷|全为空|全为雷)/.test(plainBody)) {
       fail('完整链图卡不应在组句后重复标题结论');
+    }
     if (info.source.cells.length > 1) {
       const expectedTitle = `蓝区${info.fill.val === SAFE ? '全为空' : '全为雷'}`;
       if (plainTitle !== expectedTitle)

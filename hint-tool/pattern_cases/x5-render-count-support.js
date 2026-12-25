@@ -131,13 +131,32 @@ function assertChainPresentation(rendered, info, label = '') {
         prefix + '多格结论只给目标加字母');
     }
   }
-  assert(!/所以[^。]*(?:为空|是雷|全为空|全为雷)/.test(body),
-    prefix + '正文不应在组句后重复标题结论');
+  const newFill = !safe;
+  if (newFill) {
+    assert(body.endsWith(`所以${title}。`) &&
+      body.split(title).length - 1 === 1,
+    prefix + '正文应只在新正向填满句末出现一次标题结论');
+  } else {
+    assert(!/所以[^。]*(?:为空|是雷|全为空|全为雷)/.test(body),
+      prefix + '正文不应在组句后重复标题结论');
+  }
   if (info.flags.length) {
     assert(body.includes(`线上已插 ${info.flags.length} 面旗`),
       prefix + '正文应直接交代线上旗数');
-    assert(body.includes(safe ? '这些旗已经是' : '这些旗还不够'),
+    assert(body.includes(safe ? '这些旗已经是' : `线索 ①还需`),
       prefix + '正文应把已知旗与线索需要的雷直接联系起来');
+  }
+  if (!safe) {
+      const need = info.need === 1 ? '一' : ` ${info.need} `;
+      const needWord = info.flags.length ? '还需' : '需要';
+      assert(body.includes(`线索 ①${needWord}${need}颗雷`),
+        prefix + '正文应以已核验的剩余雷数正向填满');
+      assert(body.includes(info.cells.length > 1
+        ? '正好填满蓝区，所以蓝区全为雷'
+        : '所以A是雷'),
+      prefix + '正文应以正向填满推导收束');
+      assert(!body.includes('少放一颗') && !body.includes('就达不到'),
+        prefix + '目标为雷的分支应使用正向填满句');
   }
   return { card, title, body, allText };
 }
