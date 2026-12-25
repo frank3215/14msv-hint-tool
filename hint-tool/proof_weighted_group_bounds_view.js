@@ -47,6 +47,7 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
     String(value).replace(/(^|[^0-9零一二三四五六七八九十])×2/gu, '$1');
   const NEW_WEIGHT_KINDS = new Set([
     'empty-heavy', 'light-source', 'light-upper',
+    'saturated-empty', 'saturated-full', 'rest-short',
   ]);
 
   const fail = message => {
@@ -392,6 +393,7 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
         fail('多一颗重雷时仍未超过读数');
       return {
         ...base, kind: 'squeeze', count: k, lowMax, highMin,
+        fillable: k === 0 || k === length,
       };
     }
 
@@ -456,6 +458,45 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
         ...base, kind: 'light-source',
         claimBodies: claims.map(claim => clone(claim)),
         fillable, count,
+      };
+    }
+
+    // New 4: zero-premise exact extremes directly readable from the clue.
+    if (!premises.length && claims.length === 1 && claims[0].side === 'exact') {
+      const claim = claims[0];
+      if (info.residual === 0 && info.minGroup === 0 && info.maxGroup === 0 &&
+          claim.value === 0) {
+        return {
+          ...base, kind: 'saturated-empty', count: 0,
+          claimSide: 'exact', fillable: true,
+        };
+      }
+      if (claim.value === group.length &&
+          info.minGroup === group.length && info.maxGroup === group.length &&
+          info.residual === info.greatestRestScore + info.weight * group.length) {
+        return {
+          ...base, kind: 'saturated-full', count: group.length,
+          claimSide: 'exact', fillable: true,
+        };
+      }
+    }
+
+    // New 5: no premises; even all rest cells as mines (using the actual
+    // board weights) plus all but one group cell cannot reach the residual,
+    // so every cell of the uniform group must be a mine.
+    if (!premises.length && claims.length === 1 &&
+        claims[0].side === 'exact' && claims[0].value === group.length &&
+        info.minGroup === group.length && info.maxGroup === group.length &&
+        info.greatestRestScore + info.weight * (group.length - 1) < info.residual) {
+      const restHeavy = rest.filter(cell => weightAt(N, cell) === 2).length;
+      const restLight = rest.length - restHeavy;
+      if (restHeavy * 2 + restLight !== info.greatestRestScore)
+        fail('其余格权重与独立分析不一致');
+      const lowMax = info.greatestRestScore + info.weight * (group.length - 1);
+      return {
+        ...base, kind: 'rest-short', count: group.length,
+        claimSide: 'exact', fillable: true,
+        restMax: info.greatestRestScore, restHeavy, restLight, lowMax,
       };
     }
 
@@ -709,7 +750,8 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
   function readFill(context, entry, step, index, expected, published, records,
     previous) {
     const fillable = previous && (previous.kind === 'finish-group' ||
-      ((previous.kind === 'empty-heavy' || previous.kind === 'light-source') &&
+      (['empty-heavy', 'light-source', 'squeeze',
+        'saturated-empty', 'saturated-full', 'rest-short'].includes(previous.kind) &&
         previous.fillable === true &&
         (previous.count === 0 || previous.count === previous.group.length)));
     if (!fillable)
@@ -977,6 +1019,7 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
       const allowedUniqueSources = new Set([
         'squeeze', 'upper-heavy', 'empty-heavy', 'light-source',
         'light-upper', 'min-heavy', 'remainder', 'partition',
+        'saturated-empty', 'saturated-full', 'rest-short',
       ]);
       if (before.some(record => !allowedUniqueSources.has(record.kind)))
         fail('唯一交集链含有本 View 不解释的步骤');
@@ -1005,9 +1048,11 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
     const lastRecord = nonfill.at(-1);
     const oldFinish = lastRecord?.kind === 'finish-group';
     const newFinish = lastRecord &&
-      (lastRecord.kind === 'empty-heavy' ||
-        lastRecord.kind === 'light-source') &&
-      lastRecord.fillable === true;
+      lastRecord.kind !== 'finish-group' &&
+      ['empty-heavy', 'light-source', 'squeeze',
+        'saturated-empty', 'saturated-full', 'rest-short'].includes(lastRecord.kind) &&
+      lastRecord.fillable === true &&
+      (lastRecord.count === 0 || lastRecord.count === lastRecord.group.length);
     if (!oldFinish && !newFinish)
       fail('说明链缺少最后的整组收束');
     if (newFinish) {
@@ -1017,6 +1062,7 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
       const allowed = new Set([
         'squeeze', 'upper-heavy', 'empty-heavy', 'light-source',
         'light-upper', 'min-heavy', 'remainder', 'partition',
+        'saturated-empty', 'saturated-full', 'rest-short',
       ]);
       if (prefix.some(record => !allowed.has(record.kind)))
         fail('只支持可读来源结论与最后整组收束');
@@ -1156,6 +1202,9 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
     if (record.kind === 'light-source')
       return [record.group, record.rest,
         ...(record.premiseFacts || []).map(fact => fact.cells)];
+    if (record.kind === 'saturated-empty' ||
+        record.kind === 'saturated-full' || record.kind === 'rest-short')
+      return [record.group, record.rest];
     if (record.kind === 'unique-intersection')
       return [record.whole.cells, ...record.parts.map(part => part.cells),
         record.common];
@@ -1266,7 +1315,7 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
     return `${name}至少有${word(count)}颗雷`;
   }
 
-  function squeezeContent(record, context, coloring) {
+  function squeezeContent(record, fill, context, coloring) {
     return api => {
       const g = groupName(api, record.group, coloring);
       const r = record.rest.length
@@ -1274,6 +1323,55 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
       const clue = api.clue(record.clue);
       const title = exactTitle(api, record.group, record.count, coloring);
       const count = record.count, restLength = record.rest.length;
+      if (fill) {
+        const lines = [];
+        const groupPhrase = record.group.length === 1
+          ? `${g}是重格` : `${g}都是重格`;
+        lines.push(
+          `${groupPhrase}，${g}里的雷在${clue}中都计两次` +
+            (restLength ? `；${r}里的雷都只计一次。` : '。'),
+          `${clue}的读数是 ${record.residual}。`,
+        );
+        if (count === 0) {
+          lines.push(
+            `读数 ${record.residual} 不够 2 次，${g}里的雷每颗计两次，` +
+              `所以${g}${record.group.length === 1 ? '为空' : '全为空'}。`,
+          );
+        } else {
+          if (restLength) {
+            const lightSize = restLength === 1
+              ? `${r}只有一格，是雷时只计一次`
+              : `${r}只有${word(restLength)}格，每格只计一次`;
+            lines.push(
+              `${lightSize}，全放雷也最多计到 ${restLength}，` +
+                `仍不够读数 ${record.residual}；` +
+                `读数 ${record.residual} 还要靠${g}的雷来补。`,
+            );
+          } else {
+            lines.push(`读数 ${record.residual} 还要靠${g}的雷来达到。`);
+          }
+          if (record.group.length === 1) {
+            lines.push(`${g}是重格，一颗雷计两次，所以${g}是雷。`);
+          } else {
+            lines.push(
+              `${g}里少于${word(count)}颗重雷、只有${word(count - 1)}颗时，` +
+                (restLength
+                  ? `连同${r}全放雷最多也只计到 ${record.lowMax}，`
+                  : `最多也只计到 ${record.lowMax}，`) +
+                `仍达不到读数 ${record.residual}；` +
+                `所以${g}的${word(count)}格全都是雷。`,
+            );
+            lines.push(`最后，${api.letter(context.target.cell)}是雷。`);
+          }
+        }
+        return {
+          title,
+          text: lines,
+          figureCaption:
+            `${g}${record.group.length === 1 ? '是重格' : '都是重格'}；` +
+              '右下角 ×2 标出重格。',
+        };
+      }
       const lightNoun = restLength === 1
         ? `${r}是雷时只计一次`
         : `${r}里的雷都只计一次`;
@@ -1436,6 +1534,77 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
     return `${name}至少有${word(min.value)}颗雷，至多有${word(max.value)}颗雷`;
   }
 
+  function saturatedEmptyContent(record, fill, context, coloring) {
+    return api => {
+      const g = groupName(api, record.group, coloring);
+      const r = record.rest.length
+        ? groupName(api, record.rest, coloring) : '';
+      const clue = api.clue(record.clue);
+      const title = exactTitle(api, record.group, 0, coloring);
+      const lines = knownFlagLines(api, record, clue);
+      if (!record.knownFlags.length)
+        lines.push(`${clue}的读数是 ${record.clueReading}。`);
+      const restPart = r ? `还有${r}，它们和${g}` : `只有${g}`;
+      const emptyPhrase = record.group.length === 1
+        ? `${g}为空` : `${g}全为空`;
+      if (record.knownFlags.length) {
+        const lead = record.knownFlags.length === 1
+          ? `旗 ${api.cell(record.knownFlags[0].cell)} 已经满足${clue}的读数`
+          : `周围已有的${word(record.knownFlags.length)}面旗子已经满足${clue}的读数`;
+        lines.push(
+          `${lead}；剩下的未定格${restPart}` +
+            `不管是普通格还是重格都不能再放雷，所以${emptyPhrase}。`,
+        );
+      } else {
+        lines.push(
+          `剩下的未定格${restPart}` +
+            `不管是普通格还是重格都不能再放雷，所以${emptyPhrase}。`,
+        );
+      }
+      if (fill && record.group.length > 1)
+        lines.push(`最后，${api.letter(context.target.cell)}为空。`);
+      return {
+        title,
+        text: lines,
+        figureCaption:
+          `${g}是待判断的格子；右下角 ×2 标出重格。`,
+      };
+    };
+  }
+
+  function saturatedFullContent(record, fill, context, coloring) {
+    return api => {
+      const g = groupName(api, record.group, coloring);
+      const r = record.rest.length
+        ? groupName(api, record.rest, coloring) : '';
+      const clue = api.clue(record.clue);
+      const title = exactTitle(api, record.group, record.count, coloring);
+      const lines = knownFlagLines(api, record, clue);
+      if (!record.knownFlags.length)
+        lines.push(`${clue}的读数是 ${record.residual}。`);
+      const allName = r ? `${r}和${g}` : g;
+      const reading = record.knownFlags.length ? '余下读数' : '读数';
+      lines.push(
+        `周围未定格里，普通格每颗只计一次，重格每颗计两次；` +
+          `周围全部未定格就是${allName}，只有它们全是雷，` +
+          `才正好达到${reading} ${record.residual}。`,
+      );
+      if (record.group.length === 1) {
+        lines.push(`所以${g}是雷。`);
+      } else {
+        lines.push(`所以${g}全是雷。`);
+        if (fill)
+          lines.push(`最后，${api.letter(context.target.cell)}是雷。`);
+      }
+      return {
+        title,
+        text: lines,
+        figureCaption:
+          `${g}是待判断的格子；右下角 ×2 标出重格。`,
+      };
+    };
+  }
+
   function emptyHeavyContent(record, fill, context, coloring) {
     return api => {
       const g = groupName(api, record.group, coloring);
@@ -1457,6 +1626,79 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
         text: lines,
         figureCaption:
           `${g} ${heavy}；右下角 ×2 表示计两次。`,
+      };
+    };
+  }
+
+  function restShortContent(record, fill, context, coloring) {
+    return api => {
+      const g = groupName(api, record.group, coloring);
+      const r = record.rest.length
+        ? groupName(api, record.rest, coloring) : '';
+      const clue = api.clue(record.clue);
+      const title = exactTitle(api, record.group, record.count, coloring);
+      const lines = knownFlagLines(api, record, clue);
+      if (!record.knownFlags.length)
+        lines.push(`${clue}的读数是 ${record.clueReading}。`);
+      const reading = record.knownFlags.length ? '余下读数' : '读数';
+      const groupSize = record.group.length;
+      lines.push(
+        `${g}${groupSize === 1
+          ? '是重格'
+          : `的${word(groupSize)}格都是带 ×2 的重格`}，` +
+          `每颗雷在${clue}中计两次。`,
+      );
+      if (record.rest.length) {
+        const restParts = [];
+        if (record.restHeavy)
+          restParts.push(`带 ×2 的重格${word(record.restHeavy)}格`);
+        if (record.restLight)
+          restParts.push(`没有角标的普通格${word(record.restLight)}格`);
+        if (record.rest.length === 1) {
+          lines.push(
+            `其余未定格${r}是${record.restHeavy
+              ? '带 ×2 的重格' : '没有角标的普通格'}，` +
+              `就算它是雷也只计 ${record.restMax} 次。`,
+          );
+        } else {
+          lines.push(
+            `其余未定格${r}里有${restParts.join('、')}；` +
+              `就算${r}全是雷，重格每颗计两次、普通格每颗计一次，` +
+              `最多也只计到 ${record.restMax} 次。`,
+          );
+        }
+        if (groupSize === 1) {
+          lines.push(
+            `只靠${r}仍不够${reading} ${record.residual}；` +
+              `${g}是重格，一颗雷计两次，所以${g}是雷。`,
+          );
+        } else {
+          lines.push(
+            `${g}里少一颗重雷、只剩${word(groupSize - 1)}颗时，` +
+              `连同${r}全放雷最多也只计到 ${record.lowMax} 次，` +
+              `仍不够${reading} ${record.residual}；` +
+              `所以${g}的${word(groupSize)}格全都是雷。`,
+          );
+          if (fill)
+            lines.push(`最后，${api.letter(context.target.cell)}是雷。`);
+        }
+      } else {
+        lines.push(
+          `${g}里少一颗重雷、只剩${word(groupSize - 1)}颗时，` +
+            `最多也只计到 ${record.lowMax} 次，` +
+            `仍不够${reading} ${record.residual}；` +
+            `所以${g}${groupSize === 1
+              ? '是雷' : `的${word(groupSize)}格全都是雷`}。`,
+        );
+        if (fill && groupSize > 1)
+          lines.push(`最后，${api.letter(context.target.cell)}是雷。`);
+      }
+      return {
+        title,
+        text: lines,
+        figureCaption:
+          `${g}${groupSize === 1 ? '是重格' : '都是重格'}；` +
+            '右下角 ×2 标出重格。',
       };
     };
   }
@@ -1612,15 +1854,28 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
       const lines = [];
       const wholeNumber = recordNumber(record.premiseRecords[0]);
       const emptyCount = whole.cells.length - whole.value;
-      lines.push(
-        `第 ${wholeNumber} 张图卡已推出整组${wholeName}共 ${whole.cells.length} 格` +
-        `${sourceSideText(whole.side)}${word(whole.value)}颗雷，` +
-        `所以只有${word(emptyCount)}格为空。`,
-      );
+      const singleFact = (name, fact) => {
+        if (fact.cells.length !== 1) return null;
+        if (fact.value === 1 && fact.side !== 'max') return `${name}是雷`;
+        if (fact.value === 0 && fact.side !== 'min') return `${name}为空`;
+        return null;
+      };
+      const wholeSingle = whole.side === 'exact'
+        ? singleFact(wholeName, whole) : null;
+      lines.push(wholeSingle
+        ? `第${wholeNumber}张卡已推出${wholeSingle}。`
+        : `第 ${wholeNumber} 张图卡已推出整组${wholeName}共 ${whole.cells.length} 格` +
+          `${sourceSideText(whole.side)}${word(whole.value)}颗雷，` +
+          `所以只有${word(emptyCount)}格为空。`);
       for (let index = 0; index < parts.length; index++) {
         const part = parts[index];
         const number = recordNumber(record.premiseRecords[index + 1]);
         const partName = partNames[index];
+        const partSingle = singleFact(partName, part);
+        if (partSingle) {
+          lines.push(`第${number}张卡已推出${partSingle}。`);
+          continue;
+        }
         lines.push(
           `第 ${number} 张图卡已推出其中${partName}共 ${part.cells.length} 格` +
           `${sourceSideText(part.side)}${word(part.value)}颗雷，` +
@@ -1637,13 +1892,17 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
         `${api.letter(item.cell)} ${item.val === MINE ? '是雷' : '为空'}`).join('、');
       if (record.val === 0) {
         lines.push(
-          `整组唯一的空格在公共格${commonName}里` +
+          (record.common.length === 1
+            ? `整组唯一的空格就在公共格${commonName}`
+            : `整组唯一的空格在公共格${commonName}里`) +
           (outsideName ? `，${outsideName} 不能为空` : '') +
           `，因此 ${conclusions}。`,
         );
       } else {
         lines.push(
-          `整组唯一的雷在公共格${commonName}里` +
+          (record.common.length === 1
+            ? `整组唯一的雷就在公共格${commonName}`
+            : `整组唯一的雷在公共格${commonName}里`) +
           (outsideName ? `，${outsideName} 不能为雷` : '') +
           `，因此 ${conclusions}。`,
         );
@@ -1797,7 +2056,11 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
         groups.push({ record, fill: chain.fill });
         index++;
       } else if ((record.kind === 'empty-heavy' ||
-          record.kind === 'light-source') &&
+          record.kind === 'light-source' ||
+          record.kind === 'squeeze' ||
+          record.kind === 'saturated-empty' ||
+          record.kind === 'saturated-full' ||
+          record.kind === 'rest-short') &&
           record.fillable === true && chain.fill &&
           chain.fill.source === record) {
         groups.push({ record, fill: chain.fill });
@@ -1820,7 +2083,8 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
     const groups = cardGroups(analysis);
     const coloring = stableColoring(records);
     const weightBadges = records.some(record =>
-      NEW_WEIGHT_KINDS.has(record.kind));
+      NEW_WEIGHT_KINDS.has(record.kind) ||
+      (record.kind === 'squeeze' && record.fillable === true));
     let number = Number.isInteger(options.number) ? options.number : 1;
     const cards = [];
     for (const group of groups) {
@@ -1848,6 +2112,24 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
           stepIndex = group.fill.index;
         }
         content = lightSourceContent(record, group.fill, context, coloring);
+      } else if (record.kind === 'saturated-empty') {
+        if (group.fill) {
+          conclusions = group.fill.conclusions.map(item => ({ ...item }));
+          stepIndex = group.fill.index;
+        }
+        content = saturatedEmptyContent(record, group.fill, context, coloring);
+      } else if (record.kind === 'saturated-full') {
+        if (group.fill) {
+          conclusions = group.fill.conclusions.map(item => ({ ...item }));
+          stepIndex = group.fill.index;
+        }
+        content = saturatedFullContent(record, group.fill, context, coloring);
+      } else if (record.kind === 'rest-short') {
+        if (group.fill) {
+          conclusions = group.fill.conclusions.map(item => ({ ...item }));
+          stepIndex = group.fill.index;
+        }
+        content = restShortContent(record, group.fill, context, coloring);
       } else if (record.kind === 'light-upper') {
         content = lightUpperContent(record, context, coloring);
       } else if (record.kind === 'unique-intersection') {
@@ -1855,7 +2137,11 @@ function (E, Core, View, Certificate, GroupBounds, UniqueIntersectionChainView, 
         content = uniqueContent(record, context, coloring);
         stepIndex = record.index;
       } else if (record.kind === 'squeeze') {
-        content = squeezeContent(record, context, coloring);
+        if (group.fill) {
+          conclusions = group.fill.conclusions.map(item => ({ ...item }));
+          stepIndex = group.fill.index;
+        }
+        content = squeezeContent(record, group.fill, context, coloring);
       } else if (record.kind === 'min-heavy') {
         content = minHeavyContent(record, context, coloring);
       } else if (record.kind === 'remainder') {

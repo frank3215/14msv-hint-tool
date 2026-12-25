@@ -1298,11 +1298,19 @@
       }
       const names=trace.steps.map(entry=>entry.step.op||entry.step.rule?.type);
       if(proof.multi===true&&names.includes('weighted.group-bounds')){
+        let readable=null;
         try{
-          const readable=WeightedGroupBoundsView?.render(proof,trace);
-          if(readable?.cards.length)
-            return {writer:readable.writer,cards:readable.cards};
-        }catch(_){}
+          readable=WeightedGroupBoundsView?.render(proof,trace,{input});
+        }catch(error){
+          // With the original input supplied, an M binding/chain rejection
+          // must surface instead of falling back to an unbound generic card.
+          // Without input, keep the legacy public direct-render behavior.
+          if(input!==undefined)throw error;
+        }
+        if(readable?.cards.length)
+          return {writer:readable.writer,cards:readable.cards};
+        if(input!==undefined)
+          throw new Error('M 多雷图卡未能绑定该轮原始提示');
       }
       if(proof.conn===true&&names.join('|')==='source|remainder|remainder|count.conn-separator|count-fill'){
         const readable=ConnCapacityPartitionView?.render(proof,trace);

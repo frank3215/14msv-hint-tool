@@ -287,7 +287,7 @@ const promotion = checkProductionCase('promotion', Promotion, {
   assert.match(promotion.text, /蓝区、C、A是普通格/u);
   assert.match(promotion.text, /蓝区的一颗雷已经满足剩下的读数/u);
   assert.match(promotion.text, /所以 A 没有雷/u);
-  assert.match(promotion.text, /其余未定格还有蓝区、C，每颗雷也只计一次/u);
+  assert.match(promotion.text, /这条线索还看到蓝区、C，里面每颗雷也只计一次/u);
   assert.doesNotMatch(promotion.text, /C 仍是未定格|仍是未定格/u,
     '推广不得保留误导未定句');
   assert.doesNotMatch(promotion.text,
