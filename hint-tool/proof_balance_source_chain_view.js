@@ -16,7 +16,8 @@
   'use strict';
   const UNK = -1, SAFE = 0, MINE = 1;
   const LINE = 'b.line-difference', FLOOR = 'b.equal-line-floor';
-  const UPPER = 'n.difference-upper-bound', COMPARE = 'count.compare';
+  const UPPER = 'n.difference-upper-bound', LOWER = 'n.difference-lower-bound';
+  const COMPARE = 'count.compare';
   const PARITY = 'group-parity.combine', TIGHT = 'group-parity.tight';
   const SOURCE = 'count.source', REMAINDER = 'count.remainder';
   const PROJECT = 'count.project', SUM = 'count.sum';
@@ -89,7 +90,7 @@
     if (record.kind === 'bound' && record.rawOp === BOUND_SOURCE) return 'source';
     if (record.kind === 'derive' && record.rawOp === DERIVE_FILL) return 'fill';
     return ({
-      [LINE]: 'line', [UPPER]: 'upper', [SOURCE]: 'source', [FILL]: 'fill',
+      [LINE]: 'line', [UPPER]: 'upper', [LOWER]: 'lower', [SOURCE]: 'source', [FILL]: 'fill',
       [FLOOR]: 'floor', [REMAINDER]: 'remainder', [PROJECT]: 'project', [SUM]: 'sum',
       [PARITY]: 'parity', [TIGHT]: 'tight', [COMPARE]: 'compare',
       [DIFF_IMPLICATION]: 'implication', [COVER]: 'cover',
@@ -97,9 +98,13 @@
   };
   const PATTERNS = [
     ['line', 'upper', 'fill'],
+    ['line', 'lower', 'fill'],
     ['source', 'line', 'compare', 'upper', 'fill'],
     ['line', 'source', 'compare', 'upper', 'fill'],
     ['line', 'line', 'compare', 'upper', 'fill'],
+    ['source', 'line', 'compare', 'lower', 'fill'],
+    ['line', 'source', 'compare', 'lower', 'fill'],
+    ['line', 'line', 'compare', 'lower', 'fill'],
     ['line', 'parity', 'tight', 'fill'],
     ['source', 'floor', 'fill'],
     ['source', 'line', 'upper', 'remainder', 'fill'],
@@ -109,8 +114,10 @@
     ['source', 'floor', 'floor', 'sum', 'remainder', 'fill'],
   ];
   const PATTERN_IDS = [
-    'line-upper-fill', 'source-line-compare-upper-fill',
+    'line-upper-fill', 'line-lower-fill', 'source-line-compare-upper-fill',
     'line-source-compare-upper-fill', 'two-lines-compare-upper-fill',
+    'source-line-compare-lower-fill', 'line-source-compare-lower-fill',
+    'two-lines-compare-lower-fill',
     'line-parity-fill', 'source-floor-fill', 'source-line-remainder-fill',
     'source-line-project-remainder-fill', 'source-remainder-implication-cover',
     'source-line-parity-compare-remainder-fill', 'double-floor-remainder-fill',
@@ -410,6 +417,31 @@
       same(cells, relation.negative) ? 'negative' : null;
     if (!on) fail('上界没有落在比较的任一侧');
     rec.semantics = { relation, bound: { cells, side: 'max', value: bound.value }, on };
+  }
+
+  function checkLower(ctx, rec) {
+    if (rec.rawOp !== LOWER || rec.premises.length !== 1 || !exactKeys(rec.step.args, []) ||
+        rec.outputs.length !== 1 || rec.outputs[0].prop.theory !== 'count')
+      fail('n.difference-lower-bound 参数或前提无效');
+    const premise = rec.premises[0];
+    if (premise.prop?.theory !== 'color-difference')
+      fail('下界前提不是颜色比较');
+    const rawRelation = Difference.normalizeColorDifference(premise.body, { st: rec.before }, ctx);
+    const relation = normalizeColorDifference(premise.body, rec.before, ctx);
+    const bound = rec.outputs[0].prop.body;
+    if (!rawRelation?.positive || rawRelation.side !== 'exact' || !relation ||
+        !exactKeys(bound, ['cells', 'side', 'value']) || bound.side !== 'min' ||
+        !Array.isArray(bound.cells) || !bound.cells.length)
+      fail('下界前提必须是明确的颜色比较');
+    const candidates = Difference.derivedLowerBounds(rawRelation, rec.before);
+    if (!candidates.some(item => same(item.cells, sorted(bound.cells)) &&
+        item.value === bound.value))
+      fail('普通计数下界不是该比较的直接结论');
+    const cells = sorted(bound.cells);
+    const on = same(cells, relation.positive) ? 'positive' :
+      same(cells, relation.negative) ? 'negative' : null;
+    if (!on) fail('下界没有落在比较的任一侧');
+    rec.semantics = { relation, bound: { cells, side: 'min', value: bound.value }, on };
   }
 
   function checkSource(ctx, rec) {
@@ -726,7 +758,7 @@
   // Exhaustion leaves the chain unsupported rather than accepting unchecked
   // dependency groups. This check supplies no mine/empty conclusions.
   const LEDGER_ZERO_SUBSET_CHECK_BUDGET = 4096;
-  const LEDGER_OPS = [SOURCE, BOUND_SOURCE, LINE, COMPARE, UPPER, FILL, DERIVE_FILL];
+  const LEDGER_OPS = [SOURCE, BOUND_SOURCE, LINE, COMPARE, UPPER, LOWER, FILL, DERIVE_FILL];
   const ledgerPremiseOwner = premise => {
     const published = premise?.owner;
     return published && published.owner && Number.isInteger(published.owner.index) ?
@@ -907,6 +939,7 @@
         ledgerFail('链中含有账本不解释的原子步骤：' + (record.rawOp || record.kind));
       if (record.rawOp === LINE) checkLine(ctx, record);
       else if (record.rawOp === UPPER) checkUpper(ctx, record);
+      else if (record.rawOp === LOWER) checkLower(ctx, record);
       else if ([SOURCE, BOUND_SOURCE].includes(record.rawOp)) checkSource(ctx, record);
       else if (record.rawOp === COMPARE) checkLedgerCompare(ctx, record);
       else if ([FILL, DERIVE_FILL].includes(record.rawOp)) checkFill(record);
@@ -954,6 +987,7 @@
       const record = parseRecord(ctx, entry, proof.root.steps[index], index, published);
       if (record.rawOp === LINE) checkLine(ctx, record);
       else if (record.rawOp === UPPER) checkUpper(ctx, record);
+      else if (record.rawOp === LOWER) checkLower(ctx, record);
       else if ([SOURCE, BOUND_SOURCE].includes(record.rawOp)) checkSource(ctx, record);
       else if (record.rawOp === PROJECT) checkProject(record);
       else if (record.rawOp === REMAINDER) checkRemainder(record);
@@ -1139,6 +1173,14 @@
       `最多放 0 颗雷，也就是${conclusionState(api, bound.cells, 0)}` :
       `至多有 ${bound.value} 颗雷`;
     return `另一侧${otherText}，所以${target}${limit}。`;
+  }
+
+  function lowerSentence(api, record) {
+    const { bound } = record.semantics;
+    const target = groupRef(api, bound.cells);
+    const rule = api.wiki('n-difference-lower-bound', '比另一组多几颗雷，就至少有几颗雷');
+    const where = bound.cells.length === 1 ? `${target}这一格` : `${target}这一边`;
+    return `这多出的 ${bound.value} 颗雷都要在${where}，所以${target}至少有 ${bound.value} 颗雷（${rule}）。`;
   }
 
   function projectSentence(api, record) {
@@ -1333,6 +1375,10 @@
       add(records, api => conclusionTitle(api, r2.changes), api => [
         lineSentence(api, r0),
       ]);
+    } else if (byPattern === 'line-lower-fill') {
+      add(records, api => conclusionTitle(api, r2.changes), api => [
+        lineSentence(api, r0), lowerSentence(api, r1),
+      ]);
     } else if (byPattern === 'source-line-compare-upper-fill' ||
         byPattern === 'line-source-compare-upper-fill') {
       const source = byPattern.startsWith('source') ? r0 : r1;
@@ -1341,10 +1387,23 @@
         sourceSentence(api, source.semantics), lineSentence(api, line),
         compareSentence(api, r2), upperSentence(api, r3),
       ]);
+    } else if (byPattern === 'source-line-compare-lower-fill' ||
+        byPattern === 'line-source-compare-lower-fill') {
+      const source = byPattern.startsWith('source') ? r0 : r1;
+      const line = byPattern.startsWith('source') ? r1 : r0;
+      add(records, api => conclusionTitle(api, r4.changes), api => [
+        sourceSentence(api, source.semantics), lineSentence(api, line),
+        compareSentence(api, r2), lowerSentence(api, r3),
+      ]);
     } else if (byPattern === 'two-lines-compare-upper-fill') {
       add(records, api => conclusionTitle(api, r4.changes), api => [
         lineSentence(api, r0), lineSentence(api, r1), compareSentence(api, r2),
         upperSentence(api, r3),
+      ]);
+    } else if (byPattern === 'two-lines-compare-lower-fill') {
+      add(records, api => conclusionTitle(api, r4.changes), api => [
+        lineSentence(api, r0), lineSentence(api, r1), compareSentence(api, r2),
+        lowerSentence(api, r3),
       ]);
     } else if (byPattern === 'line-parity-fill') {
       add(records, api => conclusionTitle(api, r3.changes), api => [
@@ -1431,7 +1490,8 @@
         addGroup(relation.negative);
       }
       if (record.rawOp === LINE) addGroup(record.semantics?.shared || []);
-      if (record.rawOp === UPPER) addGroup(record.semantics?.bound?.cells || []);
+      if (record.rawOp === UPPER || record.rawOp === LOWER)
+        addGroup(record.semantics?.bound?.cells || []);
       if ([FILL, DERIVE_FILL].includes(record.rawOp))
         addGroup(record.changes.map(item => item.cell));
       if (record.rawOp === COMPARE) {
@@ -1646,6 +1706,14 @@
     return `前面的关系里，另一侧${otherText}，所以${target}${limit}。`;
   }
 
+  function ledgerLowerText(api, record, atoms) {
+    const { bound } = record.semantics;
+    const target = ledgerGroupRef(api, bound.cells, atoms);
+    const rule = api.wiki('n-difference-lower-bound', '比另一组多几颗雷，就至少有几颗雷');
+    const where = bound.cells.length === 1 ? `${target}这一格` : `${target}这一边`;
+    return `这多出的 ${bound.value} 颗雷都要在${where}，所以${target}至少有 ${bound.value} 颗雷（${rule}）。`;
+  }
+
   function ledgerConclusionTitle(api, changes, atoms) {
     const cells = unique(changes.map(item => item.cell));
     if (!cells.length) ledgerFail('图卡没有填格结论');
@@ -1664,7 +1732,7 @@
   function ledgerRecordTitle(api, record, atoms) {
     if ([FILL, DERIVE_FILL].includes(record.rawOp))
       return ledgerConclusionTitle(api, record.changes, atoms);
-    if (record.rawOp === UPPER) {
+    if (record.rawOp === UPPER || record.rawOp === LOWER) {
       const bound = record.semantics.bound;
       return ledgerCountStatement(api,
         { cells: bound.cells, side: bound.side, value: bound.value }, atoms);
@@ -1682,12 +1750,12 @@
     if (![FILL, DERIVE_FILL].includes(fill?.rawOp) || !fill.changes?.length)
       ledgerFail('最后一步不是填格结论');
     const fillOwner = fill.premises.length === 1 ? ledgerPremiseOwner(fill.premises[0]) : null;
-    const upper = fillOwner ? records[fillOwner.index] : null;
-    if (!upper || upper.rawOp !== UPPER)
-      ledgerFail('最后一张缺少填格前的上界');
-    let finalStart = upper.index;
-    const relationOwner = upper.premises.length === 1 ?
-      ledgerPremiseOwner(upper.premises[0]) : null;
+    const boundOwner = fillOwner ? records[fillOwner.index] : null;
+    if (!boundOwner || ![UPPER, LOWER].includes(boundOwner.rawOp))
+      ledgerFail('最后一张缺少填格前的差值界限');
+    let finalStart = boundOwner.index;
+    const relationOwner = boundOwner.premises.length === 1 ?
+      ledgerPremiseOwner(boundOwner.premises[0]) : null;
     if (relationOwner && relationOwner.index === finalStart - 1 && last - relationOwner.index + 1 <= 3)
       finalStart = relationOwner.index;
     const finalSize = last - finalStart + 1;
@@ -1745,6 +1813,8 @@
             } else if (record.rawOp === UPPER) {
               const sentence = ledgerUpperText(api, record, atoms);
               if (sentence) text.push(sentence);
+            } else if (record.rawOp === LOWER) {
+              text.push(ledgerLowerText(api, record, atoms));
             } else {
               ledgerFail('图卡尚不解释这个原子步骤：' + record.rawOp);
             }

@@ -13,8 +13,7 @@ module.exports = {
   },
   find: support.findFor(sample.name),
   uses: [
-    'n.color-balance', 'n.difference-upper-bound', 'count-fill',
-    'group-parity.combine', 'group-parity.tight',
+    'n.color-balance', 'n.difference-lower-bound', 'count-fill',
   ],
-  maxSteps: 6,
+  maxSteps: 3,
 };

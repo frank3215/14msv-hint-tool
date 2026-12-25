@@ -1,0 +1,1 @@
+{"N":5,"rows":["01...",".....","01F..","00...","01..."],"target":{"cell":17,"value":1},"evidence":[{"kind":"clue","cell":16,"value":0,"cancellation":true,"coloring":"checker"}],"cancellation":true,"coloring":"checker"}

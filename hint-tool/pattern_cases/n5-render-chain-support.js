@@ -18,6 +18,7 @@ const ERROR_DATA =
   '/home/cgf/文档/GitHub/14msv-proof-scan-data/n-5-errors-5fd42c8.json';
 const BALANCE = 'n.color-balance';
 const UPPER = 'n.difference-upper-bound';
+const LOWER = 'n.difference-lower-bound';
 const COMBINE = 'group-parity.combine';
 const TIGHT = 'group-parity.tight';
 const FILL = 'count-fill';
@@ -74,10 +75,10 @@ const CASES = [
       cancellation: true,
       coloring: 'checker',
     },
-    ops: [BALANCE, UPPER, FILL, COMBINE, TIGHT, FILL],
-    cards: 2,
-    titles: ['蓝区全为空', 'A是雷'],
-    recordIndices: [[0, 1, 2], [3, 4, 5]],
+    ops: [BALANCE, LOWER, FILL],
+    cards: 1,
+    titles: ['A是雷'],
+    recordIndices: [[0, 1, 2]],
   },
   {
     name: 'total-rescan',
@@ -200,7 +201,8 @@ function assertStrictRejections(testCase, proof, trace) {
   rejected('末步补写安全格', () => View.render(proof, changedState), /完整 trace 不一致/);
 
   const badCertificate = structuredClone(proof);
-  badCertificate.root.steps[1].claims[0].prop.body.value = 1;
+  const badBody = badCertificate.root.steps[1].claims[0].prop.body;
+  badBody.value = badBody.side === 'min' ? badBody.value - 1 : badBody.value + 1;
   rejected('未通过 Certificate.verifyProof', () => View.render(badCertificate, trace),
     /Certificate\.verifyProof/);
 
@@ -232,15 +234,75 @@ function assertStrictRejections(testCase, proof, trace) {
 
   if (testCase.name === 'parity-mine') {
     const rawClueRead = structuredClone(proof);
-    rawClueRead.root.steps[3].args.clues = [{ cell: testCase.input.evidence[0].cell, value: 0 }];
-    rejected('奇偶算子直接读取普通线索', () => View.render(rawClueRead, trace));
+    rawClueRead.root.steps[1].args.clues = [{ cell: testCase.input.evidence[0].cell, value: 0 }];
+    rejected('下界算子直接读取普通线索', () => View.render(rawClueRead, trace));
+    const detachedLower = structuredClone(proof);
+    detachedLower.root.steps[1].premises = [];
+    rejected('下界缺少颜色差前提', () => View.render(detachedLower, trace));
+    const wrongLowerPremise = structuredClone(proof);
+    wrongLowerPremise.root.steps[1].premises[0].id = 99;
+    rejected('下界引用不存在的颜色差命题', () => View.render(wrongLowerPremise, trace));
+    const bypassLower = structuredClone(proof);
+    bypassLower.root.steps[2].rule.from = {
+      kind: 'prop', scope: 'root', id: proof.root.steps[0].claims[0].id,
+    };
+    rejected('填格越过下界直接引用颜色差', () => View.render(bypassLower, trace));
   }
   if (testCase.name === 'total-rescan') {
+    const parityClueRead = structuredClone(proof);
+    const combineIndex = parityClueRead.root.steps.findIndex(step => step.op === COMBINE);
+    assert(combineIndex >= 0, testCase.id + ' 必须含奇偶合并步骤');
+    parityClueRead.root.steps[combineIndex].args.clues =
+      [{ cell: testCase.input.evidence[0].cell, value: 0 }];
+    rejected('奇偶算子直接读取普通线索', () => View.render(parityClueRead, trace));
     const noTotal = structuredClone(proof);
     delete noTotal.total;
     rejected('未授权总雷数', () => View.render(noTotal, trace));
     assert.equal(proof.total, 10, testCase.id + ' 总数示例保留授权总雷数');
   }
+}
+
+function assertLowerReadChain(testCase, proof, trace) {
+  if (!testCase.ops.includes(LOWER)) return;
+  const steps = proof.root.steps;
+  assert.deepEqual(steps.map(step => step.op || step.rule?.type), testCase.ops,
+    testCase.id + ' 下界链原子顺序');
+  const [balanceStep, lowerStep, fillStep] = steps;
+  assert.equal(balanceStep.op, BALANCE, testCase.id + ' 首步颜色差');
+  assert.equal(lowerStep.op, LOWER, testCase.id + ' 第二步下界');
+  assert.equal(fillStep.rule?.type, FILL, testCase.id + ' 第三步填格');
+  const balanceRef = { kind: 'prop', scope: 'root', id: balanceStep.claims[0].id };
+  const lowerRef = { kind: 'prop', scope: 'root', id: lowerStep.claims[0].id };
+  assert.deepEqual(lowerStep.premises, [balanceRef],
+    testCase.id + ' 下界必须直接引用颜色差命题');
+  assert.deepEqual(lowerStep.args, {}, testCase.id + ' 下界不得携带额外参数或线索');
+  assert.deepEqual(fillStep.rule.from, lowerRef,
+    testCase.id + ' count-fill 必须直接引用下界命题');
+  const balanceProp = balanceStep.claims[0].prop;
+  const lowerProp = lowerStep.claims[0].prop;
+  assert.equal(balanceProp.theory, 'color-difference', testCase.id + ' 颜色差前提理论');
+  assert.deepEqual(balanceProp.body,
+    { positive: [16, 20], negative: [15], side: 'exact', value: -1 },
+    testCase.id + ' 当前默认颜色差事实');
+  assert.equal(lowerProp.theory, 'count', testCase.id + ' 下界结论为普通计数');
+  assert.deepEqual(lowerProp.body,
+    { cells: [proof.target.cell], side: 'min', value: 1 },
+    testCase.id + ' 当前默认下界结论');
+  assert(fillStep.conclusions.some(item =>
+    item.cell === proof.target.cell && item.val === proof.target.value),
+    testCase.id + ' 填格结论包含目标');
+  assert.equal(trace.steps.length, 3, testCase.id + ' 下界链 trace 步数');
+  assert.deepEqual(trace.steps[1].premises.map(item => item.ref), [balanceRef],
+    testCase.id + ' trace 下界前提引用颜色差');
+  assert.deepEqual(trace.steps[1].premises[0].prop, balanceProp,
+    testCase.id + ' trace 下界前提命题等于颜色差');
+  assert.deepEqual(trace.steps[1].facts[0].content, lowerProp,
+    testCase.id + ' trace 下界发表命题');
+  assert.deepEqual(trace.steps[2].premises.map(item => item.ref), [lowerRef],
+    testCase.id + ' trace 填格引用下界');
+  assert(trace.steps[2].reads.some(item =>
+    item.cell === proof.target.cell && item.val === -1),
+    testCase.id + ' trace 填格读取目标未知格');
 }
 
 function checkCase(testCase) {
@@ -255,6 +317,7 @@ function checkCase(testCase) {
     Array.isArray(entry.facts) && Array.isArray(entry.reads)),
   testCase.id + ' 完整根 trace 字段');
   assert.equal(trace.after[proof.target.cell], proof.target.value, testCase.id + ' 目标结束状态');
+  assertLowerReadChain(testCase, proof, trace);
 
   const rendered = View.render(proof, trace);
   readableAndCards(testCase, proof, trace, rendered);

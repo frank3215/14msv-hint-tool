@@ -1,0 +1,25 @@
+{
+ "N": 5,
+ "rows": [
+  "?????",
+  "?...?",
+  "?.0F?",
+  "??F??",
+  "?????"
+ ],
+ "target": {
+  "cell": 6,
+  "value": 1
+ },
+ "evidence": [
+  {
+   "kind": "clue",
+   "cell": 12,
+   "value": 0,
+   "cancellation": true,
+   "coloring": "checker"
+  }
+ ],
+ "cancellation": true,
+ "coloring": "checker"
+}

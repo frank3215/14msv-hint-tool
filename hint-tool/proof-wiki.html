@@ -210,6 +210,7 @@
     <a href="#m-uniform-group-counts"><small>[M]</small>　计一次与计两次的格组</a>
     <a href="#n-zero-color"><small>[N]</small>　零线索两色雷数相同</a>
     <a href="#n-color-network"><small>[N]</small>　多出的同色格必为空</a>
+    <a href="#n-difference-lower-bound"><small>[N]</small>　比另一组多几颗雷，就至少有几颗雷</a>
     <a href="#p-zero"><small>[P]</small>　零组线索周围全为空</a>
     <a href="#p-segment-group-budget"><small>[P]</small>　被雷占用的分离段各恰有一组雷</a>
     <a href="#p-segment-group-between-flags"><small>[P]</small>　同一段恰有一组雷时两雷之间全为雷</a>
@@ -1936,7 +1937,66 @@
     <figcaption>每一对未翻开格都由一浅一深组成且雷数相同；两对相抵后，无论只剩浅色目标还是深色目标，另一色都没有剩余的雷，所以目标必为空。</figcaption>
   </figure>
   <p class="rule">这种略去只以已经能逐对核对的格为前提：一对里是一浅一深，而且同对两格的雷数相同，所以这一对给两种颜色带来的雷数始终相同。若略去后，一条 0 其余相邻的已知雷在两色中也已经一样多，而未翻开的格只落在一种颜色里，那么无论余下的是浅色还是深色，这些同色格都必为空。更多线索交错而又没有这种可逐对核对的格时，网络的整体结论还不足以写成可直接核对的证明；这里不把它称为直接证明。</p>
-</article>
+    </article>
+
+    <article id="n-difference-lower-bound" aria-labelledby="n-difference-lower-bound-title">
+      <div class="kicker">[N] 相消</div>
+      <h2 id="n-difference-lower-bound-title">比另一组多几颗雷，就至少有几颗雷</h2>
+      <p class="lead">[N] 的零线索可以把周围浅、深两色的未知格雷数相差多少先定下来；一般地，只要有一条已经验证的差值事实说两组雷数至少相差 d（d 大于 0），较多的一组就至少有 d 颗雷，因为另一组的雷数最少是 0，不能是负数来抵掉这 d 颗。若较多的一组正好只有 d 格，这 d 颗雷就占满全部格子，所以这 d 格全是雷，另一组也只能是 0 颗雷、全为空。看下面三幅小图：橙组 A 至少比蓝组 B 多 2 颗雷时，A 的两格是什么？蓝组 B 反过来多 2 颗时，A 又会怎样？</p>
+      <style>
+        #n-difference-lower-bound-title{font-size:clamp(1.7rem,3.6vw,2.6rem)}
+        .n-lb-panels{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:1.2em 1.8em;margin:.6em 0}
+        .n-lb-panel{text-align:center;max-width:15em}
+        .n-lb-panel p{margin:.2em 0 .45em;font-weight:650;font-size:.94rem}
+        .n-lb-board{display:grid;grid-template-columns:repeat(var(--cols),2.55em);gap:2px;background:#718075;padding:2px;width:max-content;margin:.3em auto}
+        .n-lb-cell{display:grid;place-items:center;width:2.55em;height:2.55em;font-weight:700;background:#eef0e7;color:#202b24}
+        .n-lb-a{background:#f6d2a8;color:#5a3510;box-shadow:inset 0 0 0 2px #c36a1c}
+        .n-lb-b{background:#cfe1f4;color:#173650;box-shadow:inset 0 0 0 2px #2f74a8}
+        .n-lb-mine{background:#574524;color:#fff;box-shadow:inset 0 0 0 2px #2d2113}
+        .n-lb-a.n-lb-mine{background:#6b4520;color:#fff;box-shadow:inset 0 0 0 2px #c36a1c}
+        .n-lb-b.n-lb-mine{background:#294a66;color:#fff;box-shadow:inset 0 0 0 2px #2f74a8}
+        .n-lb-caption{font-size:.88rem;color:var(--muted);line-height:1.55;text-align:left;margin:.35em 0 0}
+      </style>
+      <figure class="figure">
+        <div class="n-lb-panels">
+          <div class="n-lb-panel">
+            <p>橙组 A 至少比蓝组 B 多 2 颗雷</p>
+            <div class="n-lb-board" style="--cols:2" role="img" aria-label="两行两列小盘：上排两格为橙组 A，都是雷；下排两格为蓝组 B，都是空。">
+              <span class="n-lb-cell n-lb-a n-lb-mine">雷</span><span class="n-lb-cell n-lb-a n-lb-mine">雷</span>
+              <span class="n-lb-cell n-lb-b">空</span><span class="n-lb-cell n-lb-b">空</span>
+            </div>
+            <p class="n-lb-caption">A 只有 2 格，却至少比 B 多 2 颗雷；B 的雷数最少是 0，所以 A 至少有 2 颗雷，两格全占满，A 两格全是雷。A 已是 2 颗雷，B 又不可能少于 0 颗，所以 B 的雷数是 0，两格全是空。</p>
+          </div>
+          <div class="n-lb-panel">
+            <p>蓝组 B 至少比橙组 A 多 2 颗雷</p>
+            <div class="n-lb-board" style="--cols:2" role="img" aria-label="两行两列小盘：上排两格为蓝组 B，都是雷；下排两格为橙组 A，都是空。">
+              <span class="n-lb-cell n-lb-b n-lb-mine">雷</span><span class="n-lb-cell n-lb-b n-lb-mine">雷</span>
+              <span class="n-lb-cell n-lb-a">空</span><span class="n-lb-cell n-lb-a">空</span>
+            </div>
+            <p class="n-lb-caption">颜色和方向对调后完全一样：B 只有 2 格，又至少比 A 多 2 颗雷，所以 B 至少有 2 颗雷，两格全占满，B 两格全是雷。B 已是 2 颗雷，A 又不可能少于 0 颗，所以 A 的雷数是 0，两格全是空。</p>
+          </div>
+          <div class="n-lb-panel">
+            <p>蓝组 B 至少比橙组 A 多 2 颗雷，但 B 有 3 格</p>
+            <div class="n-lb-board" style="--cols:3" role="img" aria-label="两行三列小盘：上排三格为蓝组 B，都还不能确定；下排左两格为橙组 A，也都还不能确定；右下角是已知安全的空格。">
+              <span class="n-lb-cell n-lb-b">?</span><span class="n-lb-cell n-lb-b">?</span><span class="n-lb-cell n-lb-b">?</span>
+              <span class="n-lb-cell n-lb-a">?</span><span class="n-lb-cell n-lb-a">?</span><span class="n-lb-cell">空</span>
+            </div>
+            <p class="n-lb-caption">B 有 3 格，其中至少 2 颗是雷，但无法确定具体哪几格是雷，所以三格都保留问号。A 两格的雷数至多是 1，也不能确定具体哪格有雷或是否全空，两格同样保留问号；右下角是已知安全的空格。</p>
+          </div>
+        </div>
+        <div class="legend-row" aria-label="图例">
+          <span><i class="lg-mine" aria-hidden="true"></i>雷：确定有雷</span>
+          <span><i class="lg-safe" aria-hidden="true"></i>空：已知安全或已证为空</span>
+          <span><i class="lg-unk" aria-hidden="true"></i>?：仍不能确定具体哪格</span>
+          <span><i style="background:#f6d2a8;border:2px solid #c36a1c" aria-hidden="true"></i>橙框：A 组</span>
+          <span><i style="background:#cfe1f4;border:2px solid #2f74a8" aria-hidden="true"></i>蓝框：B 组</span>
+        </div>
+        <figcaption>三幅小图只画出两组格。橙、蓝只用来区分两组，不表示棋盘本身的深浅色；橙框、蓝框分别围住 A、B 两组。前两幅图里较多一组的格数正好等于差值，所以整组全雷，另一组必全空；第三幅较多一组有 3 格而差值只有 2，只能推出其中至少 2 颗雷，不能确定具体哪格。</figcaption>
+      </figure>
+      <p>证明只用到两点。第一，已知较多的一组比另一组至少多 d 颗雷，而另一组的雷数最少是 0，所以较多的一组不可能少于 d 颗雷。第二，如果较多的一组只有 d 格，那么“至少 d 颗雷”已经把整组格数占满，每一格都只能是雷；同时另一组只能是 0 颗雷，也就是全为空。若较多的一组多于 d 格，就只知道其中至少有 d 颗雷，不能推出每一格都是雷，也不能仅凭这条下界断定较少的一组全空。</p>
+      <p>如果两组里已经有确定的雷，先把这些已知雷分别从两组的雷数里减掉，再按剩下未知格重新算两组的差值（两组已知雷颗数不一样时，新差值和原差值不同）；结论只落在剩下的未知格上。两组的大小、已知雷的数量、哪一组雷更多、差值是正还是反方向都可以改变；差值事实可以来自零线索两色雷数的比较，也可以来自其他已经验证的计数关系，不需要固定某条线索或固定格子。得到“某组至少有几颗雷”后，它可以作为普通计数结论继续使用：若下界正好等于组内格数，就能继续推出这组全雷；若下界小于格数，则保留“至少几颗雷”而不把组内单格说死。</p>
+      <p class="rule">若已有一条已验证的差值事实说明一组比另一组至少多 d 颗雷（d 大于 0），则较多的一组至少有 d 颗雷；若较多的一组恰好只有 d 格，则这 d 格全是雷，另一组全为空。反之，若较多的一组多于 d 格，只能得到“至少有 d 颗雷”，不能推出全雷，也不能仅由这条下界断定另一组为空。</p>
+    </article>
 
     <article id="p-zero" aria-labelledby="p-zero-title">
       <div class="kicker">[P] 墙 2</div>

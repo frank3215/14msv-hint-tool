@@ -20,8 +20,8 @@
   'use strict';
 
   const { UNK, SAFE, MINE } = Core;
-  const { OP_BALANCE, OP_UPPER_BOUND, THEORY } = ColorDifference;
-  const HANDLED = new Set([OP_BALANCE, OP_UPPER_BOUND]);
+  const { OP_BALANCE, OP_UPPER_BOUND, OP_LOWER_BOUND, THEORY } = ColorDifference;
+  const HANDLED = new Set([OP_BALANCE, OP_UPPER_BOUND, OP_LOWER_BOUND]);
 
   const stable = value => value === null || typeof value !== 'object' ? JSON.stringify(value)
     : Array.isArray(value) ? '[' + value.map(stable).join(',') + ']'
@@ -41,6 +41,15 @@
   };
   const handles = op => HANDLED.has(op);
   const fail = message => { throw new Error('颜色差图卡：' + message); };
+  // Physical checker color is fixed by row+column parity for every board size.
+  // The N view marks the current source's light cells orange and dark cells
+  // blue; single-cell groups keep their letter names through the writer.
+  const parityOf = (N, cell) => ((Math.floor(cell / N) + cell % N) & 1) === 0 ? 'light' : 'dark';
+  const parityColor = (N, cell) => parityOf(N, cell) === 'light' ? 'orange' : 'blue';
+  const relationParityConsistent = (N, relation) =>
+    relation.positive.length + relation.negative.length > 0 &&
+    relation.positive.every(cell => parityOf(N, cell) === 'light') &&
+    relation.negative.every(cell => parityOf(N, cell) === 'dark');
 
   function proofContext(proof, entry) {
     if (!proof || proof.version !== 2 || proof.cancellation !== true || (proof.coloring || 'checker') !== 'checker')
@@ -136,25 +145,52 @@
         positiveFlags, negativeFlags, descriptor };
     }
 
-    if (descriptor.kind !== 'group-upper-bound' || prop?.theory !== 'count' ||
-        prop.body?.side !== 'max' || prop.body.value !== descriptor.value)
-      fail('上界描述符与当前 count 主张不匹配');
-    const cells = canonicalCells(descriptor.cells, ctx.n);
-    if (!cells) fail('上界描述符的格组无效');
-    const premise = entry.premises[0];
-    if (!premise?.prop || premise.prop.theory !== THEORY || !premise.ref ||
-        entry.step.premises.length !== 1)
-      fail('上界步骤必须引用一条颜色差命题');
-    if (refKey(entry.step.premises[0]) !== refKey(premise.ref))
-      fail('上界步骤的当前前提引用不一致');
-    const relation = ColorDifference.normalizeColorDifference(premise.prop.body, { st: before }, ctx);
-    if (!relation) fail('前提颜色差命题无效');
-    const derived = ColorDifference.derivedUpperBounds(relation, before)
-      .find(bound => bound.value === descriptor.value && sameCells(bound.cells, cells));
-    if (!derived) fail('当前盘面重算得不到该颜色组上界');
+    if (op === OP_UPPER_BOUND) {
+      if (descriptor.kind !== 'group-upper-bound' || prop?.theory !== 'count' ||
+          prop.body?.side !== 'max' || prop.body.value !== descriptor.value)
+        fail('上界描述符与当前 count 主张不匹配');
+      const cells = canonicalCells(descriptor.cells, ctx.n);
+      if (!cells) fail('上界描述符的格组无效');
+      const premise = entry.premises[0];
+      if (!premise?.prop || premise.prop.theory !== THEORY || !premise.ref ||
+          entry.step.premises.length !== 1)
+        fail('上界步骤必须引用一条颜色差命题');
+      if (refKey(entry.step.premises[0]) !== refKey(premise.ref))
+        fail('上界步骤的当前前提引用不一致');
+      const relation = ColorDifference.normalizeColorDifference(premise.prop.body, { st: before }, ctx);
+      if (!relation) fail('前提颜色差命题无效');
+      const derived = ColorDifference.derivedUpperBounds(relation, before)
+        .find(bound => bound.value === descriptor.value && sameCells(bound.cells, cells));
+      if (!derived) fail('当前盘面重算得不到该颜色组上界');
 
-    return { op, kind: 'upper-bound', before, relation, premiseProp: premise.prop,
-      bound: { cells, side: 'max', value: descriptor.value }, descriptor };
+      return { op, kind: 'upper-bound', before, relation, premiseProp: premise.prop,
+        bound: { cells, side: 'max', value: descriptor.value }, descriptor };
+    }
+
+    if (op === OP_LOWER_BOUND) {
+      if (descriptor.kind !== 'group-lower-bound' || prop?.theory !== 'count' ||
+          prop.body?.side !== 'min' || prop.body.value !== descriptor.value)
+        fail('下界描述符与当前 count 主张不匹配');
+      const cells = canonicalCells(descriptor.cells, ctx.n);
+      if (!cells) fail('下界描述符的格组无效');
+      const premise = entry.premises[0];
+      if (!premise?.prop || premise.prop.theory !== THEORY || !premise.ref ||
+          entry.step.premises.length !== 1)
+        fail('下界步骤必须引用一条颜色差命题');
+      if (refKey(entry.step.premises[0]) !== refKey(premise.ref))
+        fail('下界步骤的当前前提引用不一致');
+      const relation = ColorDifference.normalizeColorDifference(premise.prop.body, { st: before }, ctx);
+      if (!relation) fail('前提颜色差命题无效');
+      const derived = ColorDifference.derivedLowerBounds(relation, before)
+        .find(bound => bound.value === descriptor.value && sameCells(bound.cells, cells));
+      if (!derived) fail('当前盘面重算得不到该颜色组下界');
+
+      return { op, kind: 'lower-bound', before, relation, premiseProp: premise.prop,
+        bound: { cells, side: 'min', value: descriptor.value },
+        parity: relationParityConsistent(ctx.N, relation), descriptor };
+    }
+
+    fail('未知颜色差原子：' + op);
   }
 
   function relationWords(positiveName, positiveCells, negativeName, negativeCells, side, value) {
@@ -343,7 +379,7 @@
     const residual = relation.value - fixedPositive + fixedNegative;
     const boundedPositive = sameCells(bound.cells, positive);
     const boundedNegative = sameCells(bound.cells, negative);
-    if (!boundedPositive && !boundedNegative) fail('上界格组不是当前未知同色组的一部分');
+    if (!boundedPositive && !boundedNegative) fail('差值界限格组不是当前未知同色组的一部分');
     return { positive, negative, residual, fixedMines: fixedPositive + fixedNegative,
       boundedPositive, boundedName: boundedPositive ? 'positive' : 'negative',
       other: boundedPositive ? negative : positive };
@@ -378,6 +414,55 @@
     return { title, text: [colorLegend(positive, negative), premiseLine, capLine, resultLine] };
   }
 
+  // Annotate the physical checker colors used by the N view. The tokens are
+  // only a color legend; cell references in the prose still go through
+  // api.group/api.letter, and every coloured cell is computed from r+c parity.
+  function parityLegendLine(N, cells, lead = '') {
+    const hasLight = cells.some(cell => parityOf(N, cell) === 'light');
+    const hasDark = cells.some(cell => parityOf(N, cell) === 'dark');
+    const parts = [];
+    if (hasLight)
+      parts.push('<span class="wr-token wr-orange">橙色格</span>是' + lead + '浅色格（含旗）');
+    if (hasDark)
+      parts.push('<span class="wr-token wr-blue">蓝色格</span>是' + lead + '深色格（含旗）');
+    return '棋盘格按浅、深两色相间排列；' + (parts.length ? parts.join('，') + '。' : '');
+  }
+
+  function lowerContent(api, analysis, N) {
+    const { relation, bound } = analysis;
+    const parts = upperParts(analysis);
+    const { positive, negative, residual, fixedMines, boundedPositive } = parts;
+    const positiveName = positive.length ? api.group(positive) : null;
+    const negativeName = negative.length ? api.group(negative) : null;
+    const boundedName = boundedPositive ? positiveName : negativeName;
+    if (!boundedName) fail('下界格组缺少图上名称');
+    const title = bound.value === bound.cells.length
+      ? (bound.cells.length === 1 ? `${boundedName}是雷` : `${boundedName}全是雷`)
+      : `${boundedName}至少有 ${bound.value} 颗雷`;
+    const premiseWords = relationWords(positiveName, positive, negativeName, negative,
+      relation.side, residual);
+    const premiseLine = '沿用前面证出的颜色差，' +
+      (fixedMines > 0 ? '扣去已经确定的雷后，' : '') + `${premiseWords}。`;
+    const otherName = boundedPositive ? negativeName : positiveName;
+    const lowerRule = api.wiki('n-difference-lower-bound', '比另一组多几颗雷，就至少有几颗雷');
+    const where = bound.cells.length === 1 ? `${boundedName}这一格` : `${boundedName}里`;
+    const lowerLine = `${otherName ? '这多出的' : '这'} ${bound.value} 颗雷` +
+      `都要在${where}，所以${boundedName}至少有 ${bound.value} 颗雷（${lowerRule}）。`;
+    const resultLine = bound.value === bound.cells.length
+      ? `这组只有 ${bound.cells.length} 格，所以${bound.value === 1
+        ? `${boundedName}是雷` : `这 ${bound.cells.length} 格全是雷`}。`
+      : `这组不止 ${bound.value} 格，所以还不能说组内每一格都是雷。`;
+    return {
+      title,
+      text: [
+        analysis.parity ? parityLegendLine(N, [...positive, ...negative]) : colorLegend(positive, negative),
+        premiseLine, lowerLine, resultLine,
+      ],
+      ...(analysis.parity
+        ? { figureCaption: '橙色格是浅色格（含旗），蓝色格是深色格（含旗）。' } : {}),
+    };
+  }
+
   function finishContent(api, analysis, reference) {
     const target = api.letter(analysis.target.cell);
     const orange = api.group(analysis.negative);
@@ -399,6 +484,12 @@
         reserved.push({ cells: analysis.relation.positive, color: 'blue' });
       if (analysis.relation.negative.length > 1)
         reserved.push({ cells: analysis.relation.negative, color: 'orange' });
+    } else if (analysis.kind === 'lower-bound') {
+      const parts = upperParts(analysis);
+      if (parts.positive.length > 1)
+        reserved.push({ cells: parts.positive, color: analysis.parity ? 'orange' : 'blue' });
+      if (parts.negative.length > 1)
+        reserved.push({ cells: parts.negative, color: analysis.parity ? 'blue' : 'orange' });
     } else {
       const parts = upperParts(analysis);
       if (parts.positive.length > 1) reserved.push({ cells: parts.positive, color: 'blue' });
@@ -437,11 +528,19 @@
       conclusions: [],
       reserved,
       css: 'punified-card pcolor-difference ' +
-        (analysis.kind === 'balance' ? 'pcolor-difference-balance' : 'pcolor-difference-upper-bound'),
+        (analysis.kind === 'balance' ? 'pcolor-difference-balance' :
+          analysis.kind === 'lower-bound' ? 'pcolor-difference-lower-bound' : 'pcolor-difference-upper-bound'),
       describe: api => analysis.kind === 'balance'
         ? balanceContent(api, analysis)
-        : upperContent(api, analysis),
+        : analysis.kind === 'lower-bound' ? lowerContent(api, analysis, proof.N)
+          : upperContent(api, analysis),
     });
+    if (analysis.kind === 'lower-bound' && analysis.parity) {
+      const colors = new Map();
+      for (const cell of [...analysis.relation.positive, ...analysis.relation.negative])
+        colors.set(cell, parityColor(proof.N, cell));
+      rendered.opts.regionColors = colors;
+    }
     assertShadedColorReferences(rendered);
     return { analysis, card: rendered, writer };
   }
@@ -470,7 +569,8 @@
    * step fixes new cells; all preceding steps in that stage are folded into the
    * same conclusion card and remain listed in recordIndices.
    */
-  const CHAIN_OPS = new Set([OP_BALANCE, OP_UPPER_BOUND, 'group-parity.combine', 'group-parity.tight']);
+  const CHAIN_OPS = new Set([OP_BALANCE, OP_UPPER_BOUND, OP_LOWER_BOUND,
+    'group-parity.combine', 'group-parity.tight']);
   const CHAIN_MODES = ['conn', 'outside', 'quad', 'triple', 'multi', 'liar', 'wall',
     'cross', 'domino', 'p', 'e', 'snake', 'balance'];
   const CHAIN_BANNED_TEXT = /名额|容量|份雷|计数扣减|联立|坐标|格号|反证|分类|假设|枚举|undefined|NaN|\u0001|\u0002/;
@@ -540,6 +640,9 @@
       } else if (step.op === OP_UPPER_BOUND) {
         if (Object.keys(step.args).length !== 0 || step.premises.length !== 1)
           fail('颜色差上界步骤的参数或前提数量无效');
+      } else if (step.op === OP_LOWER_BOUND) {
+        if (Object.keys(step.args).length !== 0 || step.premises.length !== 1)
+          fail('颜色差下界步骤的参数或前提数量无效');
       } else if (step.op === 'group-parity.combine') {
         // Raw clue readers have a different rule schema and cannot be smuggled
         // into this [N] checker chain.
@@ -792,6 +895,8 @@
       const signature = entries.map(record => stepName(record.step)).join('>');
       const kind = signature === `${OP_BALANCE}>${OP_UPPER_BOUND}>count-fill`
         ? 'elementary'
+        : signature === `${OP_BALANCE}>${OP_LOWER_BOUND}>count-fill`
+          ? 'lower-fill'
         : signature === 'group-parity.combine>group-parity.tight>count-fill'
           ? 'parity-fill'
           : signature === `source>${OP_BALANCE}>group-parity.combine>group-parity.tight>remainder`
@@ -824,6 +929,48 @@
         segment.conclusions.some(item => item.val !== SAFE))
       fail('颜色差上界没有把整组确定为空格');
     return { kind: segment.kind, balance, upper, conclusions: segment.conclusions };
+  }
+
+  function analyzeLowerFill(proof, segment) {
+    const [balanceEntry, lowerEntry, fillEntry] = segment.entries;
+    const balance = inspect(proof, balanceEntry);
+    const lower = inspect(proof, lowerEntry);
+    if (!balance || balance.kind !== 'balance' || !lower || lower.kind !== 'lower-bound')
+      fail('初等颜色差下界链的独立检查失败');
+    if (!sameState(balance.before, segment.before) || !sameState(lower.before, segment.before))
+      fail('颜色差下界链在填格前不得改变盘面');
+    if (!sameRef(lowerEntry.step.premises[0], claimRef(balanceEntry.step)))
+      fail('颜色差下界必须直接引用前一条颜色差');
+    if (!sameRef(fillEntry.step.rule.from, claimRef(lowerEntry.step)))
+      fail('填格必须直接引用前一条下界');
+    if (!sameCanonical(balance.relation, lower.relation))
+      fail('颜色差下界没有沿用前一条颜色差');
+    if (!relationParityConsistent(proof.N, balance.relation) ||
+        balance.positiveFlags.some(cell => parityOf(proof.N, cell) !== 'light') ||
+        balance.negativeFlags.some(cell => parityOf(proof.N, cell) !== 'dark'))
+      fail('颜色差组与棋盘浅深色不一致');
+    const relation = balance.relation;
+    if (relation.value === 0) fail('雷数相同的颜色差不能推出正下界');
+    const morePositive = relation.value > 0;
+    const moreCells = sortedCells(morePositive ? relation.positive : relation.negative);
+    if (lower.bound.side !== 'min' || lower.bound.value !== moreCells.length ||
+        lower.bound.value !== Math.abs(relation.value) ||
+        !sameCells(lower.bound.cells, moreCells) ||
+        !sameCanonical(sortedCells(segment.conclusions.map(item => item.cell)), moreCells) ||
+        segment.conclusions.some(item => item.val !== MINE))
+      fail('下界没有把较多一组确定为全雷');
+    return {
+      kind: segment.kind,
+      balance,
+      lower,
+      relation,
+      positiveFlags: balance.positiveFlags,
+      negativeFlags: balance.negativeFlags,
+      morePositive,
+      moreCells,
+      value: lower.bound.value,
+      conclusions: segment.conclusions,
+    };
   }
 
   function analyzeParityFill(proof, segment, balances) {
@@ -969,6 +1116,8 @@
     for (const segment of segments) {
       if (segment.kind === 'elementary')
         segment.analysis = analyzeElementary(proof, segment);
+      else if (segment.kind === 'lower-fill')
+        segment.analysis = analyzeLowerFill(proof, segment);
       else if (segment.kind === 'parity-fill')
         segment.analysis = analyzeParityFill(proof, segment, balances);
       else
@@ -1105,6 +1254,50 @@
     return { title, text: lines };
   }
 
+  function lowerFillContent(api, segment, targetCell, N) {
+    const analysis = segment.analysis;
+    const { balance, relation, positiveFlags, negativeFlags,
+      morePositive, moreCells, value } = analysis;
+    const positive = relation.positive, negative = relation.negative;
+    const positiveName = positive.length ? api.group(positive) : null;
+    const negativeName = negative.length ? api.group(negative) : null;
+    const moreName = morePositive ? positiveName : negativeName;
+    if (!moreName) fail('下界链的较多一组缺少图上名称');
+    const target = api.letter(targetCell);
+    const title = conclusionTitle(api, segment.conclusions);
+    const flagWords = cells => cells.length === 0 ? '没有旗'
+      : cells.length === 1 ? `${api.letter(cells[0])}是一颗已知雷`
+      : `${cells.map(cell => api.letter(cell)).join('、')}是 ${cells.length} 颗已知雷`;
+    const sourceCells = [...positive, ...negative, ...positiveFlags, ...negativeFlags];
+    const lines = [
+      `目标是${target}。`,
+      parityLegendLine(N, sourceCells, '当前零线索读到的'),
+      `${api.clue(balance.clue.cell)}是零线索。按 [N] 的` +
+        `${api.wiki('n-zero-color', '零线索两色雷数相同')}，它周围浅、深两色的雷一样多。`,
+      `浅色中，${flagWords(positiveFlags)}；深色中，${flagWords(negativeFlags)}。`,
+    ];
+    if (relation.value > 0)
+      lines.push(`浅色的旗少 ${relation.value} 颗，要由浅色未定格补齐。`);
+    else if (relation.value < 0)
+      lines.push(`深色的旗少 ${-relation.value} 颗，要由深色未定格补齐。`);
+    lines.push(`${relationWords(positiveName, positive, negativeName, negative,
+      relation.side, relation.value)}。`);
+    const lowerRule = api.wiki('n-difference-lower-bound', '比另一组多几颗雷，就至少有几颗雷');
+    const where = moreCells.length === 1 ? `${moreName}这一格` : `${moreName}里`;
+    lines.push(`这多出的 ${value} 颗雷都要在${where}，所以${moreName}至少有 ${value} 颗雷（${lowerRule}）。`);
+    if (moreCells.length === 1) {
+      lines.push(`${moreName}只有这一格，所以${moreName}是雷。`);
+    } else {
+      lines.push(`${moreName}正好只有 ${value} 格，所以这 ${value} 格全是雷。`);
+      lines.push(`目标${target}也在这组里，所以${target}是雷。`);
+    }
+    return {
+      title,
+      text: lines,
+      figureCaption: '橙色格是当前零线索读到的浅色格（含旗），蓝色格是深色格（含旗）。',
+    };
+  }
+
   function parityFillContent(api, segment, targetCell, priorNumber) {
     const analysis = segment.analysis;
     const relation = analysis.balance.relation;
@@ -1185,6 +1378,15 @@
   }
 
   function chainReserved(segment) {
+    if (segment.kind === 'lower-fill') {
+      const relation = segment.analysis.relation;
+      const reserved = [];
+      if (relation.positive.length > 1)
+        reserved.push({ cells: relation.positive, color: 'orange' });
+      if (relation.negative.length > 1)
+        reserved.push({ cells: relation.negative, color: 'blue' });
+      return reserved;
+    }
     const reserved = [];
     const relation = segment.analysis.balance.relation;
     if (relation.positive.length > 1)
@@ -1265,6 +1467,8 @@
       let describe;
       if (segment.kind === 'elementary') {
         describe = api => elementaryContent(api, segment, proof.target.cell);
+      } else if (segment.kind === 'lower-fill') {
+        describe = api => lowerFillContent(api, segment, proof.target.cell, proof.N);
       } else if (segment.kind === 'parity-fill') {
         describe = api => parityFillContent(api, segment, proof.target.cell, prior);
       } else {
@@ -1278,6 +1482,17 @@
         css: `punified-card pcolor-difference pcolor-difference-chain pcolor-difference-${segment.kind}`,
         describe,
       });
+      if (segment.kind === 'lower-fill') {
+        const colors = new Map();
+        const sourceCells = [
+          ...segment.analysis.relation.positive,
+          ...segment.analysis.relation.negative,
+          ...segment.analysis.positiveFlags,
+          ...segment.analysis.negativeFlags,
+        ];
+        for (const cell of sourceCells) colors.set(cell, parityColor(proof.N, cell));
+        rendered.opts.regionColors = colors;
+      }
       rendered.before = segment.before.slice();
       rendered.scope = 'root';
       rendered.role = 'derive';
