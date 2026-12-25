@@ -41,10 +41,11 @@ const ColorDifferenceView = require('./proof_color_difference_view.js');
 const CrossCountView = require('./proof_cross_count_view.js');
 const ConnectedRegionBoundsView = require('./proof_connected_region_bounds_view.js');
 const SnakeSeparatorChainView = require('./proof_snake_separator_chain_view.js');
+const PSegmentGroupsView = require('./proof_p_segment_groups_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 25;
+const CARD_METRIC_RENDERER_VERSION = 26;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',
@@ -1028,7 +1029,7 @@ function auditProof(input, result) {
   // These adapters accept only complete checked direct traces. A partial card
   // must never exempt an unexplained step from the readability audit.
   if(proof.mode==='direct'){
-    for(const view of [SnakeSeparatorChainView,ConnectedRegionBoundsView,ConnectedSmallRegionView,EyeVisibleRelationView,CountRelayView,MineNeighborCoverChainView,NoMineNeighborView]){
+    for(const view of [PSegmentGroupsView,SnakeSeparatorChainView,ConnectedRegionBoundsView,ConnectedSmallRegionView,EyeVisibleRelationView,CountRelayView,MineNeighborCoverChainView,NoMineNeighborView]){
       try{
         const shown=view.render(proof,trace);
         if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));

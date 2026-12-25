@@ -295,6 +295,7 @@
   .phtml .ptheorem b { color: #8fe08f; }
   .pstep { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; padding: 9px 10px; margin: 7px 0; background: #0e0e0e; border: 1px solid #262626; border-radius: 5px; }
   .pstep .pstep-fig { flex: 0 0 auto; }
+  .pfig-caption { max-width: 240px; margin-top: 7px; color: #b5b5b5; line-height: 1.6; }
   .pstep .pstep-text { flex: 1 1 220px; min-width: 190px; }
   .pstep .pstep-text b { color: #ffd966; }
   .peq-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; }
@@ -855,6 +856,7 @@
 <script id="proofEyePrefixScript" src="proof_eye_prefix.js?v=1"></script>
 <script id="proofWall2SimpleScript" src="proof_wall2_simple.js?v=1"></script>
 <script id="proofPArcSaturationScript" src="proof_p_arc_saturation.js?v=3"></script>
+<script id="proofPSegmentGroupsScript" src="proof_p_segment_groups.js?v=1"></script>
 <script id="proofSnakeBlockCountScript" src="proof_snake_block_count.js?v=1"></script>
 <script id="proofSnakeLocalScript" src="proof_snake_local.js?v=1"></script>
 <script id="proofDominoPartnerCoverScript" src="proof_domino_partner_cover.js?v=1"></script>
@@ -870,7 +872,7 @@
 <script id="proofDominoKnownMineContactScript" src="proof_domino_known_mine_contact.js?v=1"></script>
 <script id="proofConnectedSmallRegionScript" src="proof_connected_small_region.js?v=1"></script>
 <script id="proofEyeVisibleRelationScript" src="proof_eye_visible_relation.js?v=1"></script>
-<script id="proofCompositionScript" src="proof_composition.js?v=39"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=40"></script>
 <script id="proofCostScript" src="proof_cost.js?v=11"></script>
 <script id="proofStateScript" src="proof_state.js?v=4"></script>
 <script id="proofBalanceEqualLineFloorRecipesScript" src="proof_balance_equal_line_floor_recipes.js?v=1"></script>
@@ -888,7 +890,7 @@
 <script id="crossProofScript" src="cross_proof.js?v=1"></script>
 <script id="proofRulesScript" src="proof_rules.js?v=58"></script>
 <script id="proofWallPlanScript" src="wall_card_plan.js?v=2"></script>
-<script id="proofViewScript" src="proof_view.js?v=78"></script>
+<script id="proofViewScript" src="proof_view.js?v=79"></script>
 <script id="proofWallReadableScript" src="proof_wall_readable.js?v=1"></script>
 <script id="proofWeightedDifferenceScript" src="proof_weighted_difference_view.js?v=1"></script>
 <script id="proofColorDifferenceViewScript" src="proof_color_difference_view.js?v=3"></script>
@@ -908,6 +910,7 @@
 <script id="proofEyePrefixViewScript" src="proof_eye_prefix_view.js?v=1"></script>
 <script id="proofWall2SimpleViewScript" src="proof_wall2_simple_view.js?v=1"></script>
 <script id="proofPArcSaturationViewScript" src="proof_p_arc_saturation_view.js?v=4"></script>
+<script id="proofPSegmentGroupsViewScript" src="proof_p_segment_groups_view.js?v=1"></script>
 <script id="proofSnakeLocalViewScript" src="proof_snake_local_view.js?v=1"></script>
 <script id="proofDominoPartnerCoverViewScript" src="proof_domino_partner_cover_view.js?v=2"></script>
 <script id="proofDominoPartnerExclusionViewScript" src="proof_domino_partner_exclusion_view.js?v=1"></script>
@@ -932,7 +935,7 @@
 <script id="proofNoMineNeighborViewScript" src="proof_no_mine_neighbor_view.js?v=1"></script>
 <script id="proofConnectedRegionBoundsViewScript" src="proof_connected_region_bounds_view.js?v=1"></script>
 <script id="proofSnakeSeparatorChainViewScript" src="proof_snake_separator_chain_view.js?v=1"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=159"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=160"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofTripleFillGroupsViewScript" src="proof_triple_fill_groups_view.js?v=1"></script>
 <script id="proofConnGateSingleViewScript" src="proof_conn_gate_single_view.js?v=1"></script>
@@ -2412,8 +2415,10 @@
     ['proofEyeVisibleRelationScript', () => !!window.HintProofEyeVisibleRelation?.operators],
     ['proofConnectedSmallRegionScript', () => !!window.HintProofConnectedSmallRegion?.operators],
     ['proofPArcSaturationScript', () => !!window.HintProofPArcSaturation?.operators],
+    ['proofPSegmentGroupsScript', () => !!window.HintProofPSegmentGroups?.operators],
     ['proofSnakeBlockCountScript', () => !!window.HintProofSnakeBlockCount?.operators],
     ['proofPArcSaturationViewScript', () => typeof window.HintProofPArcSaturationView?.render === 'function'],
+    ['proofPSegmentGroupsViewScript', () => typeof window.HintProofPSegmentGroupsView?.render === 'function'],
     ['proofMineNeighborCoverChainViewScript', () => typeof window.HintProofMineNeighborCoverChainView?.render === 'function'],
     ['proofSnakeSeparatorChainViewScript', () => typeof window.HintProofSnakeSeparatorChainView?.render === 'function'],
     ['proofConnectedRegionBoundsViewScript', () => typeof window.HintProofConnectedRegionBoundsView?.render === 'function'],
@@ -2425,7 +2430,7 @@
     ['proofBalanceParityRecipesScript', () => typeof window.HintProofBalanceParityRecipes?.generate === 'function'],
     ['proofDominoPartnerExclusionScript', () => typeof window.HintProofDominoPartnerExclusion?.check === 'function'],
     ['proofDominoKnownMineContactScript', () => typeof window.HintProofDominoKnownMineContact?.check === 'function'],
-    ['proofCompositionScript', () => ['implication.outside-mine-gate', 'bool.wall2-zero-safe', 'bool.eye-visible-prefix-safe', 'bool.snake-degree-safe', 'bool.domino-partner-cover-safe', 'bool.domino-no-partner-safe', 'b.line-difference', 'count.domino-partner-exclusion', 'count.domino-known-mine-contact-cap', 'b.equal-line-floor', 'bool.wall2-open-arc-max-fill']
+    ['proofCompositionScript', () => ['implication.outside-mine-gate', 'bool.wall2-zero-safe', 'bool.eye-visible-prefix-safe', 'bool.snake-degree-safe', 'bool.domino-partner-cover-safe', 'bool.domino-no-partner-safe', 'b.line-difference', 'count.domino-partner-exclusion', 'count.domino-known-mine-contact-cap', 'b.equal-line-floor', 'bool.wall2-open-arc-max-fill', 'count.p-nonzero-mine-bound', 'p.segment-groups-exact', 'bool.p-empty-segment-safe', 'bool.p-single-group-between-flags-mine']
       .every(op => !!window.HintProofComposition?.registry?.operators[op])],
     ['proofCostScript', () => typeof window.HintProofCost?.fromTrace === 'function'],
     ['proofStateScript', () => !!window.HintProofState],

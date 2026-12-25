@@ -74,6 +74,8 @@ assert(fullHtml.includes('data-kind="col" data-index="4" aria-label="紫框竖�
 assert(fullHtml.includes('border:1.5px solid #63d890'));
 assert(fullHtml.includes('border:1.5px solid #b69afa'));
 assert(fullHtml.includes('图下再指向')&&fullText.includes('图下再指向紫框竖列。'));
+assert(fullHtml.includes('<div class="pfig-caption">图下再指向'),
+  '图注须有独立容器，以便放在棋盘下方而不拉宽图栏');
 assert(!fullHtml.includes('ptriple-line'));
 for(const invalid of [undefined,null,[],{},'row',
   {kind:'row'},{index:0},{kind:'diagonal',index:0},{kind:'ROW',index:0},

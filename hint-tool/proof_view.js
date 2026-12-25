@@ -1537,7 +1537,7 @@
         references:{groups:groups.map(g=>g.slice()),singles:[...singles],clues:[...usedClues],boardLines:boardLines.map(l=>({...l}))}};
     }
     return {card,
-      html(proof,cards,assumedCells=[]){return cards.map(c=>conclusionCard(renderFigure({...proof,displayFacts:new Map()},c.after,{...c.opts,assumedCells:[...assumedCells,...(c.opts.assumedCells||[])]})+(c.figureCaption||''),c.number,c.title,c.text,c.css)).join('');},
+      html(proof,cards,assumedCells=[]){return cards.map(c=>conclusionCard(renderFigure({...proof,displayFacts:new Map()},c.after,{...c.opts,assumedCells:[...assumedCells,...(c.opts.assumedCells||[])]})+(c.figureCaption?`<div class="pfig-caption">${c.figureCaption}</div>`:''),c.number,c.title,c.text,c.css)).join('');},
       text(cards){return cards.map(c=>`第 ${c.number} 步：${c.title}。${c.text}${c.figureCaption?` 图下：${c.figureCaption}`:''}`.replace(/<br>/g,' ').replace(/<[^>]*>/g,'')).join('\n');},
     };
   }

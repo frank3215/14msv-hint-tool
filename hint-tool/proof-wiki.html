@@ -112,6 +112,48 @@
   .xr-legend .xr-key-unknown{background:#d3e5f2}
   .xr-legend .xr-key-derived{background:#dcefe6;box-shadow:inset 0 0 0 2px #175944}
 </style>
+<style>
+  .p-segment-groups-wiki .mini-board span { min-width: 2.65em; }
+  .p-segment-groups-wiki .pg-safe { background: #eef0e7; color: #334155; }
+  .p-segment-groups-wiki .pg-clue {
+    background: #fff; box-shadow: inset 0 0 0 2px #956018; color: #573c1c;
+  }
+  .p-segment-groups-wiki .pg-flag {
+    background: #574524 !important; color: #fff !important;
+  }
+  .p-segment-groups-wiki .pg-seg-a {
+    background: #cfe2f3 !important; color: #163d5c;
+  }
+  .p-segment-groups-wiki .pg-seg-b {
+    background: #f5d6a6 !important; color: #58350b;
+  }
+  .p-segment-groups-wiki .pg-seg-c {
+    background: #dfd2f4 !important; color: #3d285e;
+  }
+  .p-segment-groups-wiki .pg-flag-a {
+    background: #dbeafe !important; box-shadow: inset 0 0 0 3px #574524;
+    color: #3b2a12;
+  }
+  .p-segment-groups-wiki .pg-flag-b {
+    background: #f8e6c6 !important; box-shadow: inset 0 0 0 3px #574524;
+    color: #3b2a12;
+  }
+  .p-segment-groups-wiki .pg-flag-c {
+    background: #e9e1f5 !important; box-shadow: inset 0 0 0 3px #574524;
+    color: #3b2a12;
+  }
+  .p-segment-groups-wiki .pg-target {
+    outline: 3px solid #20845e; outline-offset: -3px;
+  }
+  .p-segment-groups-wiki .pg-derived-mine {
+    background: #f4e4be !important; box-shadow: inset 0 0 0 3px #574524;
+    color: #3b2a12;
+  }
+  .p-segment-groups-wiki .pg-derived-safe {
+    background: #e8f3e4 !important; box-shadow: inset 0 0 0 3px #175944;
+    color: #123f28;
+  }
+</style>
 </head>
 <body>
 <header><strong>扫雷推理手册</strong><a href="index.html">返回提示工具</a></header>
@@ -147,6 +189,8 @@
     <a href="#n-zero-color"><small>[N]</small>　零线索两色雷数相同</a>
     <a href="#n-color-network"><small>[N]</small>　多出的同色格必为空</a>
     <a href="#p-zero"><small>[P]</small>　零组线索周围全为空</a>
+    <a href="#p-segment-group-budget"><small>[P]</small>　被雷占用的分离段各恰有一组雷</a>
+    <a href="#p-segment-group-between-flags"><small>[P]</small>　同一段恰有一组雷时两雷之间全为雷</a>
     <a href="#p-odd-open-arc"><small>[P]</small>　开弧上的雷空交替</a>
     <a href="#p-arc-max-saturation"><small>[P]</small>　奇数段形成最多雷组时雷空交替</a>
     <a href="#p-fixed-runs"><small>[P]</small>　隔开的旗段与未知格分别形成雷组</a>
@@ -1989,6 +2033,97 @@
   <p class="rule">一般地，在 [P] 线索周围的八格环上，已知空格和盘外空位把它截成若干段。全部是旗的段固定为 1 组；含未知格的段连同段内已有的旗共 L 格，最多形成 ⌈L/2⌉ 组。线索读数等于各段最多组数之和，且每一段都能容纳已有旗并排出这么多组雷时，每段都必须形成最多组数。奇数段的旗只能位于第 1、3、5……格，整段按雷、空、雷……排布；偶数段中，每一面奇数位置的旗都须在每一面偶数位置的旗之前，具体雷空仍受已有旗影响。盘面大小、切口位置、段数、段长、旗数和旗位以及目标位置都可以不同。</p>
 </article>
 
+
+<article id="p-segment-group-budget" aria-labelledby="p-segment-group-budget-title"
+  class="p-segment-groups-wiki">
+  <div class="kicker">[P] 墙 2</div>
+  <h2 id="p-segment-group-budget-title">被雷占用的分离段各恰有一组雷</h2>
+  <p class="lead">在 [P] 中，每个数字数的是它周围八格围成的环上有几组连续的雷。盘外没有格子，按空位看；翻开的空格和盘外空位都会把这个环切开。</p>
+  <p>沿环相邻的雷属于同一组。“雷、雷”仍然只有一组；“雷、空、雷”被空格隔开，才形成两组。数字数的是组数，不是雷格数。下面三乘三盘的中心是 [P] 数字 2，周围的已知空把八邻环切成三条分离段。</p>
+
+  <figure class="figure">
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:22px">
+      <div>
+        <p><strong>推理前</strong></p>
+        <div class="mini-board p-wiki-board" style="--n:3" role="img"
+          aria-label="三乘三盘，中心是[P]线索2。上排左、中是同一蓝色段的两个未知格，右上是已知空；中排左是已知空，右是橙色段的一面旗；下排左是紫色段的一面旗，中是同一紫色段的未知格，右下是已知空。">
+          <span class="pg-seg-a">?</span><span class="pg-seg-a">?</span><span class="pg-safe">空</span>
+          <span class="pg-safe">空</span><span class="pg-clue">2</span><span class="pg-flag-b">旗</span>
+          <span class="pg-flag-c">旗</span><span class="pg-seg-c">?</span><span class="pg-safe">空</span>
+        </div>
+      </div>
+      <div>
+        <p><strong>推出后</strong></p>
+        <div class="mini-board p-wiki-board" style="--n:3" role="img"
+          aria-label="同一三乘三盘。上排蓝色段的两格都推出为空；右中的橙色段仍是一面旗；左下紫色段旗不变，下中同一紫色段的未知格仍是问号；三个已知空保持不变。">
+          <span class="pg-derived-safe">空</span><span class="pg-derived-safe">空</span><span class="pg-safe">空</span>
+          <span class="pg-safe">空</span><span class="pg-clue">2</span><span class="pg-flag-b">旗</span>
+          <span class="pg-flag-c">旗</span><span class="pg-seg-c">?</span><span class="pg-safe">空</span>
+        </div>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#eef0e7;border-color:#718075" aria-hidden="true"></i>已知空格</span>
+      <span><i style="background:#574524;border-color:#574524" aria-hidden="true"></i>已知雷（旗）</span>
+      <span><i style="background:#cfe2f3;border-color:#718075" aria-hidden="true"></i>蓝色分离段</span>
+      <span><i style="background:#f5d6a6;border-color:#718075" aria-hidden="true"></i>橙色分离段</span>
+      <span><i style="background:#dfd2f4;border-color:#718075" aria-hidden="true"></i>紫色分离段</span>
+      <span><i style="background:#e8f3e4;border-color:#175944" aria-hidden="true"></i>推出为空</span>
+    </div>
+    <figcaption>蓝、橙、紫分别是环上的三条分离段。橙段和紫段各有一面已有的旗；中心数字 2 一共只有两组雷，所以这两段各恰有一组，蓝段没有雷组。蓝段两格全为空。紫段已有一面旗，已经满足它恰有一组，所以下中格不能据此定为雷；那里仍是同一紫色段的未知格。</figcaption>
+  </figure>
+
+  <p>右上、右下的已知空和左中的已知空把八邻环切开。沿着环走，蓝段由左上、上两格组成；橙段只有右中一格；紫段由下、左下两格组成。雷组不能跳过已知空或盘外空位接到另一段，所以每一组雷都完整地落在其中一条分离段里。</p>
+  <p>橙段已经有旗，至少有一组雷。紫段也已经有旗。<strong>即使某一段没有旗，只要前面的推导已经确定这一段里至少有一颗雷，例如另一条线索剩余的雷全落在这一段里，那一颗雷所在的连续雷组也完整落在这段</strong>，所以同样使这一段至少有一组雷。</p>
+  <p>中心 [P] 数字 2 是整个环的雷组总数。橙段和紫段已经分别至少需要一组，合起来已经用满数字指出的两组；所以橙段和紫段各恰有一组，蓝段没有雷组。蓝段两格全为空。紫段已有的旗本身已经构成这一组，单凭“紫段恰有一组”不能确定同段的下中格是雷还是空，所以那里保留问号。</p>
+  <p>这里要数的是“不同的段”，同一段即使已有两面旗，仍然只占一组的下界。“这段里至少有两颗雷”也不能直接当成“至少有两组雷”：两颗相邻的雷仍可能只连成一组。</p>
+  <p class="rule">一般地，在 [P] 线索的八邻环上，已知空格和盘外空位把环切成若干条有序的连续段。若其中 r 条不同的段分别已经被证明至少含有一颗雷（可以来自段内已有的旗或已推出的雷，也可以来自已经确定的计数事实），那么每条这样的段至少贡献一组雷，总数至少是 r。若线索读数恰好等于 r，则这 r 条段各恰有一组雷，其余每条分离段都没有雷组，因而其中尚未确定的格全为空。重复引用同一条段的多个事实，不能让这条段重复占两组的份额。盘面大小、切口位置、段数、段长、旗数以及读数的数值都可以不同；整圈没有任何已知空或盘外空位时，环没有被切成这样的段。</p>
+</article>
+
+<!-- Wiki article 2 -->
+<article id="p-segment-group-between-flags" aria-labelledby="p-segment-group-between-flags-title"
+  class="p-segment-groups-wiki">
+  <div class="kicker">[P] 墙 2</div>
+  <h2 id="p-segment-group-between-flags-title">同一段恰有一组雷时两雷之间全为雷</h2>
+  <p class="lead">在 [P] 中，已知空格和盘外空位把八邻环切成段。若一条段已经确定恰有一组连续雷，那么沿这段的顺序看，最前和最后两处已有雷之间的每一格都必须是雷。</p>
+  <p>下面的三乘三盘，中心是 [P] 数字 1。右上只有一格已知空，其余七格组成同一条连续段。段里右侧和下中各有一面已有的旗，右下绿框是尚未翻开的格。</p>
+
+  <figure class="figure">
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:22px">
+      <div>
+        <p><strong>推理前</strong></p>
+        <div class="mini-board p-wiki-board" style="--n:3" role="img"
+          aria-label="三乘三盘，中心是[P]线索1。右上角是已知空；其余七格都在同一个蓝色段里。右中和下中各是一面旗，右下绿框是尚未翻开的未知格，其他蓝色格也是未知格。">
+          <span class="pg-seg-a">?</span><span class="pg-seg-a">?</span><span class="pg-safe">空</span>
+          <span class="pg-seg-a">?</span><span class="pg-clue">1</span><span class="pg-flag-a">旗</span>
+          <span class="pg-seg-a">?</span><span class="pg-flag-a">旗</span><span class="pg-seg-a pg-target">?</span>
+        </div>
+      </div>
+      <div>
+        <p><strong>推出后</strong></p>
+        <div class="mini-board p-wiki-board" style="--n:3" role="img"
+          aria-label="同一三乘三盘。右上已知空不变，两面旗不变。右下绿框推出为雷，其余蓝色未知格仍保持问号。">
+          <span class="pg-seg-a">?</span><span class="pg-seg-a">?</span><span class="pg-safe">空</span>
+          <span class="pg-seg-a">?</span><span class="pg-clue">1</span><span class="pg-flag-a">旗</span>
+          <span class="pg-seg-a">?</span><span class="pg-flag-a">旗</span><span class="pg-derived-mine pg-target">雷</span>
+        </div>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#eef0e7;border-color:#718075" aria-hidden="true"></i>已知空格</span>
+      <span><i style="background:#574524;border-color:#574524" aria-hidden="true"></i>已知雷（旗）</span>
+      <span><i style="background:#cfe2f3;border-color:#718075" aria-hidden="true"></i>同一条连续段</span>
+      <span><i style="background:#f4e4be;border-color:#574524" aria-hidden="true"></i>推出为雷</span>
+    </div>
+    <figcaption>沿蓝色段从右中向下看，顺序是右中的旗、右下未知格、下中的旗。整段只有一组连续雷，两面旗都在这同一组里；同一组连续雷从最前的雷到最后的雷之间没有空，所以夹在两面旗之间的右下格也是雷。</figcaption>
+  </figure>
+
+  <p>从右上已知空的下一位开始，沿环顺时针走，七格依次是：右中旗、右下未知格、下中旗、左下未知格、左中未知格、左上未知格、上中未知格。这七格之间没有已知空，因此是同一段；右上空位是这条段两端的切口。</p>
+  <p>把段内最前和最后的已有雷找出来，在图中就是右中的旗和下中的旗。它们之间夹着右下格。<strong>整段恰有一组连续雷，所以从最前这面旗到最后一面的整块都属于同一组；同一组连续雷从首到尾之间没有空</strong>。因此，夹在两面旗之间的右下格是雷。它成为雷后，右中旗、右下雷、下中旗连成一块，处于同一组里。</p>
+  <p>这里的“已有雷”可以是盘面的旗，也可以是前面已经推出的雷。两处雷之间的所有未知格都要成为雷。已知空会把八邻环切成两条不同的段，所以两处已有雷之间本来夹有已知空时，它们属于不同段，不能套用本条；两处已有雷落在不同分离段时，它们也可能分属不同组，同样不能套用。</p>
+  <p>“恰有一组雷”这个前提可以来自 [P] 线索的直接读数，也可以来自前面已经推出的段组数事实。本条只使用一段的格序、已有的雷和“这一段恰有一组”这个性质，不依赖具体线索数字或棋盘形状。</p>
+  <p class="rule">一般地，一条由已知空或盘外空位切开的有序连续段如果恰有一组雷，设段内沿顺序出现的第一处和最后一处已有雷分别在位置 i、j（i&lt;j）。恰有一组连续雷意味着从位置 i 的雷到位置 j 的雷都在同一整块中；同一块连续雷从首到尾之间没有空，所以位置 i 与 j 之间的每一格都是雷。位置 i 之前和位置 j 之后的格不必因此确定。段长、段内雷数、两处雷之间夹着的格数、该段来自哪条线索以及目标格的位置都可以不同。</p>
+</article>
 
 <article class="s-region-wiki" id="s-block-three">
     <h2>任意 2×2 至多三颗雷</h2>
