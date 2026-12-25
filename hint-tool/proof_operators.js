@@ -344,6 +344,18 @@
     if (!step || !snap || step.scope !== undefined) return null;
     const r = ruleOf(step);
     if (!r || typeof r.type !== 'string') return null;
+    if (step.kind === 'weighted-overlap') {
+      if (snap.version !== 1 || ctx.multi !== true || ctx.liar) return null;
+      const info = Weighted.inspectOverlap(step, ctx, snap.st);
+      if (!info) return null;
+      const out = declaredAssignments(step, r, info.conclusions);
+      if (!out) return null;
+      const refs = [info.source, info.clue].map(c => ({ kind: 'clue', cell: c.cell, value: c.value }));
+      const reads = [...new Set(refs.flatMap(ref => ctx.adj[ref.cell]))].sort((a, b) => a - b)
+        .map(cell => ({ cell, val: snap.st[cell] }));
+      return { facts: [], assignments: out, refs, reads, resolved: info,
+        trust: 'legacy', variant: r.type, provider: 'weighted-overlap' };
+    }
     if (families[step.kind]) return inspectLegacyFamily(ctx, snap, step, r);
     if (snap.version === 1 && step.kind === 'derive' && !derivations.includes(r.type)) {
       if (!Array.isArray(step.conclusions) || !step.conclusions.length ||
