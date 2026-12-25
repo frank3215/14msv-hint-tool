@@ -894,11 +894,11 @@
 <script id="proofConnectedRegionBoundsScript" src="proof_connected_region_bounds.js?v=1"></script>
 <script id="proofOperatorsScript" src="proof_operators.js?v=47"></script>
 <script id="proofCasesScript" src="proof_cases.js?v=8"></script>
-<script id="wallEnumerationViewScript" src="proof_wall_enumeration_view.js?v=2"></script>
+<script id="wallEnumerationViewScript" src="proof_wall_enumeration_view.js?v=3"></script>
 <script id="proofCertificateScript" src="proof_certificate.js?v=51"></script>
 <script id="proofCountScript" src="count_bounds.js?v=52"></script>
 <script id="proofTripleFillGroupsScript" src="proof_triple_fill_groups.js?v=1"></script>
-<script id="proofSearchScript" src="proof_search.js?v=96"></script>
+<script id="proofSearchScript" src="proof_search.js?v=97"></script>
 <script id="proofEyeExtremeViewScript" src="proof_eye_extreme_view.js?v=3"></script>
 <script id="proofEyePrefixViewScript" src="proof_eye_prefix_view.js?v=1"></script>
 <script id="proofWall2SimpleViewScript" src="proof_wall2_simple_view.js?v=1"></script>
@@ -939,7 +939,7 @@
 <script id="proofClueOverlapUnitViewScript" src="proof_clue_overlap_unit_view.js?v=2"></script>
 <script id="proofCountRelayViewScript" src="proof_count_relay_view.js?v=1"></script>
 <script id="proofCrossDisjointGroupsViewScript" src="proof_cross_disjoint_groups_view.js?v=1"></script>
-<script id="proofRenderScript" src="proof_render.js?v=108"></script>
+<script id="proofRenderScript" src="proof_render.js?v=109"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
 <script id="proofMainScript" src="prover.js?v=76"></script>
 <script src="replay.js?v=14"></script>
@@ -2793,12 +2793,14 @@
     ['avoidAttention', '尽量不用高观察负担的中间结论', '优先小区域逐步接力，少用大区域饱和、复杂重叠计数'],
     ['excludeMisc', '不使用杂项结论', '排除推理 Wiki 杂项中的结论，包括中间步骤和备选证法'],
     ['forceRefutation', '强制使用反证法', '只生成以目标反值为反设的证明，与“尽量不用反证法”互斥'],
+    ['forceEnumeration', '强制枚举证明（[W]）', '用少量完整方案解释[W]子结构'],
   ];
-  let proofPreferences = Object.fromEntries(proofPreferenceItems.map(([key]) => [key, !['forceRefutation','excludeMisc'].includes(key)]));
+  let proofPreferences = Object.fromEntries(proofPreferenceItems.map(([key]) => [key, !['forceRefutation','forceEnumeration','excludeMisc'].includes(key)]));
   try {
     const saved = JSON.parse(localStorage.getItem(proofPreferenceKey) || 'null');
     if (saved) proofPreferenceItems.forEach(([key]) => { if (typeof saved[key] === 'boolean') proofPreferences[key] = saved[key]; });
   } catch (_) {}
+  if (proofPreferences.forceEnumeration) proofPreferences.forceRefutation = false;
   if (proofPreferences.forceRefutation) proofPreferences.avoidRefutation = false;
   const proofPreferenceRuns = new WeakMap();
   function openProofPreferences(from) {
@@ -2831,9 +2833,14 @@
         input.type = 'checkbox'; input.setAttribute('role', 'switch'); input.checked = proofPreferences[key];
         input.dataset.preference = key; label.title = tip; label.append(input, text); controls.append(label);
         input.addEventListener('change', () => {
-          if (input.checked && (key === 'forceRefutation' || key === 'avoidRefutation')) {
-            const other = controls.querySelector(`[data-preference="${key === 'forceRefutation' ? 'avoidRefutation' : 'forceRefutation'}"]`);
-            other.checked = false;
+          if (input.checked) {
+            const clear = key === 'forceEnumeration' ? ['forceRefutation']
+              : key === 'forceRefutation' ? ['forceEnumeration', 'avoidRefutation']
+              : key === 'avoidRefutation' ? ['forceRefutation'] : [];
+            for (const otherKey of clear) {
+              const other = controls.querySelector(`[data-preference="${otherKey}"]`);
+              if (other) other.checked = false;
+            }
           }
           proofPreferences = Object.fromEntries([...controls.querySelectorAll('input[data-preference]')]
             .map(control => [control.dataset.preference, control.checked]));
@@ -2843,7 +2850,7 @@
           });
         });
       });
-      const note = document.createElement('p'); note.textContent = '切换后自动重新生成；无法满足时会说明回退原因。';
+      const note = document.createElement('p'); note.textContent = '切换后自动重新生成；无法满足时会说明原因。';
       options.append(controls, note);
       const output = document.createElement('div'); output.className = 'proof-output'; host.replaceChildren(options, output);
     }
@@ -2867,7 +2874,11 @@
         if (mine.ok) res = mine;
         else {
           const safe = prove(0);
-          res = safe.ok ? safe : { ok: false, error: '当前启用的限制既不能推出目标格必为雷，也不能推出必为空（目标格在反例中可以取两种值）。' + (mine.error ? '（' + mine.error + '）' : '') };
+          if (safe.ok) res = safe;
+          else {
+            const unsupported = [mine.error, safe.error].find(error => /当前提示尚不支持该证法/.test(error || ''));
+            res = { ok: false, error: unsupported || '当前启用的限制既不能推出目标格必为雷，也不能推出必为空（目标格在反例中可以取两种值）。' + (mine.error ? '（' + mine.error + '）' : '') };
+          }
         }
       }
     } catch (e) { res = { ok: false, error: String(e.message || e) }; }

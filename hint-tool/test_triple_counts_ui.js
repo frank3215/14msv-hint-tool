@@ -499,7 +499,11 @@ const fixture = pairCover ? {source:'proof',level:'9036 首条提示',variant:'T
       assert.equal(await box.locator('.plocal-group').count(), 2);
       await refutation.uncheck(); await cases.uncheck();
       const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('14msv-proof-preferences')));
-      assert.deepEqual(saved, { avoidRefutation: false, avoidCases: false, avoidAttention: true, forceRefutation: false });
+      assert.deepEqual(saved, {
+        avoidRefutation: false, avoidArithmetic: true, avoidCases: false,
+        avoidImplications: true, avoidAttention: true, excludeMisc: false,
+        forceRefutation: false, forceEnumeration: false,
+      });
       await page.reload(); await page.goto(origin + '/#review');
       await page.getByRole('button', { name: fixture.level }).click(); await page.locator('#reviewOpen').click();
       await page.getByRole('button', { name: '生成形式化证明', exact: true }).click();

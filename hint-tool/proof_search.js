@@ -4,13 +4,13 @@
     module.exports = factory(require('./engine.js'), require('./minisat_js.js'), require('./theory_conn.js'),
       require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
       require('./mine_rules.js'), require('./liar_counts.js'), require('./proof_core.js'),
-      require('./proof_certificate.js'), require('./proof_rules.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./proof_shortest.js'),require('./proof_cases.js'),require('./proof_cost.js'),require('./proof_operators.js'),require('./outside_rules.js'),require('./proof_composition.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_triple_fill_groups.js'));
+      require('./proof_certificate.js'), require('./proof_rules.js'),require('./wall_position_cases.js'),require('./wall_group_cover.js'),require('./proof_shortest.js'),require('./proof_cases.js'),require('./proof_cost.js'),require('./proof_operators.js'),require('./outside_rules.js'),require('./proof_composition.js'),require('./cancellation_proof.js'),require('./cross_proof.js'),require('./proof_triple_fill_groups.js'),require('./proof_wall_enumeration_view.js'));
   } else {
     root.HintProofSearch = factory(root.HintEngine, root.HintMiniSat, root.HintConnTheory, root.HintCountBoundsCore,
       root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules, root.HintLiarCounts,
-      root.HintProofCore, root.HintProofCertificate, root.HintProofRules,root.HintWallPositions,root.HintWallGroupCover,root.HintProofShortest,root.HintProofCases,root.HintProofCost,root.HintProofOperators,root.HintOutside,root.HintProofComposition,root.HintCancellationProof,root.HintCrossProof,root.HintProofTripleFillGroups);
+      root.HintProofCore, root.HintProofCertificate, root.HintProofRules,root.HintWallPositions,root.HintWallGroupCover,root.HintProofShortest,root.HintProofCases,root.HintProofCost,root.HintProofOperators,root.HintOutside,root.HintProofComposition,root.HintCancellationProof,root.HintCrossProof,root.HintProofTripleFillGroups,root.HintWallEnumerationView);
   }
-})(typeof self !== 'undefined' ? self : this, function (E, MS, CT, Count, Weighted, Linear, MineRules, Liar, Core, Certificate, Rules, Positions, GroupCover, Shortest, Cases, Cost, Operators,Outside,Composition, Cancellation, Cross, TripleFillGroups) {
+})(typeof self !== 'undefined' ? self : this, function (E, MS, CT, Count, Weighted, Linear, MineRules, Liar, Core, Certificate, Rules, Positions, GroupCover, Shortest, Cases, Cost, Operators,Outside,Composition, Cancellation, Cross, TripleFillGroups, WallEnumeration) {
   'use strict';
   const {
     MINE, SAFE, UNK, PATH_SPLIT_BUDGET, buildAdj, parseRows, validRows, validTarget, clueEvidenceError,
@@ -31,6 +31,86 @@
     avoidAttention: true,
     avoidImplications: true,
   });
+
+  // Normalize explicit selection preferences. forceEnumeration and
+  // forceRefutation are mutually exclusive; if a caller supplies both true,
+  // forceEnumeration wins deterministically. forceEnumeration never disables
+  // the avoid* preferences, so other clue styles keep their original choice.
+  function normalizePreferences(proofPreferences) {
+    if (proofPreferences == null) return null;
+    const preferenceKeys = ['avoidRefutation', 'avoidCases', 'avoidAttention'];
+    if (typeof proofPreferences.avoidImplications === 'boolean') preferenceKeys.push('avoidImplications');
+    if (typeof proofPreferences.avoidArithmetic === 'boolean') preferenceKeys.push('avoidArithmetic');
+    const requested = Object.fromEntries(preferenceKeys.map(k => [k, proofPreferences[k] === true]));
+    if (typeof proofPreferences.excludeMisc === 'boolean') requested.excludeMisc = proofPreferences.excludeMisc;
+    if (typeof proofPreferences.forceEnumeration === 'boolean') requested.forceEnumeration = proofPreferences.forceEnumeration;
+    if (typeof proofPreferences.forceRefutation === 'boolean') requested.forceRefutation = proofPreferences.forceRefutation;
+    if (requested.forceEnumeration) requested.forceRefutation = false;
+    if (requested.forceRefutation) {
+      requested.avoidRefutation = false;
+      if (typeof requested.forceEnumeration === 'boolean') requested.forceEnumeration = false;
+    }
+    return requested;
+  }
+
+  // Reuse the complete WallEnumeration View as the strict gate for a forced
+  // [W] enumeration proof. The View must cover the single wall-unit step, its
+  // full conclusions, target, and authorized clue evidence, and render cards.
+  function completeWallEnumerationView(proof, before, step) {
+    if (!WallEnumeration || !proof || proof.version !== 1 || proof.mode !== 'direct' ||
+        proof.wall !== true || proof.root?.direct !== true ||
+        !Array.isArray(proof.root.steps) || proof.root.steps.length !== 1)
+      return null;
+    const rootStep = proof.root.steps[0];
+    if (!step || !rootStep || step.kind !== 'derive' || rootStep.kind !== 'derive' ||
+        step.rule?.type !== 'wall-unit' || rootStep.rule?.type !== 'wall-unit' ||
+        !Array.isArray(step.rule.cells) || !step.rule.cells.length ||
+        !Array.isArray(rootStep.rule.cells) || rootStep.rule.cells.length !== step.rule.cells.length ||
+        rootStep.rule.cells.some((cell, index) => cell !== step.rule.cells[index]) ||
+        !Array.isArray(step.conclusions) || !step.conclusions.length ||
+        !Array.isArray(rootStep.conclusions) || rootStep.conclusions.length !== step.conclusions.length ||
+        !Array.isArray(proof.clues) || proof.clues.length < 2 ||
+        !proof.target || !Number.isInteger(proof.target.cell) ||
+        (proof.target.value !== SAFE && proof.target.value !== MINE))
+      return null;
+    const stepKeys = new Set();
+    for (const item of step.conclusions) {
+      if (!item || !Number.isInteger(item.cell) || (item.val !== SAFE && item.val !== MINE))
+        return null;
+      stepKeys.add(`${item.cell}:${item.val}`);
+    }
+    if (stepKeys.size !== step.conclusions.length ||
+        !rootStep.conclusions.every(item => item &&
+          stepKeys.has(`${item.cell}:${item.val}`)))
+      return null;
+    const analysis = WallEnumeration.inspect(proof, before, step);
+    if (!analysis || !Array.isArray(analysis.conclusions) ||
+        analysis.conclusions.length !== step.conclusions.length ||
+        !analysis.conclusions.every(item => item &&
+          stepKeys.has(`${item.cell}:${item.val}`)))
+      return null;
+    if (!analysis.target || analysis.target.cell !== proof.target.cell ||
+        analysis.target.value !== proof.target.value ||
+        !Array.isArray(analysis.evidence) || !analysis.evidence.length)
+      return null;
+    const evidenceCells = new Set();
+    for (const item of analysis.evidence) {
+      if (!item || item.kind !== 'clue' || !Number.isInteger(item.cell) ||
+          !Number.isInteger(item.value) || evidenceCells.has(item.cell))
+        return null;
+      const clue = proof.clues.find(entry => entry && entry.cell === item.cell);
+      if (!clue || clue.value !== item.value) return null;
+      evidenceCells.add(item.cell);
+    }
+    if (!step.rule.cells.every(cell => evidenceCells.has(cell))) return null;
+    if (analysis.mode === 'compact-window-min-gap' && proof.clues.length !== 2) return null;
+    let rendered;
+    try {
+      rendered = WallEnumeration.render(proof, before, { ...step, kind: 'derive' }, { first: 1 });
+    } catch (_) { return null; }
+    if (!rendered || !Array.isArray(rendered.cards) || !rendered.cards.length) return null;
+    return analysis;
+  }
 
   function encodeAtMost(s, lits, k) {
     const m = lits.length;
@@ -257,9 +337,7 @@
     const preferenceKeys = ['avoidRefutation', 'avoidCases', 'avoidAttention'];
     if(typeof comparedPreferences?.avoidImplications==='boolean')preferenceKeys.push('avoidImplications');
     if(typeof comparedPreferences?.avoidArithmetic==='boolean')preferenceKeys.push('avoidArithmetic');
-    const requested = proofPreferences && { ...Object.fromEntries(preferenceKeys.map(k => [k, proofPreferences[k] === true])),
-      ...(typeof proofPreferences.excludeMisc==='boolean'?{excludeMisc:proofPreferences.excludeMisc}:{}),
-      ...(typeof proofPreferences.forceRefutation === 'boolean' ? { forceRefutation: proofPreferences.forceRefutation } : {}) };
+    const requested = normalizePreferences(proofPreferences);
     if (requested?.forceRefutation) requested.avoidRefutation = false;
     const preferenceSnapshot = requested || comparedPreferences;
     const tStart = Date.now();
@@ -977,6 +1055,55 @@
     if (satModel(pre, null)) return { ok: false, error: '证据无法推出该结论：存在反例盘面' };
     const model = satModel(facts, { cell: target.cell, val: target.value });
     if (!model) return { ok: false, error: inconsistentBoard };
+
+    // [W] forced enumeration is a selection mode, not a preference score.
+    // Generate wall-unit candidates through the existing W ring/pair
+    // generator and accept only a complete WallEnumeration View. If none
+    // exists, fail explicitly instead of falling back to another proof style.
+    if (wall && requested?.forceEnumeration === true) {
+      const before = Array.from(facts);
+      const wallOrder = clues.slice().sort((a, b) =>
+        Number(adj[b.cell].includes(target.cell)) - Number(adj[a.cell].includes(target.cell)));
+      const wallPairs = wallOrder.flatMap((a, i) => wallOrder.slice(i + 1)
+        .filter(b => adj[a.cell].some(cell => adj[b.cell].includes(cell) && facts[cell] === UNK))
+        .map(b => [a.cell, b.cell]));
+      const candidateCells = [...wallOrder.map(clue => [clue.cell]), ...wallPairs];
+      const seenCells = new Set();
+      let forced = null;
+      for (const cells of candidateCells) {
+        const key = cells.join(',');
+        if (seenCells.has(key)) continue;
+        seenCells.add(key);
+        const locals = cells.map(cell => {
+          const clue = clues.find(item => item.cell === cell);
+          return clue ? Core.wallLocal(N, facts, clue) : null;
+        });
+        if (locals.some(local => !local)) continue;
+        let layouts;
+        if (locals.length === 1) layouts = locals;
+        else {
+          const pair = Core.wallPair(facts, locals[0], locals[1]);
+          if (!pair) continue;
+          layouts = pair.layouts;
+        }
+        if (layouts.some(layout => !layout.masks.length)) continue;
+        const conclusions = Core.wallConclusions(facts, layouts);
+        if (!conclusions.length ||
+            !conclusions.some(item => item.cell === target.cell && item.val === target.value))
+          continue;
+        const step = { kind: 'derive', rule: { type: 'wall-unit', cells: cells.slice() }, conclusions };
+        const node = { assume: null, direct: true, steps: [step] };
+        const proof = certify(node, 1);
+        if (!proof.verified) continue;
+        const analysis = completeWallEnumerationView(proof, before, step);
+        if (!analysis) continue;
+        forced = { proof, method: proofMethod(node), analysis };
+        break;
+      }
+      if (!forced) return { ok: false,
+        error: '当前提示尚不支持该证法：没有可完整展示的少量[W]枚举方案。请关闭“强制枚举证明（[W]）”后尝试其它证法。' };
+      return { ok: true, proof: forced.proof, method: forced.method, alternatives: [] };
+    }
 
     // Count the visible empty positions before legacy proof search. This
     // composes checked triple sources and the existing remainder relation.
