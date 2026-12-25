@@ -260,7 +260,7 @@
       describe: api => content(api, proof, info, options),
     });
     if (!same(Array.from(rendered.after), info.after)) fail('图卡的雷空状态与重放不一致');
-    if (rendered.opts.letters.get(info.target) !== 'A') fail('目标格没有单独字母 A');
+    if (!rendered.opts.letters.has(info.target)) fail('本步结论格没有单独字母');
     for (const item of info.premises) {
       if (item.ref.kind === 'clue' && !rendered.opts.clueBadges.has(item.ref.cell))
         fail('已用线索没有编号');

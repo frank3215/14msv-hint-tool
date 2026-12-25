@@ -40,7 +40,7 @@ const NoMineNeighborView = require('./proof_no_mine_neighbor_view.js');
 const { directGoalSteps } = Certificate;
 
 const LONG_PROOF_CARD_THRESHOLD = 10;
-const CARD_METRIC_RENDERER_VERSION = 19;
+const CARD_METRIC_RENDERER_VERSION = 20;
 
 const Classification = Object.freeze({
   NO_PROOF: 'no-proof',

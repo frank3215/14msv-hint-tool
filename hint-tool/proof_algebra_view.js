@@ -820,10 +820,19 @@
       const clueCell = rule.clue?.cell ?? rule.cell;
       const clue = ctx.clues.find(c => c.cell === clueCell);
       const mines = ctx.adj[clueCell].filter(c => before[c] === 1);
+      const unknown = ctx.adj[clueCell].filter(c => before[c] === -1);
+      const earlierSafe = ctx.adj[clueCell].filter(c => before[c] === 0 && proof.facts[c] === -1);
+      if (earlierSafe.length)
+        text.push(`此前已推出${earlierSafe.length === 1 ? api.letter(earlierSafe[0]) : api.group(earlierSafe)}${earlierSafe.length === 1 ? '为空' : '全为空'}。`);
       text.push(api.clueDebit({ clue: clueCell, value: clue.value, known: mines.filter(c => proof.facts[c] === 1),
         assumed: mines.filter(c => proof.facts[c] !== 1 && assumed.has(c)),
         derived: mines.filter(c => proof.facts[c] !== 1 && !assumed.has(c)),
-        unknown: ctx.adj[clueCell].filter(c => before[c] === -1), items: assignments }));
+        unknown, items: assignments }));
+      if (assignments.length === 1 && unknown.length === 1) {
+        const item = assignments[0], name = api.letter(item.cell);
+        titleOverride = `${name}${item.val ? '是雷' : '为空'}`;
+        text.push(`${api.clue(clueCell)}周围其余格都已确定，未定格只剩${name}；${item.val ? `还需要的这一颗雷只能在${name}，所以${name}是雷` : `需要的雷已经齐了，所以${name}为空`}。`);
+      }
     } else if (rule.type === 'triple-unit' || rule.type === 'triple-batch') {
       const links = rule.type === 'triple-unit' ? [{ cells: rule.cells, cell: assignments[0].cell }] : rule.links;
       for (const link of links) text.push(api.tripleEmpty({ line: link.cells,
