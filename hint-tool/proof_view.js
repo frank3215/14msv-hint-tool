@@ -867,16 +867,31 @@
         };
       },
       dominoReverseSharedPartnerSafe({target, mine, group, blocked}) {
+        const groupCells = group || [];
+        const groupText = r.group(groupCells);
+        const single = groupCells.length === 1;
+        const mineText = r.cell(mine);
+        const targetText = r.cell(target);
         const blockedText = (blocked && blocked.length)
-          ? `其中${blocked.map(c => r.cell(c)).join('、')}还贴着另一颗已知雷，若与${r.cell(mine)}配对就会有两个雷邻，不可能是搭档；`
+          ? `另外，${blocked.map(c => r.cell(c)).join('、')}贴着另一颗已知雷，按每颗雷只能有一个正交搭档，${blocked.length === 1 ? '它' : '它们'}不能再与${mineText}配对，所以不算${mineText}的搭档；`
           : '';
+        if (single) {
+          return {
+            title: `${targetText}必为空`,
+            text: [
+              `${groupText}是${mineText}唯一还能当搭档的未定格，它挨着${targetText}；${mineText}是还没有搭档的已知雷，${blockedText}所以${groupText}必为雷，并与${mineText}配成一对。`,
+              `${groupText}的其余正交邻格都不能再是雷；它挨着${targetText}，而${targetText}与${mineText}不是同一格，所以${targetText}必为空。`,
+              `通用结构见${r.wiki('domino-shared-partner', '共享搭档候选')}。`,
+            ],
+          };
+        }
         return {
-          title: `${r.cell(target)}必为空`,
+          title: `${targetText}必为空`,
           text: [
-            `${r.cell(mine)}是还没有搭档的雷，${blockedText}它的可行搭档只能在${r.group(group)}中。`,
-            `这些可行候选全都挨着${r.cell(target)}。若${r.cell(target)}与其中一格配对，该格会同时挨着${r.cell(mine)}和${r.cell(target)}，违反每颗雷只有一个正交搭档。`,
-            `若${r.cell(target)}与可行候选之外的邻格配对，${r.cell(mine)}仍只能选${r.group(group)}中的一格，而这一格同样同时挨着${r.cell(mine)}和${r.cell(target)}。`,
-            `所以${r.cell(target)}不可能是雷。通用结构见${r.wiki('domino-shared-partner', '共享搭档候选')}。`,
+            `${groupText}中的每一格都挨着${targetText}；${mineText}是还没有搭档的已知雷，${blockedText}它的搭档雷必在${groupText}中。`,
+            `${groupText}中的某一格就是${mineText}的搭档雷；它已经与${mineText}配成一对，所以它的其余正交邻格都不能再是雷。`,
+            `这颗搭档雷挨着${targetText}，而${targetText}与${mineText}不是同一格；它唯一搭档已经是${mineText}，所以${targetText}不能再是雷，必为空。`,
+            `通用结构见${r.wiki('domino-shared-partner', '共享搭档候选')}。`,
           ],
         };
       },

@@ -2818,6 +2818,9 @@
         yield candidate([{kind:'operator',op:'bool.domino-shared-partner-safe',premises:[],args:{},
           claims:[{id:id++,prop:Composition.bool(c.cell,c.val)}],children:[]}],
           'domino-shared-partner-safe');
+      // capacityCandidates 也会产出 domino-reverse-shared-partner-safe；当前公共
+      // 算子表没有对应的 bool 反向共享搭档原子，按“不新增专形算子”的要求不在此
+      // 转换。默认 proveHint 的本地直接搜索会直接产出该规则并通过公共校验。
     }
   }
   function* groupExitCounts(ctx,snap,cells){
