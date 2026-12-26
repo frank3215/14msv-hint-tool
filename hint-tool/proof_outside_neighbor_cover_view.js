@@ -80,7 +80,7 @@
     if (geometry.edge(target) || orth.length !== 4)
       fail('内部雷的四邻出口规则只适用于板内格');
     const resolved = entry.premises;
-    if (!Array.isArray(resolved) || !resolved.length || resolved.length > 4)
+    if (!Array.isArray(resolved) || resolved.length > 4)
       fail('缺少逐项覆盖四邻的计数前提');
     if (Array.isArray(step.premises) && step.premises.length !== resolved.length)
       fail('重放前提数量与证书步骤不一致');
@@ -203,20 +203,25 @@
     };
     const clues = new Set(proof.clues.map(clue => clue.cell));
     const wiki = api.wiki('outside-neighbor-cover', '内部雷没有四邻出口');
+    const zeroPremise = info.premises.length === 0;
     const lines = [
-      `按 [O] 的「${wiki}」，棋盘边缘上的雷本身已经通到边缘，不需要另有相邻雷；` +
-      `板内的一颗雷必须在上下左右四格中至少有一格也是雷，才能沿正交雷路通到棋盘边缘。`,
+      `按 [O] 的「${wiki}」，板内的一颗雷必须在上下左右四格中至少有一格也是雷，` +
+      `才能沿正交雷路接到棋盘边缘。`,
     ];
 
     if (info.safe.length) {
       const safeClauses = info.safe.map((cell, i) => {
-        const name = clues.has(cell) ? api.clue(cell) : api.cell(cell);
-        return `${position(cell)}${i === 0 ? (clues.has(cell) ? '是' : '有') : '是'}${name}`;
+        const isClue = !zeroPremise && clues.has(cell);
+        const name = isClue ? api.clue(cell) : api.cell(cell);
+        return `${position(cell)}${i === 0 ? (isClue ? '是' : '有') : '是'}${name}`;
       });
       const count = info.safe.length;
       const cellsWord = count === 1 ? '这一格' : count === 2 ? '这两格' : '这些格';
       const dirsWord = count === 1 ? '这个方向' : count === 2 ? '这两个方向' : '这些方向';
-      lines.push(`${targetShort}的${safeClauses.join('，')}；${cellsWord}已知安全，${dirsWord}没有雷。`);
+      const safeSummary = zeroPremise && count === 4
+        ? '这四格全是空'
+        : `${cellsWord}已知安全，${dirsWord}没有雷`;
+      lines.push(`${targetShort}的${safeClauses.join('，')}；${safeSummary}。`);
     }
 
     for (const item of info.premises) {
@@ -233,18 +238,24 @@
       lines.push(`${introduced}${targetShort}与${coveredLong.join('、')}都在${group}里，所以${pairings}。`);
     }
 
-    const safeDirections = DIRECTION_ORDER.filter(d => info.safe.some(cell => direction(cell) === d));
-    const coveredDirections = DIRECTION_ORDER.filter(d =>
-      info.orth.some(cell => info.before[cell] === -1 && direction(cell) === d));
-    const sides = [];
-    if (safeDirections.length) sides.push(`${safeDirections.join('、')}方向是已知安全格`);
-    if (coveredDirections.length)
-      sides.push(`${coveredDirections.join('、')}方向上的格不能与${targetShort}同时为雷`);
-    lines.push(
-      `${targetShort}的${sides.join('，')}。未定的邻格本身仍可能是雷，` +
-      `但这些邻格没有一格能与${targetShort}同时接成雷路。` +
-      api.concludeCells({ items: info.conclusions }),
-    );
+    if (zeroPremise) {
+      lines.push(
+        `${targetShort}在棋盘内部，四邻都没有雷，接不上任何正交雷路，` +
+        api.concludeCells({ items: info.conclusions }));
+    } else {
+      const safeDirections = DIRECTION_ORDER.filter(d => info.safe.some(cell => direction(cell) === d));
+      const coveredDirections = DIRECTION_ORDER.filter(d =>
+        info.orth.some(cell => info.before[cell] === -1 && direction(cell) === d));
+      const sides = [];
+      if (safeDirections.length) sides.push(`${safeDirections.join('、')}方向是已知安全格`);
+      if (coveredDirections.length)
+        sides.push(`${coveredDirections.join('、')}方向上的格不能与${targetShort}同时为雷`);
+      lines.push(
+        `${targetShort}的${sides.join('，')}。未定的邻格本身仍可能是雷，` +
+        `但这些邻格没有一格能与${targetShort}同时接成雷路。` +
+        api.concludeCells({ items: info.conclusions }),
+      );
+    }
     return { title: `${api.letter(info.target)}为空`, text: lines };
   }
 

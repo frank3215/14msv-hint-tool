@@ -200,8 +200,8 @@
       fail('目标格在盘面中不是未知格');
 
     const cluesByCell = new Map();
-    if (!Array.isArray(proof.clues) || !proof.clues.length)
-      fail('证明没有授权线索');
+    if (!Array.isArray(proof.clues))
+      fail('授权线索列表无效');
     for (const clue of proof.clues) {
       if (!exactKeys(clue, ['cell', 'value']) ||
           !Number.isInteger(clue.cell) || clue.cell < 0 || clue.cell >= n ||
@@ -742,8 +742,51 @@
     ];
   }
 
-  function linkDescription(api, info) {
+  function linkDescription(api, info, N) {
     const targetName = api.letter(info.target);
+    if (info.openNeighbors.length) fail('目标仍邻接放宽图中的格，不能使用本卡');
+    if (info.otherAllowance === 0) {
+      const multi = info.group.length > 1;
+      const groupName = multi ? api.group(info.group) : null;
+      const blockNames = info.blocks.map(block => api.group(block));
+      const mineArea = blockNames.join('、');
+      const mineSentence = info.blocks.length === 1 && info.blocks[0].length === 1
+        ? `已有雷是${mineArea}。`
+        : `已有雷在${mineArea}里。`;
+      const safeCount = neighbors(N, info.target).length - info.near.length;
+      const neighborParts = [];
+      if (safeCount) neighborParts.push('已翻开的安全格');
+      if (info.near.length) {
+        neighborParts.push(multi
+          ? `同属${groupName}的另外${word(info.near.length)}格`
+          : `同组的另外${word(info.near.length)}格`);
+      }
+      const neighborText = neighborParts.length
+        ? `${targetName}的邻格只有${neighborParts.join('和')}；`
+        : `${targetName}没有邻格；`;
+      if (!multi) {
+        return [
+          `[C] 要求所有雷连成一片。${mineSentence}${neighborText}` +
+          `${targetName}不挨任何已有雷，接不出雷路，所以${targetName}为空。`,
+        ];
+      }
+      const allUnknownInGroup =
+        info.group.length === info.before.filter(value => value === UNK).length;
+      if (info.fact.side === 'exact' && allUnknownInGroup) {
+        return [
+          `[C] 要求所有雷连成一片。${groupName}唯一的一颗雷必须挨着已有雷，才能接入雷区。` +
+          `${mineSentence}${neighborText}${targetName}不挨任何已有雷，所以${targetName}为空。`,
+        ];
+      }
+      return [
+        `[C] 要求所有雷连成一片。暂时允许${groupName}以外的未知格都能经过，` +
+        `让雷路有尽量多的选择。这时包含已知雷的可经过区域有 ${blockNames.length} 片：${blockNames.join('、')}；` +
+        `各片中的已知雷都必须接入同一片雷区。` +
+        `${targetName}在该格组外没有可通行邻格；该格组中至多能放 ${info.upper} 颗未知雷，` +
+        `放不下第二颗同组雷把${targetName}接进雷区；${neighborText}` +
+        `${targetName}不挨任何已有雷，所以${targetName}必为空。`,
+      ];
+    }
     const blockNames = info.blocks.map(block => api.group(block));
     const wiki = api.wiki('c-single-connector', '一格须兼顾全部连接');
     const lines = [
@@ -751,13 +794,6 @@
       `让雷路有尽量多的选择。这时包含已知雷的可经过区域有 ${blockNames.length} 片：${blockNames.join('、')}；` +
       `各片中的已知雷都必须接入同一片雷区。`,
     ];
-    if (info.openNeighbors.length) fail('目标仍邻接放宽图中的格，不能使用本卡');
-    if (info.otherAllowance === 0) {
-      lines.push(
-        `${targetName}在该格组外没有可通行邻格；该格组中至多能放 ${info.upper} 颗未知雷，` +
-        `除${targetName}外没有同组雷格能把${targetName}接到全部已知雷，所以${targetName}必为空。`);
-      return lines;
-    }
     const nearText = info.near.length
       ? `该格组中与${targetName}相邻的可选格是${api.group(info.near)}。`
       : `${targetName}没有同组邻格。`;
@@ -805,10 +841,12 @@
       css: 'punified-card pconn-reach-group',
       describe: api => ({
         title: `${api.letter(info.target)}为空`,
-        text: linkDescription(api, info),
+        text: linkDescription(api, info, proof.N),
       }),
     });
     if (!rendered.opts.letters.has(info.target)) fail('目标格没有单格字母');
+    if (info.otherAllowance === 0 && info.group.length > 1)
+      assertDisplayedGroup(rendered, info.group, '目标所在格组');
     for (const block of info.blocks)
       assertDisplayedGroup(rendered, block, '已知雷放宽块');
     const displayed = info.otherAllowance >= 1 ? [info.near, info.common] : [];

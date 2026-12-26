@@ -164,8 +164,19 @@ function verifyFound(ctx, proof, fixture) {
   assert(!/另一颗是|逐一|每一种|枚举/.test(visible));
   assert(rendered.text.includes('[C] 要求所有雷连成一片'));
   if (link.analysis.otherAllowance === 0) {
+    assert(rendered.text.includes('各片中的已知雷都必须接入同一片雷区'),
+      '通用 otherAllowance0 正文应明确 [C] 的连接事实');
+    assert(rendered.text.includes(`${targetLetter}在该格组外没有可通行邻格`),
+      '正文应说明目标在格组外没有可通行邻格');
     assert(rendered.text.includes(
-      `除${targetLetter}外没有同组雷格能把${targetLetter}接到全部已知雷`));
+      `放不下第二颗同组雷把${targetLetter}接进雷区`),
+      '正文应给出组内至多一颗雷的直接连接条件');
+    assert(rendered.text.includes(
+      `${targetLetter}不挨任何已有雷，所以${targetLetter}必为空`),
+      '正文应直接推出目标为空');
+    assert(!rendered.text.includes(
+      `除${targetLetter}外没有同组雷格能把${targetLetter}接到全部已知雷`),
+      '正文不得恢复旧冗余句');
   } else {
     assert(/暂时允许.*都能经过/.test(rendered.text));
     assert(/没有共同格/.test(rendered.text));
