@@ -26,6 +26,12 @@
   const COLORS = ['blue', 'orange', 'violet', 'mint'];
 
   const sorted = cells => cells.slice().sort((a, b) => a - b);
+  function compareSortedCells(left, right) {
+    const a = sorted(left), b = sorted(right);
+    for (let index = 0; index < Math.min(a.length, b.length); index++)
+      if (a[index] !== b[index]) return a[index] - b[index];
+    return a.length - b.length;
+  }
   const isTargetObject = value => Boolean(value) && typeof value === 'object' &&
     Number.isInteger(value.cell) && (value.value === SAFE || value.value === MINE);
   const isStepLike = value => Boolean(value) && typeof value === 'object' &&
@@ -822,6 +828,133 @@
     };
   }
 
+  // Explain, from the current known mines and safe cuts alone, why one
+  // starting placement leaves the other ring no legal completion. Every
+  // branch below is a local run-length obstruction; anything less direct
+  // declines so the original joint-model rendering stays in charge.
+  function receiverImpossibleReason(localB, after, receiverDigits, rowMasks,
+      arcs, fixedMines, sharedMines, sharedEmpty) {
+    if (rowMasks.length) return null;
+    const ring = localB.ring;
+    const requiredMines = receiverDigits.reduce((sum, length) => sum + length, 0);
+    const mineAt = index => ring[index] >= 0 && after[ring[index]] === MINE;
+    const neighborAt = index => ({
+      index,
+      cell: ring[index],
+      offboard: ring[index] < 0,
+      safe: ring[index] >= 0 && after[ring[index]] === SAFE,
+    });
+    const blocks = [];
+    for (let index = 0; index < 8; index++) {
+      if (!mineAt(index) || mineAt((index + 7) % 8)) continue;
+      const indexes = [];
+      let cursor = index;
+      while (mineAt(cursor) && indexes.length < 8) {
+        indexes.push(cursor);
+        cursor = (cursor + 1) % 8;
+      }
+      if (indexes.length === 8) continue;
+      blocks.push({
+        cells: indexes.map(at => ring[at]),
+        length: indexes.length,
+        left: neighborAt((index + 7) % 8),
+        right: neighborAt(cursor),
+      });
+    }
+    for (const block of blocks) {
+      const leftCut = block.left.safe || block.left.offboard;
+      const rightCut = block.right.safe || block.right.offboard;
+      if (leftCut && rightCut && !receiverDigits.includes(block.length)) {
+        return {
+          kind: 'isolated-run-length',
+          cells: sorted(block.cells),
+          runLength: block.length,
+          requiredLengths: receiverDigits.slice(),
+          neighbors: [block.left, block.right],
+          sharedMines: sharedMines.slice(),
+          sharedEmpty: sharedEmpty.slice(),
+        };
+      }
+    }
+    const maxLength = Math.max(...receiverDigits);
+    for (const block of blocks) {
+      if (block.length > maxLength) {
+        return {
+          kind: 'forced-run-too-long',
+          cells: sorted(block.cells),
+          runLength: block.length,
+          maxLength,
+          requiredLengths: receiverDigits.slice(),
+          sharedMines: sharedMines.slice(),
+          sharedEmpty: sharedEmpty.slice(),
+        };
+      }
+    }
+    if (fixedMines.length > requiredMines) {
+      return {
+        kind: 'too-many-mines',
+        cells: fixedMines.slice(),
+        minesCount: fixedMines.length,
+        requiredMines,
+        requiredLengths: receiverDigits.slice(),
+        sharedMines: sharedMines.slice(),
+        sharedEmpty: sharedEmpty.slice(),
+      };
+    }
+    if (receiverDigits.every(length => length === 1)) {
+      for (let index = 0; index < 8; index++) {
+        if (!mineAt(index) || !mineAt((index + 1) % 8)) continue;
+        return {
+          kind: 'isolated-single-adjacent',
+          pair: sorted([ring[index], ring[(index + 1) % 8]]),
+          requiredCount: receiverDigits.length,
+          sharedMines: sharedMines.slice(),
+          sharedEmpty: sharedEmpty.slice(),
+        };
+      }
+    }
+    if (receiverDigits.length === 1) {
+      const length = receiverDigits[0];
+      const arcList = arcs.map(arc => arc.slice());
+      if (arcList.every(arc => arc.length < length)) {
+        return {
+          kind: 'stretch-too-short',
+          arcs: arcList,
+          requiredLength: length,
+          sharedMines: sharedMines.slice(),
+          sharedEmpty: sharedEmpty.slice(),
+        };
+      }
+      const mineArcs = new Set();
+      for (const cell of fixedMines) {
+        const arcIndex = arcList.findIndex(arc => arc.includes(cell));
+        if (arcIndex >= 0) mineArcs.add(arcIndex);
+      }
+      if (mineArcs.size > 1) {
+        return {
+          kind: 'single-run-split',
+          mines: fixedMines.slice(),
+          arcs: arcList,
+          requiredLength: length,
+          sharedMines: sharedMines.slice(),
+          sharedEmpty: sharedEmpty.slice(),
+        };
+      }
+    }
+    const availableCells = arcs.reduce((sum, arc) => sum + arc.length, 0);
+    if (availableCells < requiredMines) {
+      return {
+        kind: 'not-enough-cells',
+        availableCells,
+        requiredMines,
+        arcs: arcs.map(arc => arc.slice()),
+        sharedMines: sharedMines.slice(),
+        sharedEmpty: sharedEmpty.slice(),
+      };
+    }
+    return null;
+  }
+
   function analyzeCompactRow(base, localB, receiver, shared, window, receiverDigits) {
     const after = base.before.slice();
     const anchorSet = new Set(window.cells);
@@ -837,25 +970,39 @@
     const fixedEmpty = sorted(localB.ring.filter(cell =>
       cell >= 0 && after[cell] === SAFE));
     const arcs = ringArcs(localB.ring, after);
-    if (arcs.length !== 1) return null;
-    const arc = arcs[0];
-    if (!arc.length) return null;
-    const arcLength = arc.length;
     const required = receiverDigits.reduce((sum, length) => sum + length, 0) +
       receiverDigits.length - 1;
-    if (arcLength > required) return null;
     const rowMasks = sorted(E.wallDomain(localB.ring, receiver.value, after));
     const baseRow = {
       anchorCells: window.cells.slice(),
       anchorMask: window.mask,
       sharedMines, sharedEmpty, receiverBaseSafe, fixedMines, fixedEmpty,
-      arcs: [arc.slice()], arc: arc.slice(), arcLength,
+      arcs: arcs.map(arc => arc.slice()),
       segments: receiverDigits.slice(), required,
     };
+    const rejectedRow = () => {
+      const reason = receiverImpossibleReason(localB, after, receiverDigits,
+        rowMasks, arcs, fixedMines, sharedMines, sharedEmpty);
+      if (!reason) return null;
+      return {
+        ...baseRow, arc: null, arcLength: null,
+        status: 'rejected', orders: [], keptOrders: [], rowMasks,
+        elimination: reason,
+      };
+    };
+    if (arcs.length !== 1) return rejectedRow();
+    const arc = arcs[0];
+    if (!arc.length) return rejectedRow();
+    const arcLength = arc.length;
+    const arcRow = { ...baseRow, arc: arc.slice(), arcLength };
+    if (arcLength > required) {
+      if (rowMasks.length) return null;
+      return rejectedRow();
+    }
     if (arcLength < required) {
       if (rowMasks.length) return null;
       return {
-        ...baseRow, status: 'short', orders: [], keptOrders: [],
+        ...arcRow, status: 'short', orders: [], keptOrders: [],
         rowMasks, elimination: { kind: 'arc-too-short' },
       };
     }
@@ -874,7 +1021,7 @@
     if (orders.some(order => order.status !== 'kept' && rowMasks.includes(order.mask)))
       return null;
     return {
-      ...baseRow, status: 'exact', orders,
+      ...arcRow, status: 'exact', orders,
       keptOrders: keptOrders.map(order => ({ ...order })),
       rowMasks,
     };
@@ -903,8 +1050,47 @@
       if (!row) return null;
       rows.push(row);
     }
+    const hasRejected = rows.some(row => row.status === 'rejected');
+    let anchorArcs = anchorInfo.arcs.map(arc => arc.slice());
+    let anchorWindows = anchorInfo.windows.map(window => ({
+      length: window.length, cells: window.cells.slice(), mask: window.mask,
+    }));
+    let orderedRows = rows;
+    let receiverOnlyArcs = [];
+    if (hasRejected) {
+      anchorArcs.sort((left, right) =>
+        left.length - right.length || compareSortedCells(left, right));
+      const order = rows.map((_, index) => index).sort((left, right) =>
+        compareSortedCells(rows[left].anchorCells, rows[right].anchorCells));
+      orderedRows = order.map(index => rows[index]);
+      anchorWindows = order.map(index => ({
+        length: anchorInfo.windows[index].length,
+        cells: anchorInfo.windows[index].cells.slice(),
+        mask: anchorInfo.windows[index].mask,
+      }));
+      const sharedSet = new Set(shared);
+      const ring = localB.ring;
+      const cut = ring.findIndex(cell =>
+        !(cell >= 0 && base.before[cell] === UNK && !sharedSet.has(cell)));
+      if (cut >= 0) {
+        let arc = [];
+        for (let step = 1; step <= ring.length; step++) {
+          const cell = ring[(cut + step) % ring.length];
+          if (cell >= 0 && base.before[cell] === UNK && !sharedSet.has(cell))
+            arc.push(cell);
+          else if (arc.length) {
+            receiverOnlyArcs.push(arc);
+            arc = [];
+          }
+        }
+      }
+      if (anchorArcs.length + receiverOnlyArcs.length > 8) return null;
+      if (!prepareConciseRows(orderedRows, anchorArcs, anchorWindows,
+          receiverOnlyArcs, localA.ring, localB.ring, receiverDigits, receiver.cell))
+        return null;
+    }
     const viable = [];
-    rows.forEach((row, rowIndex) => {
+    orderedRows.forEach((row, rowIndex) => {
       row.keptOrders.forEach((order, orderIndex) => {
         viable.push({
           rowIndex, orderIndex,
@@ -960,13 +1146,16 @@
       anchorLength: anchorInfo.length,
       anchorSafe: anchorInfo.safe.slice(),
       anchorOutside: anchorInfo.outside,
-      anchorArcs: anchorInfo.arcs.map(arc => arc.slice()),
-      anchorWindows: anchorInfo.windows.map(window => ({
-        length: window.length, cells: window.cells.slice(), mask: window.mask,
-      })),
+      anchorArcs,
+      anchorWindows,
       receiverOutside: localB.ring.filter(cell => cell < 0).length,
       shared,
-      rows: rows.map(row => ({
+      ...(hasRejected ? {
+        anchorLocalMaskCount: localA.masks.length,
+        receiverLocalMaskCount: localB.masks.length,
+        receiverOnlyArcs: receiverOnlyArcs.map(arc => arc.slice()),
+      } : {}),
+      rows: orderedRows.map(row => ({
         anchorCells: row.anchorCells.slice(),
         anchorMask: row.anchorMask,
         sharedMines: row.sharedMines.slice(),
@@ -975,12 +1164,21 @@
         fixedMines: row.fixedMines.slice(),
         fixedEmpty: row.fixedEmpty.slice(),
         receiverArcs: row.arcs.map(arc => arc.slice()),
-        receiverArc: row.arc.slice(),
-        arcLength: row.arcLength,
+        receiverArc: row.arc ? row.arc.slice() : null,
+        arcLength: row.arcLength === undefined ? null : row.arcLength,
         segments: row.segments.slice(),
         required: row.required,
         status: row.status,
         elimination: row.elimination ? { ...row.elimination } : null,
+        ...(hasRejected ? {
+          concise: row.concise && row.concise.kind === 'kept' ? {
+            kind: row.concise.kind,
+            fixedMines: row.concise.fixedMines.slice(),
+            remainingCells: row.concise.remainingCells.slice(),
+            emptyAnchorArcs: row.concise.emptyAnchorArcs.map(arc => arc.slice()),
+            receiverCells: row.concise.receiverCells.slice(),
+          } : { kind: row.concise ? row.concise.kind : row.status },
+        } : {}),
         orders: row.orders.map(order => ({
           order: order.order.slice(),
           segments: order.segments.map(segment => ({
@@ -1711,8 +1909,636 @@
     return `${runs}和${gaps === 1 ? '中间一格空' : `段间共${compactCountWord(gaps)}格空`}`;
   }
 
+  const ELIMINATION_COLORS = [
+    'blue', 'orange', 'violet', 'mint', 'rose', 'gold', 'indigo', 'lime',
+  ];
+
+  function eliminationRegions(d) {
+    const anchorArcs = d.anchorArcs.map((cells, index) => ({
+      kind: 'anchor', index, cells: cells.slice(),
+      color: ELIMINATION_COLORS[index],
+    }));
+    const receiverOnlyArcs = (d.receiverOnlyArcs || []).map((cells, index) => ({
+      kind: 'receiverOnly', index, cells: cells.slice(),
+      color: ELIMINATION_COLORS[anchorArcs.length + index],
+    }));
+    const regions = [...anchorArcs, ...receiverOnlyArcs];
+    for (const region of regions) {
+      const ring = region.kind === 'anchor' ? d.anchorRing : d.receiverRing;
+      const start = ring.indexOf(region.cells[0]);
+      const end = ring.indexOf(region.cells[region.cells.length - 1]);
+      region.ring = ring;
+      region.beforeCell = ring[(start + 7) % 8];
+      region.afterCell = ring[(end + 1) % 8];
+    }
+    const byCell = new Map();
+    for (const region of regions)
+      for (const cell of region.cells) byCell.set(cell, region);
+    return { regions, anchorArcs, receiverOnlyArcs, byCell };
+  }
+
+  function regionTokenOf(region, api, cache) {
+    if (!cache.has(region)) cache.set(region, api.group(region.cells));
+    return cache.get(region);
+  }
+
+  function compactRequiredBrief(digits) {
+    const counts = new Map();
+    for (const length of digits)
+      counts.set(length, (counts.get(length) || 0) + 1);
+    return [...counts].sort((a, b) => a[0] - b[0]).map(([length, count]) =>
+      count === 1 ? `一段长${length}`
+        : `${count === 2 ? '两' : compactCountWord(count)}段各${length}`).join('、');
+  }
+
+  function regionSubsetPlan(region, cells, receiverCell, setup) {
+    if (!cells.length) return null;
+    const indexes = cells.map(cell => region.cells.indexOf(cell));
+    if (indexes.some(index => index < 0)) return null;
+    const ordered = indexes.slice().sort((left, right) => left - right);
+    for (let index = 1; index < ordered.length; index++)
+      if (ordered[index] !== ordered[index - 1] + 1) return null;
+    const start = ordered[0], end = ordered[ordered.length - 1];
+    const length = cells.length;
+    if (start === 0 && length === region.cells.length)
+      return { kind: 'whole', region, length };
+    if (region.kind === 'anchor') {
+      const startClue = region.beforeCell === receiverCell;
+      const endClue = region.afterCell === receiverCell;
+      if (start === 0 && startClue)
+        return { kind: 'clueSide', region, clueCell: receiverCell, length };
+      if (end === region.cells.length - 1 && endClue)
+        return { kind: 'clueSide', region, clueCell: receiverCell, length };
+      if (start === 0 && endClue)
+        return { kind: 'boundarySide', region, sideCell: region.beforeCell, length, last: false };
+      if (end === region.cells.length - 1 && startClue)
+        return { kind: 'boundarySide', region, sideCell: region.afterCell, length, last: true };
+      if (start === 1 && end === region.cells.length - 2)
+        return { kind: 'middle', region, length };
+      if (startClue)
+        return { kind: 'clueOffset', region, clueCell: receiverCell, fromEnd: false, start, end, length };
+      if (endClue)
+        return { kind: 'clueOffset', region, clueCell: receiverCell, fromEnd: true, start, end, length };
+      return null;
+    }
+    if (start === 0) {
+      const other = setup.byCell.get(region.beforeCell) || null;
+      return { kind: 'side', region, otherRegion: other, sideCell: region.beforeCell, length };
+    }
+    if (end === region.cells.length - 1) {
+      const other = setup.byCell.get(region.afterCell) || null;
+      return { kind: 'side', region, otherRegion: other, sideCell: region.afterCell, length };
+    }
+    if (start === 1 && end === region.cells.length - 2)
+      return { kind: 'middle', region, length };
+    if (region.beforeCell >= 0 && setup.byCell.get(region.beforeCell))
+      return { kind: 'sideOffset', region, otherRegion: setup.byCell.get(region.beforeCell),
+        sideCell: region.beforeCell, fromEnd: false, start, end, length };
+    if (region.afterCell >= 0 && setup.byCell.get(region.afterCell))
+      return { kind: 'sideOffset', region, otherRegion: setup.byCell.get(region.afterCell),
+        sideCell: region.afterCell, fromEnd: true, start, end, length };
+    return null;
+  }
+
+  function planCells(cells, setup, receiverCell) {
+    const list = sorted([...new Set(cells)]);
+    if (!list.length) return [];
+    const plans = [], covered = new Set();
+    for (const region of setup.regions) {
+      const members = list.filter(cell => region.cells.includes(cell));
+      if (!members.length) continue;
+      members.forEach(cell => covered.add(cell));
+      const ordered = members.slice().sort((left, right) =>
+        region.cells.indexOf(left) - region.cells.indexOf(right));
+      let run = [ordered[0]];
+      const flush = () => {
+        const plan = regionSubsetPlan(region, run, receiverCell, setup);
+        if (!plan) return false;
+        plans.push(plan);
+        run = [];
+        return true;
+      };
+      for (let index = 1; index < ordered.length; index++) {
+        const previous = region.cells.indexOf(ordered[index - 1]);
+        const current = region.cells.indexOf(ordered[index]);
+        if (current === previous + 1) run.push(ordered[index]);
+        else {
+          if (!flush()) return null;
+          run = [ordered[index]];
+        }
+      }
+      if (!flush()) return null;
+    }
+    if (covered.size !== list.length) return null;
+    return plans;
+  }
+
+  function planSequence(cells, setup, receiverCell) {
+    const plans = [];
+    let index = 0;
+    while (index < cells.length) {
+      const cell = cells[index];
+      const region = setup.byCell.get(cell);
+      if (!region) return null;
+      const run = [cell];
+      index++;
+      while (index < cells.length && setup.byCell.get(cells[index]) === region &&
+          region.cells.indexOf(cells[index]) ===
+            region.cells.indexOf(run[run.length - 1]) + 1) {
+        run.push(cells[index]);
+        index++;
+      }
+      const plan = regionSubsetPlan(region, run, receiverCell, setup);
+      if (!plan) return null;
+      plans.push(plan);
+    }
+    return plans;
+  }
+
+  function planAnchorWindow(cells, setup, receiverCell) {
+    for (const region of setup.anchorArcs) {
+      if (cells.every(cell => region.cells.includes(cell))) {
+        const plan = regionSubsetPlan(region, cells, receiverCell, setup);
+        if (plan) return plan;
+      }
+    }
+    return null;
+  }
+
+  function planSideName(cell, clueCells, api) {
+    if (cell < 0) return '棋盘外';
+    if (clueCells.has(cell)) return api.clue(cell);
+    return '安全格';
+  }
+
+  function planText(plan, api, cache, clueCells) {
+    if (!plan) return null;
+    const token = regionTokenOf(plan.region, api, cache);
+    const countText = plan.length === 1 ? '那格' : `${compactCountWord(plan.length)}格`;
+    if (plan.kind === 'whole')
+      return `${token}${plan.length === 1 ? '那格' : `${compactCountWord(plan.length)}格`}`;
+    if (plan.kind === 'clueSide')
+      return `${token}靠${api.clue(plan.clueCell)}的${countText}`;
+    if (plan.kind === 'boundarySide') {
+      const side = planSideName(plan.sideCell, clueCells, api);
+      if (plan.last)
+        return plan.length === 1
+          ? `${token}靠${side}一侧的那格`
+          : `${token}靠${side}一侧的最后${compactCountWord(plan.length)}格`;
+      return `${token}靠${side}一侧的${countText}`;
+    }
+    if (plan.kind === 'middle')
+      return plan.length === 1
+        ? `${token}中间那格`
+        : `${token}中间${compactCountWord(plan.length)}格`;
+    if (plan.kind === 'clueOffset') {
+      const clue = api.clue(plan.clueCell);
+      const length = plan.region.cells.length;
+      if (!plan.fromEnd)
+        return plan.length === 1
+          ? `${token}靠${clue}一侧第${plan.start + 1}格`
+          : `${token}靠${clue}一侧第${plan.start + 1}格起的连续${compactCountWord(plan.length)}格`;
+      return plan.length === 1
+        ? `${token}靠${clue}一侧第${length - plan.start}格`
+        : `${token}靠${clue}一侧第${length - plan.end}到第${length - plan.start}格`;
+    }
+    if (plan.kind === 'side') {
+      const side = plan.otherRegion
+        ? regionTokenOf(plan.otherRegion, api, cache)
+        : planSideName(plan.sideCell, clueCells, api);
+      return `${token}靠${side}的${countText}`;
+    }
+    if (plan.kind === 'sideOffset') {
+      const side = regionTokenOf(plan.otherRegion, api, cache);
+      const length = plan.region.cells.length;
+      if (!plan.fromEnd)
+        return plan.length === 1
+          ? `${token}靠${side}一侧第${plan.start + 1}格`
+          : `${token}靠${side}一侧第${plan.start + 1}格起的连续${compactCountWord(plan.length)}格`;
+      return plan.length === 1
+        ? `${token}靠${side}一侧第${length - plan.start}格`
+        : `${token}靠${side}一侧第${length - plan.end}到第${length - plan.start}格`;
+    }
+    return null;
+  }
+
+  function plansText(plans, api, cache, clueCells, joiner = '和') {
+    if (!Array.isArray(plans) || !plans.length) return null;
+    const parts = [];
+    for (const plan of plans) {
+      const text = planText(plan, api, cache, clueCells);
+      if (!text) return null;
+      parts.push(text);
+    }
+    return parts.join(joiner);
+  }
+
+  function cellsText(cells, api, cache, clueCells, setup, receiverCell) {
+    return plansText(planCells(cells, setup, receiverCell), api, cache, clueCells);
+  }
+
+  function sequenceText(cells, api, cache, clueCells, setup, receiverCell) {
+    return plansText(planSequence(cells, setup, receiverCell), api, cache, clueCells, '接着');
+  }
+
+  function anchorWindowText(cells, api, cache, clueCells, setup, receiverCell) {
+    return planText(planAnchorWindow(cells, setup, receiverCell), api, cache, clueCells);
+  }
+
+  function mineText(plan, api, cache, clueCells) {
+    if (!plan || plan.length < 2) return null;
+    const text = planText(plan, api, cache, clueCells);
+    if (!text) return null;
+    return text.replace(/格$/, '雷');
+  }
+
+  function ringContiguous(ring, cells) {
+    if (!cells.length) return false;
+    const set = new Set(cells);
+    if (cells.some(cell => !ring.includes(cell))) return false;
+    for (let start = 0; start < 8; start++) {
+      let ok = true;
+      for (let offset = 0; offset < cells.length; offset++) {
+        if (!set.has(ring[(start + offset) % 8])) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return true;
+    }
+    return false;
+  }
+
+  function mineBlocksOnRing(ring, mines) {
+    const set = new Set(mines);
+    const blocks = [];
+    for (let index = 0; index < 8; index++) {
+      const cell = ring[index];
+      if (!set.has(cell) || set.has(ring[(index + 7) % 8])) continue;
+      const cells = [];
+      let cursor = index;
+      while (set.has(ring[cursor]) && cells.length < 8) {
+        cells.push(ring[cursor]);
+        cursor = (cursor + 1) % 8;
+      }
+      if (cells.length === 8) return null;
+      blocks.push({
+        cells, start: index, end: (index + cells.length - 1) % 8, length: cells.length,
+      });
+    }
+    return blocks;
+  }
+
+  function buildConciseKept(row, receiverDigits, receiverRing, anchorArcs,
+      setup, receiverCell) {
+    if (row.status !== 'exact') return null;
+    if (!Array.isArray(row.orders) || row.orders.length !== 1 ||
+        row.orders[0].status !== 'kept' ||
+        !Array.isArray(row.keptOrders) || row.keptOrders.length !== 1) return null;
+    const fixedMines = row.fixedMines;
+    if (fixedMines.length < 2) return null;
+    const blocks = mineBlocksOnRing(receiverRing, fixedMines);
+    if (!blocks || blocks.length !== 1) return null;
+    const block = blocks[0];
+    if (block.length < 2 || !receiverDigits.includes(block.length)) return null;
+    const remainingRequired = receiverDigits.slice();
+    remainingRequired.splice(remainingRequired.indexOf(block.length), 1);
+    if (remainingRequired.length !== 1) return null;
+    const remainingLength = remainingRequired[0];
+    if (remainingLength < 1) return null;
+    const unknown = receiverRing.filter(cell => cell >= 0 &&
+      !fixedMines.includes(cell) && !row.fixedEmpty.includes(cell));
+    const forcedEmpty = new Set();
+    for (const neighbor of [
+      receiverRing[(block.start + 7) % 8],
+      receiverRing[(block.end + 1) % 8],
+    ]) {
+      if (neighbor >= 0 && unknown.includes(neighbor)) {
+        if (receiverDigits.includes(block.length + 1)) return null;
+        forcedEmpty.add(neighbor);
+      }
+    }
+    const remainingCells = unknown.filter(cell => !forcedEmpty.has(cell));
+    if (remainingCells.length !== remainingLength) return null;
+    if (!ringContiguous(receiverRing, remainingCells)) return null;
+    const expectedMines = sorted([...fixedMines, ...remainingCells]);
+    if (!sameNumbers(sorted(row.orders[0].mineCells), expectedMines)) return null;
+    const fixedPlans = planCells(fixedMines, setup, receiverCell);
+    if (!fixedPlans || fixedPlans.length !== 1) return null;
+    const remainingPlans = planCells(remainingCells, setup, receiverCell);
+    if (!remainingPlans || remainingPlans.length !== 1) return null;
+    if (!planCells(expectedMines, setup, receiverCell)) return null;
+    const emptyAnchorArcs = anchorArcs.filter(arc =>
+      arc.every(cell => !row.anchorCells.includes(cell)));
+    return {
+      kind: 'kept',
+      fixedMines: fixedMines.slice(),
+      remainingCells: remainingCells.slice(),
+      emptyAnchorArcs: emptyAnchorArcs.map(arc => arc.slice()),
+      receiverCells: expectedMines,
+    };
+  }
+
+  function conciseRowValid(row, setup, receiverCell) {
+    if (row.status === 'short')
+      return planSequence(row.arc, setup, receiverCell) !== null;
+    if (row.status !== 'rejected') return false;
+    const reason = row.elimination;
+    if (!reason) return false;
+    if (reason.kind === 'isolated-run-length' || reason.kind === 'forced-run-too-long')
+      return planCells(reason.cells, setup, receiverCell) !== null;
+    if (reason.kind === 'isolated-single-adjacent')
+      return planCells(reason.pair, setup, receiverCell) !== null;
+    if (reason.kind === 'single-run-split')
+      return planCells(reason.mines, setup, receiverCell) !== null;
+    if (['too-many-mines', 'stretch-too-short', 'not-enough-cells'].includes(reason.kind))
+      return true;
+    return false;
+  }
+
+  function prepareConciseRows(rows, anchorArcs, anchorWindows, receiverOnlyArcs,
+      anchorRing, receiverRing, receiverDigits, receiverCell) {
+    if (anchorArcs.some(arc => arc.length < 2) ||
+        receiverOnlyArcs.some(arc => arc.length < 2)) return false;
+    const setup = eliminationRegions({ anchorArcs, receiverOnlyArcs, anchorRing, receiverRing });
+    if (!anchorWindows.every(window => planAnchorWindow(window.cells, setup, receiverCell)))
+      return false;
+    for (const row of rows) {
+      if (row.status === 'exact') {
+        const concise = buildConciseKept(row, receiverDigits, receiverRing,
+          anchorArcs, setup, receiverCell);
+        if (!concise) return false;
+        row.concise = concise;
+      } else if (row.status === 'short' || row.status === 'rejected') {
+        if (!conciseRowValid(row, setup, receiverCell)) return false;
+        row.concise = { kind: row.status };
+      } else return false;
+    }
+    return true;
+  }
+
+  function renderCompactWindowEliminationCards(base, proof, presentation, options) {
+    const d = presentation.witness;
+    const number = Number.isInteger(options.number) ? options.number :
+      Number.isInteger(options.first) ? options.first : 1;
+    const writer = options.writer || View.createProofWriter(writerContext(base, d));
+    const before = base.before.slice();
+    const setup = eliminationRegions(d);
+    const reserved = setup.regions.map(region => ({
+      cells: region.cells.slice(), color: region.color,
+    }));
+    const clueCells = new Set(d.clues.map(clue => clue.cell));
+    const receiverDigits = runDigits(d.receiver.value);
+    const failureRows = d.rows.map((row, index) => ({ row, index }))
+      .filter(item => item.row.status === 'rejected' || item.row.status === 'short')
+      .sort((left, right) => left.index - right.index);
+    const targetRegion = setup.byCell.get(d.target.cell);
+    const modelWord = compactCountWord(d.models.length);
+
+    const firstCard = writer.card({
+      number,
+      before,
+      conclusions: [],
+      reserved,
+      css: 'pwall-small-models',
+      describe(api) {
+        const cache = new Map();
+        const anchorClue = api.clue(d.anchor.cell);
+        const receiverClue = api.clue(d.receiver.cell);
+        const title = `${anchorClue}周围只有${compactCountWord(d.anchorWindows.length)}种完整排法`;
+        const arcNames = setup.anchorArcs.map(region =>
+          planText(regionSubsetPlan(region, region.cells, d.receiver.cell, setup),
+            api, cache, clueCells));
+        const lines = [
+          `${anchorClue}读数只有一段${compactCountWord(d.anchorLength)}颗雷；` +
+          `已知安全格把它的环切成${arcNames.join('、')}。`,
+        ];
+        const arcParts = setup.anchorArcs.map(region => {
+          const token = regionTokenOf(region, api, cache);
+          if (region.cells.length === d.anchorLength) return `占满${token}`;
+          if (region.cells.length > d.anchorLength)
+            return `在${token}取相邻${compactCountWord(d.anchorLength)}格`;
+          return `${token}放不下`;
+        });
+        lines.push(
+          `连续${compactCountWord(d.anchorLength)}格只能${arcParts.join('，或')}，` +
+          `所以完整雷位只有${compactCountWord(d.anchorWindows.length)}种：`,
+        );
+        d.anchorWindows.forEach((window, index) => {
+          lines.push(
+            `第${index + 1}种：${anchorWindowText(window.cells, api, cache, clueCells, setup, d.receiver.cell)}。`,
+          );
+        });
+        const anchorCount = d.anchorLocalMaskCount ?? d.anchorWindows.length;
+        const receiverCount = d.receiverLocalMaskCount;
+        if (Number.isInteger(receiverCount)) {
+          if (anchorCount < receiverCount) {
+            lines.push(
+              `${receiverClue}局部有${compactCountWord(receiverCount)}种排法，` +
+              `${anchorClue}只有${compactCountWord(anchorCount)}种，` +
+              `所以先从${anchorClue}这条局部开始。`,
+            );
+          } else if (anchorCount === receiverCount) {
+            lines.push(
+              `两条线索局部各有${compactCountWord(receiverCount)}种排法；` +
+              `${anchorClue}读数只有一段，先从它开始。`,
+            );
+          } else {
+            lines.push(
+              `${anchorClue}局部有${compactCountWord(anchorCount)}种排法，` +
+              `比${receiverClue}的${compactCountWord(receiverCount)}种多；` +
+              `但${anchorClue}读数只有一段，位置可逐段核对，所以先从它开始。`,
+            );
+          }
+        }
+        lines.push(
+          targetRegion
+            ? `目标格 ${api.letter(d.target.cell)} 在${regionTokenOf(targetRegion, api, cache)}里。`
+            : `目标格 ${api.letter(d.target.cell)}。`,
+        );
+        return { title, text: lines };
+      },
+    });
+    firstCard.opts.scenarioMines = d.anchorWindows.map(window => sorted(window.cells));
+    firstCard.opts.scenarioDots = {
+      labels: d.anchorWindows.map((_, index) => `第${index + 1}种`),
+      caption: '圆点表示该种起始排法在此格有雷；同格并列的圆点属于不同排法。',
+    };
+
+    const secondTitle = failureRows.length === 1
+      ? `第${failureRows[0].index + 1}种排法行不通，完整排法只有${compactCountWord(d.models.length)}种`
+      : `有${compactCountWord(failureRows.length)}种排法行不通，完整排法只有${compactCountWord(d.models.length)}种`;
+    const secondCard = writer.card({
+      number: number + 1,
+      before,
+      conclusions: [],
+      reserved,
+      css: 'pwall-small-models',
+      describe(api) {
+        const cache = new Map();
+        const anchorClue = api.clue(d.anchor.cell);
+        const receiverClue = api.clue(d.receiver.cell);
+        const title = secondTitle;
+        const targetNote = targetRegion
+          ? `（目标 ${api.letter(d.target.cell)} 在${regionTokenOf(targetRegion, api, cache)}）`
+          : `（目标 ${api.letter(d.target.cell)}）`;
+        const lines = [
+          `逐种检查${anchorClue}的${compactCountWord(d.anchorWindows.length)}种排法${targetNote}：`,
+        ];
+        d.rows.forEach((row, rowIndex) => {
+          const candidatePhrase = anchorWindowText(
+            row.anchorCells, api, cache, clueCells, setup, d.receiver.cell);
+          const label = `第${rowIndex + 1}种（${candidatePhrase}）`;
+          if (row.status === 'short') {
+            const arcText = sequenceText(
+              row.receiverArc, api, cache, clueCells, setup, d.receiver.cell);
+            lines.push(
+              `${label}行不通：${receiverClue}只剩${arcText}，` +
+              `放不下${compactRequiredBrief(row.segments)}，排除。`,
+            );
+            return;
+          }
+          if (row.status === 'rejected') {
+            const reason = row.elimination;
+            let text;
+            if (reason.kind === 'isolated-run-length') {
+              const runPhrase = cellsText(
+                reason.cells, api, cache, clueCells, setup, d.receiver.cell);
+              text = `${runPhrase}是雷，两侧均空，只成一段长${reason.runLength}，` +
+                `违背${receiverClue}的${compactRequiredBrief(reason.requiredLengths)}，排除。`;
+            } else if (reason.kind === 'forced-run-too-long') {
+              const cellsPhrase = cellsText(
+                reason.cells, api, cache, clueCells, setup, d.receiver.cell);
+              text = `${cellsPhrase}连成长${reason.runLength}的雷，` +
+                `超过最大段长${reason.maxLength}，排除。`;
+            } else if (reason.kind === 'too-many-mines') {
+              text = `${receiverClue}周围已有${compactCountWord(reason.minesCount)}颗雷，` +
+                `超过${compactCountWord(reason.requiredMines)}颗，排除。`;
+            } else if (reason.kind === 'isolated-single-adjacent') {
+              const pairPhrase = cellsText(
+                reason.pair, api, cache, clueCells, setup, d.receiver.cell);
+              text = `${pairPhrase}相邻都是雷，违背${receiverClue}互不相邻的单雷，排除。`;
+            } else if (reason.kind === 'stretch-too-short') {
+              text = `${receiverClue}周围每段都不到${compactCountWord(reason.requiredLength)}格，` +
+                `放不下连续${compactCountWord(reason.requiredLength)}格的雷，排除。`;
+            } else if (reason.kind === 'single-run-split') {
+              const minesPhrase = cellsText(
+                reason.mines, api, cache, clueCells, setup, d.receiver.cell);
+              text = `${minesPhrase}被安全格隔在不同段，一段雷不能跨过安全格，排除。`;
+            } else if (reason.kind === 'not-enough-cells') {
+              text = `只剩${compactCountWord(reason.availableCells)}格能放雷，` +
+                `不够放${compactCountWord(reason.requiredMines)}颗，排除。`;
+            } else {
+              text = `这一种与${receiverClue}对不上，排除。`;
+            }
+            lines.push(`${label}行不通：${text}`);
+            return;
+          }
+          const concise = row.concise;
+          const fixedPlans = planCells(concise.fixedMines, setup, d.receiver.cell);
+          const fixedMinePhrase = mineText(fixedPlans[0], api, cache, clueCells);
+          const remainingPlans = planCells(concise.remainingCells, setup, d.receiver.cell);
+          const remainingPhrase = plansText(remainingPlans, api, cache, clueCells);
+          let emptyPhrase;
+          if (concise.emptyAnchorArcs.length) {
+            const emptyTokens = concise.emptyAnchorArcs.map(cells => {
+              const region = setup.byCell.get(cells[0]);
+              return regionTokenOf(region, api, cache);
+            });
+            emptyPhrase = `${anchorClue}定${emptyTokens.join('、')}空`;
+          } else {
+            emptyPhrase = `${anchorClue}定其余格空`;
+          }
+          lines.push(
+            `${label}保留：${fixedMinePhrase}已成一段，${emptyPhrase}，` +
+            `${receiverClue}另一段只能在${remainingPhrase}。`,
+          );
+        });
+        return { title, text: lines };
+      },
+    });
+    if (failureRows.length && failureRows.length <= 3) {
+      secondCard.opts.scenarioMines = failureRows.map(item =>
+        sorted(item.row.anchorCells));
+      secondCard.opts.scenarioDots = {
+        labels: failureRows.map(item => `第${item.index + 1}种`),
+        caption: `圆点表示被排除的第${failureRows.map(item => item.index + 1).join('、')}种起始排法在此格有雷。`,
+      };
+    }
+
+    const conclusions = d.conclusionsTargetFirst;
+    const thirdCard = writer.card({
+      number: number + 2,
+      before,
+      conclusions,
+      reserved,
+      css: 'pwall-small-models',
+      describe(api) {
+        const cache = new Map();
+        const anchorClue = api.clue(d.anchor.cell);
+        const receiverClue = api.clue(d.receiver.cell);
+        const named = cells => cells.map(cell => api.letter(cell)).join('、');
+        const mines = conclusions.filter(item => item.val === MINE).map(item => item.cell);
+        const safes = conclusions.filter(item => item.val === SAFE).map(item => item.cell);
+        const titleParts = [];
+        if (mines.length)
+          titleParts.push(`${named(mines)} ${mines.length === 1 ? '是雷' : '都是雷'}`);
+        if (safes.length)
+          titleParts.push(`${named(safes)} ${safes.length === 1 ? '是空' : '都是空'}`);
+        const title = titleParts.join('；');
+        const lines = [];
+        d.models.forEach((model, index) => {
+          const row = d.rows[model.rowIndex];
+          const candidatePhrase = anchorWindowText(
+            row.anchorCells, api, cache, clueCells, setup, d.receiver.cell);
+          const receiverPhrase = cellsText(
+            model.receiverCells, api, cache, clueCells, setup, d.receiver.cell);
+          lines.push(
+            `第${index + 1}种：${anchorClue}环上${candidatePhrase}，` +
+            `${receiverClue}环上${receiverPhrase}。`,
+          );
+        });
+        const checks = [];
+        if (mines.length) checks.push(`${named(mines)} ${modelWord}种都是雷`);
+        if (safes.length) checks.push(`${named(safes)} ${modelWord}种都是空`);
+        lines.push(
+          `${modelWord}种里${anchorClue}环上各有${compactCountWord(d.anchorLength)}颗雷；` +
+          `${checks.join('，')}。所以 ${title}。`,
+        );
+        return { title, text: lines };
+      },
+    });
+    thirdCard.opts.scenarioMines = d.models.map(model => model.fullMines.slice());
+    thirdCard.opts.scenarioDots = {
+      labels: d.models.map((_, index) => `第${index + 1}种`),
+      caption: '圆点表示该种完整排法在此格有雷；固定结论按本卡结论显示。',
+    };
+
+    const cards = [firstCard, secondCard, thirdCard];
+    const htmlProof = {
+      N: base.N,
+      rows: base.rows.slice(),
+      wall: true,
+      clues: base.catalog.map(entry => ({ cell: entry.cell })),
+      target: { cell: d.target.cell, value: d.target.value },
+    };
+    return {
+      production: true,
+      witness: d,
+      analysis: d,
+      step: presentation.step,
+      refs: d.refs,
+      evidence: d.evidence,
+      cards,
+      html: writer.html(htmlProof, cards),
+      text: writer.text(cards),
+    };
+  }
+
   function renderCompactWindowCards(base, proof, presentation, options) {
     const d = presentation.witness;
+    if (d.rows.some(row => row.status === 'rejected'))
+      return renderCompactWindowEliminationCards(base, proof, presentation, options);
     const number = Number.isInteger(options.number) ? options.number :
       Number.isInteger(options.first) ? options.first : 1;
     const writer = options.writer || View.createProofWriter(writerContext(base, d));
