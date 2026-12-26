@@ -2,12 +2,12 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./count_bounds_core.js'), require('./weighted_counts.js'), require('./linear_bounds.js'),
-      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'),require('./proof_conn_reach_group_view.js'),require('./proof_cancellation_zero_fill_view.js'),require('./proof_outside_neighbor_cover_view.js'),require('./proof_weighted_side_comparison_view.js'),require('./proof_balance_count_view.js'),require('./proof_conn_capacity_partition_view.js'),require('./proof_balance_line_fill_view.js'),require('./proof_x_overlap_tight_view.js'),require('./proof_balance_parity_view.js'),require('./proof_domino_partner_exclusion_view.js'),require('./proof_domino_known_mine_contact_view.js'),require('./proof_n_zero_pairs_view.js'),require('./proof_balance_equal_line_floor_view.js'),require('./proof_balance_difference_fill_view.js'),require('./proof_p_arc_saturation_view.js'),require('./proof_domino_partner_exclusion_chain_view.js'),require('./proof_connected_small_region_view.js'),require('./proof_eye_visible_relation_view.js'),require('./proof_mine_neighbor_cover_chain_view.js'),require('./proof_no_mine_neighbor_view.js'),require('./proof_connected_region_bounds_view.js'),require('./proof_snake_separator_chain_view.js'),require('./proof_p_segment_groups_view.js'),require('./proof_liar_source_chain_view.js'),require('./proof_balance_source_chain_view.js'),require('./proof_weighted_group_bounds_view.js'),require('./proof_unique_intersection_chain_view.js'));
+      require('./mine_rules.js'), require('./proof_core.js'), require('./proof_view.js'), require('./proof_certificate.js'), require('./proof_composition.js'),require('./outside_rules.js'),require('./proof_domino_implication.js'),require('./proof_rules.js'),require('./proof_color_difference_view.js'),require('./proof_cross_count_view.js'),require('./proof_eye_extreme_view.js'),require('./proof_wall2_simple_view.js'),require('./proof_snake_local_view.js'),require('./proof_domino_partner_cover_view.js'),require('./proof_eye_prefix_view.js'),require('./proof_liar_count_view.js'),require('./proof_conn_reach_group_view.js'),require('./proof_cancellation_zero_fill_view.js'),require('./proof_outside_neighbor_cover_view.js'),require('./proof_weighted_side_comparison_view.js'),require('./proof_balance_count_view.js'),require('./proof_conn_capacity_partition_view.js'),require('./proof_balance_line_fill_view.js'),require('./proof_x_overlap_tight_view.js'),require('./proof_balance_parity_view.js'),require('./proof_domino_partner_exclusion_view.js'),require('./proof_domino_known_mine_contact_view.js'),require('./proof_domino_partner_existence_view.js'),require('./proof_n_zero_pairs_view.js'),require('./proof_balance_equal_line_floor_view.js'),require('./proof_balance_difference_fill_view.js'),require('./proof_p_arc_saturation_view.js'),require('./proof_domino_partner_exclusion_chain_view.js'),require('./proof_connected_small_region_view.js'),require('./proof_eye_visible_relation_view.js'),require('./proof_mine_neighbor_cover_chain_view.js'),require('./proof_no_mine_neighbor_view.js'),require('./proof_connected_region_bounds_view.js'),require('./proof_snake_separator_chain_view.js'),require('./proof_p_segment_groups_view.js'),require('./proof_liar_source_chain_view.js'),require('./proof_balance_source_chain_view.js'),require('./proof_weighted_group_bounds_view.js'),require('./proof_unique_intersection_chain_view.js'));
   } else {
     root.HintProofAlgebraView = factory(root.HintCountBoundsCore, root.HintWeightedCounts, root.HintLinearBounds, root.HintMineRules,
-      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView,root.HintProofConnReachGroupView,root.HintProofCancellationZeroFillView,root.HintProofOutsideNeighborCoverView,root.HintProofWeightedSideComparisonView,root.HintProofBalanceCountView,root.HintConnCapacityPartitionView,root.HintProofBalanceLineFillView,root.HintProofXOverlapTightView,root.HintProofBalanceParityView,root.HintProofDominoPartnerExclusionView,root.HintProofDominoKnownMineContactView,root.HintProofNZeroPairsView,root.HintProofBalanceEqualLineFloorView,root.HintProofBalanceDifferenceFillView,root.HintProofPArcSaturationView,root.HintProofDominoPartnerExclusionChainView,root.HintProofConnectedSmallRegionView,root.HintProofEyeVisibleRelationView,root.HintProofMineNeighborCoverChainView,root.HintProofNoMineNeighborView,root.HintProofConnectedRegionBoundsView,root.HintProofSnakeSeparatorChainView,root.HintProofPSegmentGroupsView,root.HintProofLiarSourceChainView,root.HintProofBalanceSourceChainView,root.HintProofWeightedGroupBoundsView,root.HintProofUniqueIntersectionChainView);
+      root.HintProofCore, root.HintProofView, root.HintProofCertificate, root.HintProofComposition,root.HintOutside,root.HintProofDominoImplication,root.HintProofRules,root.HintProofColorDifferenceView,root.HintProofCrossCountView,root.HintProofEyeExtremeView,root.HintProofWall2SimpleView,root.HintProofSnakeLocalView,root.HintProofDominoPartnerCoverView,root.HintProofEyePrefixView,root.HintProofLiarCountView,root.HintProofConnReachGroupView,root.HintProofCancellationZeroFillView,root.HintProofOutsideNeighborCoverView,root.HintProofWeightedSideComparisonView,root.HintProofBalanceCountView,root.HintConnCapacityPartitionView,root.HintProofBalanceLineFillView,root.HintProofXOverlapTightView,root.HintProofBalanceParityView,root.HintProofDominoPartnerExclusionView,root.HintProofDominoKnownMineContactView,root.HintProofDominoPartnerExistenceView,root.HintProofNZeroPairsView,root.HintProofBalanceEqualLineFloorView,root.HintProofBalanceDifferenceFillView,root.HintProofPArcSaturationView,root.HintProofDominoPartnerExclusionChainView,root.HintProofConnectedSmallRegionView,root.HintProofEyeVisibleRelationView,root.HintProofMineNeighborCoverChainView,root.HintProofNoMineNeighborView,root.HintProofConnectedRegionBoundsView,root.HintProofSnakeSeparatorChainView,root.HintProofPSegmentGroupsView,root.HintProofLiarSourceChainView,root.HintProofBalanceSourceChainView,root.HintProofWeightedGroupBoundsView,root.HintProofUniqueIntersectionChainView);
   }
-})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView,ConnReachGroupView,CancellationZeroFillView,OutsideNeighborCoverView,WeightedSideComparisonView,BalanceCountView,ConnCapacityPartitionView,BalanceLineFillView,XOverlapTightView,BalanceParityView,DominoPartnerExclusionView,DominoKnownMineContactView,NZeroPairsView,BalanceEqualLineFloorView,BalanceDifferenceFillView,PArcSaturationView,DominoPartnerExclusionChainView,ConnectedSmallRegionView,EyeVisibleRelationView,MineNeighborCoverChainView,NoMineNeighborView,ConnectedRegionBoundsView,SnakeSeparatorChainView,PSegmentGroupsView,LiarSourceChainView,BalanceSourceChainView,WeightedGroupBoundsView,UniqueIntersectionChainView) {
+})(typeof self !== 'undefined' ? self : this, function (Count, Weighted, Linear, MineRules, Core, View, Certificate, Composition,Outside,DominoImplication,Rules,ColorDifferenceView,CrossCountView,EyeExtremeView,Wall2SimpleView,SnakeLocalView,DominoPartnerCoverView,EyePrefixView,LiarCountView,ConnReachGroupView,CancellationZeroFillView,OutsideNeighborCoverView,WeightedSideComparisonView,BalanceCountView,ConnCapacityPartitionView,BalanceLineFillView,XOverlapTightView,BalanceParityView,DominoPartnerExclusionView,DominoKnownMineContactView,DominoPartnerExistenceView,NZeroPairsView,BalanceEqualLineFloorView,BalanceDifferenceFillView,PArcSaturationView,DominoPartnerExclusionChainView,ConnectedSmallRegionView,EyeVisibleRelationView,MineNeighborCoverChainView,NoMineNeighborView,ConnectedRegionBoundsView,SnakeSeparatorChainView,PSegmentGroupsView,LiarSourceChainView,BalanceSourceChainView,WeightedGroupBoundsView,UniqueIntersectionChainView) {
   'use strict';
   function knownTotalText(proof,before,remaining){
     const known=Array.from(before).filter(value=>value===1).length;
@@ -1281,7 +1281,9 @@
     const descriptors = [], owners = new Map(), facts = new Map();
     let number = firstNumber;
     const add = (node, role, before, conclusions, assumed, label, describe) => {
-      const descriptor = { node, role, before, conclusions, assumed: assumed.slice(), label, describe,
+      const headingLabel = role === 'assumption' ? '假设' : role === 'cases' ? '分支' : role === 'conflict' ? '矛盾' : '结论';
+      const descriptor = { node, role, before, conclusions, assumed: assumed.slice(), label,
+        headingLabel, describe,
         number: number++ };
       descriptors.push(descriptor);
       return descriptor;
@@ -1295,9 +1297,10 @@
     const reference = (ref, descriptor) => {
       const owner = owners.get(scopedFactKey({ ...ref, scope: ref.scope ?? descriptor.node.scope }));
       if (!owner) throw new Error('图卡引用没有可见的生产者：' + scopedFactKey(ref));
-      if (owner === descriptor) return '本卡前述结论';
+      const role = owner.headingLabel || '结论';
+      if (owner === descriptor) return role === '假设' ? '本卡前述假设' : '本卡前述结论';
       if (owner.number >= descriptor.number) throw new Error('图卡引用不是此前建立的事实');
-      return `<button type="button" class="proof-ref" data-proof-ref="${owner.number}" aria-label="跳转到结论 ${owner.number}">结论 ${owner.number}</button>`;
+      return `<button type="button" class="proof-ref" data-proof-ref="${owner.number}" aria-label="跳转到${escHtml(role)} ${owner.number}">${escHtml(role)} ${owner.number}</button>`;
     };
     const conflictText = (node, api, descriptor) => {
       const cf = node.finish.conflict, before = node.after;
@@ -1345,14 +1348,86 @@
       }
       throw new Error('尚未支持的树形矛盾图卡：' + cf.type);
     };
+    const conflictTitle = (node, api, descriptor) => {
+      const cf = node.finish.conflict, before = node.after;
+      if (cf.type === 'clue-conflict' || cf.kind === 'clue') {
+        const cell = cf.clue?.cell ?? cf.cell;
+        const value = ctx.clues.find(c => c.cell === cell).value;
+        const mines = ctx.adj[cell].filter(c => before[c] === 1).length;
+        const unknown = ctx.adj[cell].filter(c => before[c] === -1).length;
+        return mines > value
+          ? `${api.clue(cell)}周围已有 ${mines} 颗雷，超过读数 ${value}`
+          : `${api.clue(cell)}需要 ${value} 颗雷，但周围最多只有 ${mines + unknown} 颗`;
+      }
+      if (cf.type === 'assume-conflict') {
+        return `假设${api.cell(cf.cell)}${cf.val ? '有雷' : '为空'}，但此前已确定该格${cf.actual ? '有雷' : '为空'}`;
+      }
+      if (cf.type === 'bound-pair-conflict') {
+        return `扣除已确定的雷后，下界 ${cf.low} 超过上界 ${cf.high}`;
+      }
+      return conflictText(node, api, descriptor).replace(/[。.]$/u, '');
+    };
     const splitCells = split => split.type === 'cell' ? [split.cell] : split.cells;
+    const caseConditionTitle = (split, children, api) => {
+      const traces = (children || []).map(child => child?.trace).filter(Boolean);
+      if (split.type === 'cell') {
+        const values = [];
+        for (const trace of traces) for (const a of trace.assumptions || []) {
+          if (a?.kind === 'cell' && a.cell === split.cell && (a.val === 0 || a.val === 1) && !values.includes(a.val))
+            values.push(a.val);
+        }
+        values.sort((a, b) => a - b);
+        const listed = values.length ? values : [0, 1];
+        return `${api.cell(split.cell)}${listed.map(v => v ? '有雷' : '为空').join('或')}`;
+      }
+      const cells = splitCells(split), values = [], branches = [];
+      let completeAssignments = traces.length > 0;
+      for (const trace of traces) {
+        const assigned = new Map();
+        for (const a of trace.assumptions || []) {
+          if (a?.kind === 'cell' && cells.includes(a.cell) && (a.val === 0 || a.val === 1))
+            assigned.set(a.cell, a.val);
+          if (a?.kind === 'count' && Array.isArray(a.cells) && a.cells.length === cells.length &&
+              cells.every(cell => a.cells.includes(cell)) && Number.isInteger(a.value) && !values.includes(a.value))
+            values.push(a.value);
+        }
+        const ordered = cells.filter(cell => assigned.has(cell));
+        if (!ordered.length) { completeAssignments = false; continue; }
+        if (ordered.length !== cells.length) completeAssignments = false;
+        branches.push(ordered.map(cell => ({ cell, val: assigned.get(cell) })));
+      }
+      if (branches.length) {
+        if (completeAssignments && Number.isInteger(split.count) &&
+            branches.every(branch => branch.length === cells.length &&
+              branch.filter(item => item.val === 1).length === split.count)) {
+          if (split.count === 0) return `${api.group(cells)}全为空`;
+          const mines = [];
+          for (const branch of branches) {
+            const phrase = branch.filter(item => item.val === 1).map(item => api.cell(item.cell)).join('、') + '有雷';
+            if (!mines.includes(phrase)) mines.push(phrase);
+          }
+          return `${api.group(cells)}恰有 ${split.count} 颗雷：${mines.join('或')}`;
+        }
+        return branches.map(branch => branch.map(({ cell, val }) => `${api.cell(cell)}${val ? '有雷' : '为空'}`).join('、')).join('或');
+      }
+      values.sort((a, b) => a - b);
+      if (values.length) return `${api.group(cells)}有 ${values.join('、')} 颗雷`;
+      if (Number.isInteger(split.count)) return `${api.group(cells)}恰有 ${split.count} 颗雷`;
+      return `${api.group(cells)}内各格雷空`;
+    };
     const walk = (node, inherited, label) => {
       const assumed = [...new Set([...inherited, ...node.assumptions.flatMap(a => a.kind === 'cell' ? [a.cell] : a.cells||[])])];
       if (node.assumptions.length) {
         const cells = node.assumptions.filter(a => a.kind === 'cell');
         const descriptor = add(node, 'assumption', node.before,
           cells.filter(a => node.before[a.cell] === -1).map(a => ({ cell: a.cell, val: a.val })), assumed, label, api => ({
-            title: '分支假设', text: [cells.length ? api.assumeCells({ items: cells }) : '',
+            title: [
+              ...cells.map(a => `${api.cell(a.cell)}${a.val ? '有雷' : '为空'}`),
+              ...node.assumptions.filter(a => a.kind === 'count').map(a => `${api.group(a.cells)}` +
+                `${a.side === 'max' ? '至多' : a.side === 'min' ? '至少' : '恰有'} ${a.value} 颗雷`),
+            ].join('；') || api.assumeCells({ items: cells }).replace(/^若/, '').replace(/：$/, '') ||
+              '分支假设条件',
+            text: [cells.length ? api.assumeCells({ items: cells }) : '',
               ...node.assumptions.filter(a => a.kind === 'count').map(a => `${api.count({ cells: a.cells, side: a.side||'exact', value: a.value })}时：`)].filter(Boolean)
           }));
         for (const [index,a] of node.assumptions.filter(a => a.kind === 'count').entries()) {
@@ -1396,17 +1471,20 @@
             items[0].cell===split.cell&&trivial.trace.assumptions.some(a=>a.kind==='cell'&&a.cell===split.cell&&a.val===items[0].val)&&
             !(step.claims||[]).some(c=>c.prop.theory!=='bool')){
             walk(bad[0].trace,assumed,label);
-            const result=add(node,'cases-end',entry.before,items,assumed,label,api=>({title:'结论',
+            const result=add(node,'cases-end',entry.before,items,assumed,label,api=>({title:api.conclusionTitle({items}),
               text:api.concludeCells({items,prefix:'因此'})}));
             bind(entry,result);continue;
           }
-          add(node, 'cases', entry.before, [], assumed, label, api => ({ title: '分类讨论',
-            text: `${api.group(splitCells(split))}的所有可能情况逐一讨论。` }));
+          add(node, 'cases', entry.before, [], assumed, label, api => ({ title: caseConditionTitle(split, entry.children, api),
+            text: `${api.group(splitCells(split))}的所有可能情况逐一分类讨论。` }));
           entry.children.forEach((child, i) => walk(child.trace, assumed, [label, `情况 ${i + 1}`].filter(Boolean).join(' · ')));
-          const descriptor=add(node, 'cases-end', entry.before, traceAssignments(entry), assumed, label, api => ({ title: '合并分类',
+          const descriptor=add(node, 'cases-end', entry.before, traceAssignments(entry), assumed, label, api => {
+            const items=traceAssignments(entry);
+            return { title: items.length ? api.conclusionTitle({items}) : '所有分支假设均推出同一结论',
             text: [api.mergeCases({ cells: splitCells(split), single: split.type === 'cell',
               excluded: entry.children.filter(c => c.status === 'refuted').length }),... (step.claims||[]).filter(c=>c.prop.theory==='count').map(c=>api.count(c.prop.body)),
-              ...(traceAssignments(entry).length?[api.concludeCells({ items: traceAssignments(entry) })]:[])] }));
+              ...(items.length?[api.concludeCells({ items })]:[])] };
+          });
           bind(entry,descriptor);
           continue;
         }
@@ -1454,14 +1532,16 @@
         segment.forEach(item => bind(item, descriptor));
       }
       if (node.finish.type === 'conflict') {
-        const descriptor = add(node, 'conflict', node.after, [], assumed, label, api => ({ title: '矛盾',
-          text: conflictText(node, api, descriptor) }));
+        const descriptor = add(node, 'conflict', node.after, [], assumed, label, api => {
+          const text = conflictText(node, api, descriptor);
+          return { title: conflictTitle(node, api, descriptor), text };
+        });
       } else if (node.finish.type === 'cases-refuted') {
         const split = node.finish.split;
-        add(node, 'cases', node.after, [], assumed, label, api => ({ title: '分类反驳',
+        add(node, 'cases', node.after, [], assumed, label, api => ({ title: caseConditionTitle(split, node.children, api),
           text: `${api.group(splitCells(split))}的所有可能情况逐一反驳。` }));
         node.children.forEach((child, i) => walk(child.trace, assumed, [label, `情况 ${i + 1}`].filter(Boolean).join(' · ')));
-        add(node, 'cases-refuted', node.after, [], assumed, label, api => ({ title: '所有情况均被反驳',
+        add(node, 'cases-refuted', node.after, [], assumed, label, api => ({ title: '所有分支假设均不成立',
           text: `${api.group(splitCells(split))}的全部情况均产生真实矛盾，因此当前分支不可能成立。` }));
       }
     };
@@ -1512,13 +1592,16 @@
         DominoPartnerExclusionView.card(proof,colorEntry,{number:descriptor.number,writer,reference:ref=>reference(ref,descriptor)}):null;
       const mineContact=colorEntry&&DominoKnownMineContactView?.handles(colorEntry.step.op)?
         DominoKnownMineContactView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
+      const partnerExistence=colorEntry&&DominoPartnerExistenceView?.handles(colorEntry.step.op)?
+        DominoPartnerExistenceView.card(proof,colorEntry,{number:descriptor.number,writer,reference:ref=>reference(ref,descriptor)}):null;
       const outside=colorEntry&&OutsideNeighborCoverView?.handles(colorEntry.step.op)?
         OutsideNeighborCoverView.card(proof,colorEntry,{number:descriptor.number,writer,reference:ref=>reference(ref,descriptor)}):null;
       const connector=colorEntry&&ConnReachGroupView?.handles(colorEntry.step.op)?
         ConnReachGroupView.card(proof,colorEntry,{number:descriptor.number,writer}):null;
       const weightedSide=colorEntry&&WeightedSideComparisonView?.handles(colorEntry.step.op)?
         WeightedSideComparisonView.render(proof,[colorEntry],{number:descriptor.number,writer}):null;
-      const card = weightedSide?.cards[0]||connector?.card||outside?.card||partnerExclusion?.card||mineContact?.card||domino?.card||snake?.card||prefix?.card||eye?.card||wall2?.card||cross?.card||finish?.card||color?.card||writer.card({ number: descriptor.number, before: descriptor.before, conclusions: descriptor.conclusions, reserved,
+      const card = weightedSide?.cards[0]||connector?.card||outside?.card||partnerExclusion?.card||partnerExistence?.card||mineContact?.card||domino?.card||snake?.card||prefix?.card||eye?.card||wall2?.card||cross?.card||finish?.card||color?.card||writer.card({ number: descriptor.number, before: descriptor.before, conclusions: descriptor.conclusions, reserved,
+        label: descriptor.headingLabel || '结论',
         css: 'punified-card ' + (descriptor.role === 'conflict' || descriptor.role === 'cases-refuted' ? 'pconflict' :
           descriptor.role === 'assumption' ? 'passumption' : descriptor.role === 'lemma' ? 'plemma' : 'pcount-card'),
         describe: api => {
@@ -1568,7 +1651,7 @@
       proof.root.steps.length === trace.steps.length &&
       trace.steps.every(entry => !entry.children?.length);
     UniqueIntersectionChainView.validateClaimsContainers(proof, { directChain });
-    if (traceHasUniqueIntersection(trace)) {
+    if (directChain && traceHasUniqueIntersection(trace)) {
       if (!input) throw new Error('唯一交集图卡需要该轮原始提示 input，以核对最小证据');
       const singleStepUnique = proof.mode === 'direct' &&
         trace.steps.length === 1 && !trace.steps[0]?.children?.length &&
@@ -1937,9 +2020,110 @@
     return View.createProofWriter(ctx).html(proof,partitionPackCards(proof,step,st,ctx,number),assumedCells);
   }
 
+  // Leaf triple sources each force at least one empty cell in their unknown
+  // group.  When those disjoint groups need exactly all remaining empty cells
+  // in scope, every unknown cell outside them is a mine.  This is an
+  // independent direct argument from the authorized total and the visible
+  // flags/unknown cells; it only applies to directly explainable leaf source
+  // bounds.  Other non-leaf capacity certificates are not rendered as human
+  // proof cards; only the reader-verifiable total-only case keeps the simple
+  // capacity card below.
+  function simpleTripleEmptyInfo(proof,step,st,ctx) {
+    const rule=step.rule;
+    if(!rule||rule.type!=='total-triple-capacity'||!ctx||ctx.triple!==true||
+      !Number.isInteger(ctx.total)||!Number.isInteger(ctx.N)||ctx.N<1||
+      !st||st.length!==ctx.N*ctx.N||!Array.isArray(rule.caps)||!rule.caps.length)return null;
+    const target=rule.target;
+    if(!target||target.value!==1||!Number.isInteger(target.cell)||
+      target.cell<0||target.cell>=st.length||st[target.cell]!==-1)return null;
+    let known=0;const unknown=[];
+    for(let cell=0;cell<st.length;cell++){
+      if(st[cell]===1)known++;
+      else if(st[cell]===-1)unknown.push(cell);
+    }
+    const remainingMines=ctx.total-known,remainingEmpties=unknown.length-remainingMines;
+    if(remainingMines<0||remainingEmpties<0)return null;
+    const groups=[],used=new Set();let sumCount=0;
+    for(let index=0;index<rule.caps.length;index++){
+      const cap=rule.caps[index];
+      if(!cap||cap.kind!=='bound'||!cap.bound||!cap.rule)return null;
+      if(cap.rule.type==='sum'){
+        if(++sumCount>1||index!==rule.caps.length-1)return null;
+        continue;
+      }
+      if(cap.rule.type!=='source'||!Array.isArray(cap.rule.from)||cap.rule.from.length!==1||
+        !cap.rule.from[0]||cap.rule.from[0].kind!=='triple'||
+        !Array.isArray(cap.rule.from[0].cells)||cap.rule.from[0].cells.length!==3)return null;
+      const block=cap.rule.from[0].cells.slice();
+      if(new Set(block).size!==3||block.some(cell=>!Number.isInteger(cell)||cell<0||cell>=st.length))return null;
+      if(block.some(cell=>st[cell]===0))return null;
+      const read=Count.read({kind:'triple',cells:block},ctx,st,new Map());
+      if(!read||read.side!=='max'||cap.bound.side!=='max'||
+        !sameCells(read.cells,cap.bound.cells)||read.value!==cap.bound.value)return null;
+      const cells=read.cells.slice();
+      if(!cells.length||cells.some(cell=>st[cell]!==-1)||read.value!==cells.length-1)return null;
+      if(cells.some(cell=>used.has(cell)))return null;
+      cells.forEach(cell=>used.add(cell));
+      const flags=block.filter(cell=>st[cell]===1).sort((a,b)=>a-b);
+      if(flags.length+cells.length!==3)return null;
+      groups.push({block,cells,flags,empties:cells.length-read.value});
+    }
+    if(!groups.length||used.has(target.cell))return null;
+    const requiredEmpties=groups.reduce((sum,group)=>sum+group.empties,0);
+    if(requiredEmpties!==remainingEmpties)return null;
+    const initialFlags=Array.isArray(proof.facts)
+      ?Array.from(proof.facts).filter(value=>value===1).length:known;
+    return {groups,unknown,known,initialFlags,remainingMines,remainingEmpties,requiredEmpties};
+  }
+
+  function simpleTotalCapacityCards(proof,step,st,ctx,number) {
+    const simple=simpleTripleEmptyInfo(proof,step,st,ctx);
+    if(!simple)return null;
+    const rule=step.rule,writer=View.createProofWriter(ctx);
+    const {groups,unknown,known,initialFlags,remainingMines,remainingEmpties,requiredEmpties}=simple;
+    const knownText=known===initialFlags
+      ?`盘面已有 ${known} 颗雷（${known} 面旗）`
+      :`盘面已有 ${known} 颗雷（其中 ${initialFlags} 面旗）`;
+    const countText=`全盘共 ${ctx.total} 颗雷，${knownText}，剩余 ${unknown.length} 格还需 ${remainingMines} 颗雷，也就是只有 ${remainingEmpties} 个空格。`;
+    const n=groups.length,groupCountText=n===1?'这组':`这${cnCount(n)}组`;
+    const first=writer.card({number,before:st,css:'ptotal-capacity',describe:r=>{
+      const lines=[];
+      for(const group of groups){
+        const line=r.line(group.block);
+        const groupRef=group.cells.length===1?r.cell(group.cells[0]):r.group(group.cells);
+        if(!group.flags.length){
+          lines.push(`由${line}，${groupRef}这三格连续未知，不能全是雷，所以其中至少有一格空（不确定是哪一格）。`);
+        }else if(group.flags.length===1){
+          const flagRef=r.cell(group.flags[0]);
+          lines.push(`由${line}，连续三格中${flagRef}是已知雷，另外两格（即${groupRef}）不能都是雷，所以其中至少有一格空（不确定是哪一格）。`);
+        }else{
+          const flagRefs=group.flags.map(cell=>r.cell(cell)).join('、');
+          lines.push(`由${line}，连续三格已有${flagRefs}两颗已知雷，剩下${groupRef}必为空。`);
+        }
+      }
+      return {title:n===1?'这组三连至少有一格空':`${cnCount(n)}组三连各至少有一格空`,
+        text:[countText,...lines,n===1
+          ?`这组未知格至少要占去 ${requiredEmpties} 个空格。`
+          :`${groupCountText}未知格互不重叠，至少要占去 ${requiredEmpties} 个空格。`]};
+    }});
+    const second=writer.card({number:number+1,before:st,conclusions:step.conclusions,css:'ptotal-capacity',describe:r=>{
+      const groupRefs=groups.map(group=>group.cells.length===1?r.cell(group.cells[0]):r.group(group.cells));
+      const groupList=groupRefs.join('、'),targetRef=r.cell(rule.target.cell);
+      const groupName=n===1?'这组':`这${cnCount(n)}组`;
+      return {title:'绿框必为雷',text:[
+        `全盘未知格只有 ${remainingEmpties} 个空格，而上一张卡的${groupList}${groupName}已经至少要占去 ${requiredEmpties} 个空格，所以全部空格都在这${n===1?'组':`${cnCount(n)}组`}里，组外没有空格。`,
+        `组外未知格全是雷；${targetRef}不在这${n===1?'组':`${cnCount(n)}组`}里，所以${targetRef}是雷。`
+      ]};
+    }});
+    return [first,second];
+  }
+
   function totalCapacityCards(proof,step,st,ctx,number) {
     const rule=step.rule,info=Count.inspectTotalCapacity(rule,ctx,st),writer=View.createProofWriter(ctx);
-    if(!info)throw new Error('总雷数容量图卡必须来自已校验证书');
+    if(!info)throw new Error('总雷数图卡必须来自已校验证书');
+    const simple=simpleTotalCapacityCards(proof,step,st,ctx,number);
+    if(simple)return simple;
+    if(rule.caps.length)throw new Error('当前总雷数证法不支持空位模板，不能作为人类证明卡');
     const split=ref=>{const s=ref.kind==='bound'&&rule.caps.find(s=>s.id===ref.id);return s?.rule?.type==='sum'?s.rule.from.flatMap(split):s?.rule?.type==='source'?s.rule.from:[ref];};
     const refs=split(rule.from),parts=refs.map(ref=>Count.read(ref,ctx,st,info.prior));
     return [writer.card({number,before:st,css:'ptotal-capacity',describe:r=>({title:r.count(info.cap),text:[...parts.map((p,i)=>{
@@ -4281,5 +4465,5 @@
     inspectWeightedCapacity, weightedCapacityCard, describeWeightedStep, renderWeightedCard, isWeightedStep, isParityStep, describeParityStep,
     renderParityCard, parityOutcome, describeWeightedOverlap, plainOverlapRegion, renderWeightedOverlapCard,
     describeClueDiff, describeQuadDiffCover, describeQuadQuotaConflict, describeCountStep,
-    differenceCapacityCards, dominoClosureCards, pairCoverCards, countDerivationCard, deficitCoverCards, exclusiveCountCards, renderExclusiveCounts, simpleRefutationCard, exactGroupCoverCards, renderExactGroupCover, partitionPackCards, renderPartitionPack, totalCapacityCards, renderTotalCapacity, layoutCaseCards, renderLayoutCases, tripleForwardCard, jointCountCard, sharedCountCard, renderCountCard };
+    differenceCapacityCards, dominoClosureCards, pairCoverCards, countDerivationCard, deficitCoverCards, exclusiveCountCards, renderExclusiveCounts, simpleRefutationCard, exactGroupCoverCards, renderExactGroupCover, partitionPackCards, renderPartitionPack, totalCapacityCards, renderTotalCapacity, layoutCaseCards, renderLayoutCases, tripleForwardCard, jointCountCard, sharedCountCard, renderCountCard, inspectSimpleTotalCapacity: simpleTripleEmptyInfo };
 });

@@ -10,12 +10,16 @@
 
 const P = require('./prover.js');
 const { wallStepImplicationDependencies, isProjectedWallEnumerationPresentation,
-  completeWallProjectedEnumeration } = require('./proof_search.js');
+  completeWallProjectedEnumeration, presentationForProof,
+  inspectLocalArrangementPresentation, inspectPresentationRecordExemptions,
+  presentationRecordStructuralStyles } = require('./proof_search.js');
 const crypto = require('node:crypto');
 const Certificate = require('./proof_certificate.js');
-const { inspectWeightedCapacity } = require('./proof_algebra_view.js');
+const AlgebraView = require('./proof_algebra_view.js');
+const { inspectWeightedCapacity } = AlgebraView;
 const WeightedDifference = require('./proof_weighted_difference_view.js');
 const WallEnumeration = require('./proof_wall_enumeration_view.js');
+const Wall2SimpleView = require('./proof_wall2_simple_view.js');
 const ConnReachGroupView = require('./proof_conn_reach_group_view.js');
 const CancellationZeroFillView = require('./proof_cancellation_zero_fill_view.js');
 const OutsideNeighborCoverView = require('./proof_outside_neighbor_cover_view.js');
@@ -29,6 +33,7 @@ const XOverlapTightView = require('./proof_x_overlap_tight_view.js');
 const BalanceParityView = require('./proof_balance_parity_view.js');
 const DominoPartnerExclusionView = require('./proof_domino_partner_exclusion_view.js');
 const DominoKnownMineContactView = require('./proof_domino_known_mine_contact_view.js');
+const DominoPartnerExistenceView = require('./proof_domino_partner_existence_view.js');
 const NZeroPairsView = require('./proof_n_zero_pairs_view.js');
 const BalanceEqualLineFloorView = require('./proof_balance_equal_line_floor_view.js');
 const BalanceDifferenceFillView = require('./proof_balance_difference_fill_view.js');
@@ -1386,6 +1391,60 @@ function hasArithmeticText(analysis) {
   return Array.isArray(analysis.arithmetic) && analysis.arithmetic.length > 0;
 }
 
+function presentationUnmetSet(flags) {
+  const unmet = new Set();
+  if (!flags || typeof flags !== 'object') return unmet;
+  if (flags.refutation === true) unmet.add('avoidRefutation');
+  if (flags.cases === true) unmet.add('avoidCases');
+  if (flags.arithmetic === true) unmet.add('avoidArithmetic');
+  if (flags.implication === true) unmet.add('avoidImplications');
+  if (flags.attention === true) unmet.add('avoidAttention');
+  return unmet;
+}
+
+function selectionUnmetMatches(proof, unmetSet) {
+  if (!proof || !proof.selection || !Array.isArray(proof.selection.unmet)) return true;
+  const declared = uniq(proof.selection.unmet).sort();
+  const preferences = proof.selection.preferences;
+  const expected = [...unmetSet]
+    .filter(key => !preferences || typeof preferences !== 'object' || preferences[key] === true)
+    .sort();
+  return sameStringList(declared, expected);
+}
+
+// Separate the formal certificate mode from the actual human presentation.
+// Direct proof directness only excludes real refutation/cases (including
+// subproperties), actual assumptions and explicit enumeration/branches.
+// Arithmetic, attention and intermediate implication are independent style
+// traits: they remain truthfully reported even when the human presentation is
+// direct. mode-direct is only emitted when the human presentation is direct.
+function humanPresentationAuditFlags(presentation, extra = {}) {
+  const p = presentation && typeof presentation === 'object' ? presentation : {};
+  const traits = {
+    enumeration: p.enumeration === true,
+    cases: p.cases === true,
+    refutation: p.refutation === true,
+    implication: p.implication === true,
+    arithmetic: p.arithmetic === true,
+    attention: p.attention === true,
+  };
+  const nonDirect = extra.nonDirect === true || traits.enumeration ||
+    traits.cases || traits.refutation;
+  const flags = [];
+  if (nonDirect) {
+    flags.push('human-presentation-not-direct');
+    if (traits.enumeration) flags.push('human-presentation-enumeration');
+    if (traits.cases) flags.push('human-presentation-cases');
+    if (traits.refutation) flags.push('human-presentation-refutation');
+  } else {
+    flags.push('human-presentation-direct');
+  }
+  if (traits.implication) flags.push('human-presentation-implication');
+  if (traits.arithmetic) flags.push('human-presentation-arithmetic');
+  if (traits.attention) flags.push('human-presentation-attention');
+  return { flags, nonDirect };
+}
+
 function auditProof(input, result) {
   const selected = extractProof(result);
   if (!selected.proof) {
@@ -1487,228 +1546,116 @@ function auditProof(input, result) {
   if (isProjectedWallEnumerationPresentation(proof)) {
     let shown = null;
     try { shown = completeWallProjectedEnumeration(proof, input); } catch (_) { shown = null; }
+    let presentationFlags = null;
+    try { presentationFlags = presentationForProof(proof, input, shown); } catch (_) { presentationFlags = null; }
+    if (!presentationFlags) presentationFlags = {
+      enumeration: true, cases: true, refutation: false, implication: false, arithmetic: false,
+    };
+    if (shown?.analysis) {
+      const traits = shown.analysis.preferenceTraits;
+      presentationFlags.enumeration = true;
+      if (shown.analysis.usesClassification === true || traits?.avoidCases === true)
+        presentationFlags.cases = true;
+      if (shown.analysis.usesRefutation === true || traits?.avoidRefutation === true)
+        presentationFlags.refutation = true;
+      if (shown.analysis.usesImplications === true || traits?.avoidImplications === true)
+        presentationFlags.implication = true;
+      if (shown.analysis.usesArithmetic === true || traits?.avoidArithmetic === true)
+        presentationFlags.arithmetic = true;
+    } else {
+      presentationFlags.enumeration = true;
+      presentationFlags.cases = true;
+    }
+    const projectedUnmet = presentationUnmetSet(presentationFlags);
+    const projectedHuman = humanPresentationAuditFlags(presentationFlags, { nonDirect: true });
+    const projectedFlags = ['formal-verified', 'evidence-boundary-verified',
+      ...(proof.version === 2 ? ['certificate-v2'] : ['certificate-v1']),
+      selection.direct ? 'certificate-mode-direct' : 'certificate-mode-refutation',
+      ...projectedHuman.flags,
+      'explicit-small-enumeration', 'projected-wall-enumeration', 'human-review-required'];
+    if (presentationFlags.refutation) projectedFlags.push('text-refutation-detected');
+    if (presentationFlags.cases) projectedFlags.push('text-cases-detected');
+    if (presentationFlags.implication) projectedFlags.push('implication:wall-chain');
+    if (presentationFlags.arithmetic) projectedFlags.push('arithmetic-text');
+    if (!selectionUnmetMatches(proof, projectedUnmet))
+      projectedFlags.push('selection-unmet-mismatch');
+    const projectedBase = {
+      usedOperators: uniq(records.map(record => record.name)),
+      unmet: PREFERENCE_ORDER.filter(key => projectedUnmet.has(key)),
+      assumptions: [], verified: true, needsHumanReview: true,
+      proofText,
+    };
     if (!shown) {
       return finalizeWithCardMetric({
+        ...projectedBase,
         reason: '该证明标记为投影枚举，但 ProjectedView 未完整重放并覆盖原始步骤、事实、结论、证据、卡片与原始输入；不能按少量枚举候选放行。',
-        usedOperators: uniq(records.map(record => record.name)),
-        unmet: [], assumptions: [], verified: true, needsHumanReview: true,
         classification: Classification.UNREVIEWED,
-        flags: uniq(['formal-verified', 'evidence-boundary-verified',
-          'projected-view-rejected', 'human-review-required']),
-        proofText,
+        flags: uniq([...projectedFlags, 'projected-view-rejected']),
       }, cardMetric);
     }
     let projectedHtml = null;
     try { projectedHtml = P.renderProofHtml(proof, input); } catch (_) { projectedHtml = null; }
     if (shown.text !== proofText || shown.html !== projectedHtml) {
       return finalizeWithCardMetric({
+        ...projectedBase,
         reason: '公共 Text/Html 写出器与 ProjectedView 的完整输出不一致；不能按少量枚举候选放行。',
-        usedOperators: uniq(records.map(record => record.name)),
-        unmet: [], assumptions: [], verified: true, needsHumanReview: true,
         classification: Classification.UNREVIEWED,
-        flags: uniq(['formal-verified', 'evidence-boundary-verified',
-          'projected-render-mismatch', 'human-review-required']),
-        proofText,
+        flags: uniq([...projectedFlags, 'projected-render-mismatch']),
       }, cardMetric);
     }
     return finalizeWithCardMetric({
+      ...projectedBase,
       reason: 'ProjectedView 已新鲜重放公共证书并完整覆盖原始步骤、逐条事实、结论、证据、卡片与原始输入；完整列出焦点局部方案，单独记为少量枚举候选，仍需人工审核。',
-      usedOperators: uniq(records.map(record => record.name)),
-      unmet: [], assumptions: [], verified: true, needsHumanReview: true,
       classification: Classification.SMALL_ENUMERATION_CANDIDATE,
-      flags: uniq(['formal-verified', 'evidence-boundary-verified', 'mode-direct',
-        'explicit-small-enumeration', 'projected-wall-enumeration', 'human-review-required']),
+      flags: uniq(projectedFlags),
+    }, cardMetric);
+  }
+  const localArrangement = selection.direct ? inspectLocalArrangementPresentation(proof) : null;
+  if (localArrangement && Number.isInteger(cardMetric?.renderedCardCount) &&
+      cardMetric.renderedCardCount === localArrangement.specCount) {
+    const localTraits = {
+      enumeration: localArrangement.enumeration === true,
+      cases: localArrangement.cases === true,
+      refutation: localArrangement.refutation === true,
+      implication: localArrangement.implication === true,
+      arithmetic: localArrangement.arithmetic === true,
+      attention: localArrangement.attention === true,
+    };
+    const localUnmet = presentationUnmetSet(localTraits);
+    const localHuman = humanPresentationAuditFlags(localTraits, { nonDirect: true });
+    const localFlags = ['formal-verified', 'evidence-boundary-verified',
+      ...(proof.version === 2 ? ['certificate-v2'] : ['certificate-v1']),
+      selection.direct ? 'certificate-mode-direct' : 'certificate-mode-refutation',
+      'explicit-small-enumeration', 'local-arrangement-cards',
+      ...localHuman.flags, 'human-review-required'];
+    if (localTraits.enumeration) localFlags.push('presentation-enumeration');
+    if (localTraits.cases) localFlags.push('presentation-cases');
+    if (localTraits.refutation) localFlags.push('presentation-refutation');
+    if (localTraits.implication) localFlags.push('implication:wall-chain');
+    if (!selectionUnmetMatches(proof, localUnmet))
+      localFlags.push('selection-unmet-mismatch');
+    return finalizeWithCardMetric({
+      reason: '公共回放与证据边界通过；实际呈现是局部摆法小枚举卡（窗口/分支、排除盘与必要时的中间蕴含卡），按实际 card/spec 数据记录分类/排除/蕴含取舍，单独记为少量枚举候选，仍需人工审核。',
+      usedOperators: uniq(records.map(record => record.name)),
+      unmet: PREFERENCE_ORDER.filter(key => localUnmet.has(key)),
+      assumptions: [], verified: true, needsHumanReview: true,
+      classification: Classification.SMALL_ENUMERATION_CANDIDATE,
+      flags: uniq(localFlags),
       proofText,
     }, cardMetric);
   }
-  const capacityRecords=new Set(records.filter(record=>
-    inspectWeightedCapacity(proof,record.traceEntry.before,record.step)));
-  const differenceRecords=new Set(records.filter(record=>
-    WeightedDifference.inspect(proof,record.traceEntry.before,record.step)));
-  // Approve only the checked relation that has a matching readable view.
-  // No operator name alone exempts a proof from the evidence/text audit.
-  const readableRecords=new Set();
-  if(LocalClueRules.isLocalProof(proof)){
-    try{
-      const shown=LocalClueView.render(proof,input);
-      const covered=shown?.model?.steps?.map(item=>item.entry.index);
-      if(shown?.cards.length===trace.steps.length&&records.length===trace.steps.length&&
-          covered?.length===trace.steps.length&&covered.every((index,i)=>index===trace.steps[i].index))
-        records.forEach(record=>readableRecords.add(record));
-    }catch(_){} // Unsupported local chains remain unreviewed.
-  }
-  if(proof.version===2&&proof.mode==='direct'&&proof.root?.direct===true&&
-      trace.steps.length===1&&records.length===1&&records[0].traceEntry?.index===0){
-    try{
-      const shown=UniqueIntersectionChainView.renderChain(proof,trace,{input});
-      const cards=Array.isArray(shown?.cards)?shown.cards:[];
-      const covered=cards.flatMap(card=>Array.isArray(card.recordIndices)?card.recordIndices:[]);
-      const items=Array.isArray(shown?.items)?shown.items:[];
-      if(cards.length===1&&
-          Array.isArray(shown.recordIndices)&&shown.recordIndices.length===1&&shown.recordIndices[0]===0&&
-          covered.length===1&&covered[0]===0&&
-          items.length===1&&items[0]?.entry?.index===0&&
-          Array.isArray(items[0].entries)&&items[0].entries.length===1&&
-          items[0].entries[0]?.index===0&&items[0].card===cards[0]&&
-          shown.analysis?.cardCount===1&&shown.analysis?.inputBound===true)
-        readableRecords.add(records[0]);
-    }catch(_){} // Only a complete single-record [0] explanation grants this check.
-  }
-  if(proof.liar===true&&proof.mode==='direct'){
-    try{
-      const shown=LiarSourceChainView.render(proof,trace);
-      const covered=shown?.cards.flatMap(card=>card.recordIndices);
-      if(shown?.cards.length&&covered.length===trace.steps.length&&
-          covered.every((index,i)=>index===trace.steps[i].index))
-        records.forEach(record=>readableRecords.add(record));
-    }catch(_){} // A failed/partial L View never grants an audit exception.
-  }
-  if(proof.mode==='direct'&&proof.multi===true){
-    try{
-      const shown=WeightedGroupBoundsView.render(proof,trace);
-      const covered=shown?.cards.flatMap(card=>card.recordIndices||[]);
-      if(shown?.cards.length&&records.length===trace.steps.length&&
-          covered.length===trace.steps.length&&
-          covered.every((index,i)=>index===trace.steps[i].index))
-        records.forEach(record=>readableRecords.add(record));
-    }catch(_){} // A failed/partial M View never grants an audit exception.
-  }
-  // These adapters accept only complete checked direct traces. A partial card
-  // must never exempt an unexplained step from the readability audit.
-  if(proof.mode==='direct'){
-    try{
-      const shown=SnakeSeparatorChainView.render(proof,trace);
-      const covered=shown?.cards.flatMap(card=>card.recordIndices||[]);
-      if(shown?.cards.length&&records.length===trace.steps.length&&
-          covered.length===trace.steps.length&&
-          covered.every((index,i)=>index===trace.steps[i].index))
-        records.forEach(record=>readableRecords.add(record));
-    }catch(_){} // A partial S View never grants an audit exception.
-    for(const view of [PSegmentGroupsView,ConnectedRegionBoundsView,ConnectedSmallRegionView,EyeVisibleRelationView,CountRelayView,MineNeighborCoverChainView,NoMineNeighborView]){
-      try{
-        const shown=view.render(proof,trace);
-        if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
-      }catch(_){}
-    }
-  }
-  if (proof.version === 1 && proof.mode === 'direct' &&
-      proof.root?.steps?.length === 1 && trace.steps.length === 1 &&
-      records.length === 1 && records[0].name === 'clue-overlap-unit') {
-    try {
-      const shown = ClueOverlapUnitView.render(proof, trace);
-      if (shown?.cards.length === 1) readableRecords.add(records[0]);
-    } catch (_) {}
-  }
-  if (proof.version === 1 && proof.mode === 'direct' && proof.cross === true &&
-      proof.root?.steps?.length === 1 && trace.steps.length === 1 &&
-      records.length === 1 && records[0].name === 'x-network') {
-    try {
-      const shown = CrossDisjointGroupsView.render(proof, trace);
-      const cards = Array.isArray(shown?.cards) ? shown.cards : [];
-      const covered = cards.flatMap(card =>
-        Array.isArray(card.recordIndices) ? card.recordIndices : []);
-      if (cards.length >= 2 && Array.isArray(shown?.pages) &&
-          cards.length === shown.pages.length + 1 &&
-          shown.analysis?.proof === proof &&
-          shown.items?.length === 1 && shown.items[0]?.entry?.index === 0 &&
-          covered.length === cards.length && covered.every(index => index === 0))
-        readableRecords.add(records[0]);
-    } catch (_) {}
-  }
-  if (proof.version === 1 && proof.mode === 'direct' &&
-      records.length === 1 && records[0].name === 'conn-gate-quota') {
-    try {
-      const shown = ConnGateSingleView.render(proof, trace);
-      if (shown?.cards.length) readableRecords.add(records[0]);
-    } catch (_) {}
-  }
-  if(proof.mode==='direct'&&proof.cancellation===true){
-    try{
-      // renderChain independently verifies and explains every supplied step.
-      // The legacy partial N adapter does not grant this whole-proof approval.
-      const shown=ColorDifferenceView.renderChain(proof,trace);
-      if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
-    }catch(_){}
-    try{
-      const shown=NZeroPairsView.render(proof,trace);
-      if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
-    }catch(_){}
-  }
-  const readableViews=[ConnReachGroupView,OutsideNeighborCoverView,DominoPartnerExclusionView,DominoKnownMineContactView];
-  for(const record of records){
-    for(const view of readableViews){
-      if(!view.handles(record.name))continue;
-      try{if(view.inspect(proof,record.traceEntry))readableRecords.add(record);}catch(_){}
-    }
-    if(WeightedSideComparisonView.handles(record.name)){
-      try{if(WeightedSideComparisonView.inspect(proof,[record.traceEntry]))readableRecords.add(record);}catch(_){}
-    }
-  }
-  if(proof.mode==='direct'&&proof.cancellation===true&&records.length===3&&
-      records[0].name==='n.color-balance'&&records[1].name==='n.difference-upper-bound'&&records[2].name==='remainder'){
-    try{
-      const shown=CancellationZeroFillView.render(proof,records.map(record=>record.traceEntry));
-      if(shown?.cards.length===3)records.forEach(record=>readableRecords.add(record));
-    }catch(_){}
-  }
-  if(proof.mode==='direct'&&proof.domino===true){
-    try{
-      const shown=DominoPartnerExclusionChainView.render(proof,trace);
-      if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
-    }catch(_){}
-  }
-  if(proof.mode==='direct'&&proof.p===true){
-    try{
-      const shown=PArcSaturationView.render(proof,trace);
-      if(shown?.cards.length)records.forEach(record=>readableRecords.add(record));
-    }catch(_){}
-  }
-  if(proof.mode==='direct'&&proof.balance===true&&
-      records.every(record=>!record.traceEntry.children?.length)){
-    let shown=null;
-    try{
-      shown=BalanceSourceChainView.render(proof,trace);
-      const covered=shown?.cards.flatMap(card=>card.recordIndices);
-      if(shown?.cards.length&&covered.length===trace.steps.length&&
-          covered.every((index,i)=>index===trace.steps[i].index))
-        records.forEach(record=>readableRecords.add(record));
-    }catch(_){} // A failed/partial B View never grants an audit exception.
-    if(!shown?.cards.length){
-      try{
-        const entries=records.map(record=>record.traceEntry);
-        const legacy=BalanceDifferenceFillView.render(proof,trace)||BalanceEqualLineFloorView.render(proof,trace)||BalanceParityView.render(proof,trace)||BalanceLineFillView.render(proof,entries)||BalanceCountView.render(proof,entries);
-        if(legacy?.cards.length)records.forEach(record=>readableRecords.add(record));
-      }catch(_){}
-    }
-  }
-  if(proof.mode==='direct'&&proof.conn===true&&
-      records.map(record=>record.name).join('|')==='source|remainder|remainder|count.conn-separator|count-fill'){
-    try{
-      const shown=ConnCapacityPartitionView.render(proof,records.map(record=>record.traceEntry));
-      if(shown?.cards.length===3)records.forEach(record=>readableRecords.add(record));
-    }catch(_){}
-  }
-  if (proof.mode === 'direct' && proof.cross === true) {
-    try {
-      const shown = CrossCountView.renderChain(proof, trace);
-      if (shown?.cards.length)
-        records.forEach(record => readableRecords.add(record));
-    } catch (_) {}
-    try {
-      const shown = XOverlapTightView.render(proof, trace);
-      // Unit sources can be counted directly. Mixed readings retain the
-      // arithmetic review until their card explains that comparison visibly.
-      if (shown?.cards.length && shown.info.sources.every(source => source.value === 1))
-        records.forEach(record => readableRecords.add(record));
-    } catch (_) {}
-  }
+  const exemptions = inspectPresentationRecordExemptions(proof, trace, input, records);
+  const capacityRecords = exemptions.capacityRecords;
+  const differenceRecords = exemptions.differenceRecords;
+  const totalCapacityRecords = exemptions.totalCapacityRecords;
+  const readableRecords = exemptions.readableRecords;
+
   const usedOperators = uniq(records.map(record => record.name));
   const assumptions = [];
   const flags = ['formal-verified', 'evidence-boundary-verified'];
   if (proof.version === 2) flags.push('certificate-v2');
   else flags.push('certificate-v1');
-  if (selection.direct) flags.push('mode-direct');
-  else flags.push('mode-refutation');
+  flags.push(selection.direct ? 'certificate-mode-direct' : 'certificate-mode-refutation');
 
   const structuralReasons = [];
   const unmet = new Set();
@@ -1782,6 +1729,19 @@ function auditProof(input, result) {
       unmet.add('avoidRefutation');
     }
   }
+  const structuralCaseRecords = [];
+  let structuralEnumeration = false;
+  for (const record of records) {
+    const structural = presentationRecordStructuralStyles(record);
+    if (record.name !== 'cases' && structural.cases) structuralCaseRecords.push(record);
+    if (structural.enumeration) structuralEnumeration = true;
+  }
+  if (structuralCaseRecords.length) {
+    flags.push('structural-cases-detected');
+    unmet.add('avoidCases');
+    structuralReasons.push(`实际推导含结构分类/枚举步骤 ${uniq(structuralCaseRecords.map(record => record.name)).join('、')}`);
+  }
+  if (structuralEnumeration) flags.push('structural-enumeration-detected');
 
   const connGateUsed = records.some(record => record.name === 'conn-gate-quota' && !readableRecords.has(record));
   if (connGateUsed && (textAudit.refutation.length || /若|先看|矛盾|放不下/u.test(proofText))) {
@@ -1824,6 +1784,10 @@ function auditProof(input, result) {
     }
     if(readableRecords.has(record)){
       flags.push('checked-readable-relation:'+name);
+      continue;
+    }
+    if(totalCapacityRecords.has(record)){
+      flags.push('simple-total-triple-capacity');
       continue;
     }
     if(capacityRecords.has(record)){
@@ -1922,20 +1886,45 @@ function auditProof(input, result) {
   const wallUnitStrictFailure = wallUnitInvolved &&
     (wallClaimScan.claims.length > 0 || !wallSingleStep || wallUncut ||
      (wallEnumeration !== null && !wallViewCovered));
+  let wallPresentation = null;
+  if (proof.wall === true) {
+    try { wallPresentation = presentationForProof(proof, input, null); } catch (_) { wallPresentation = null; }
+  }
 
   if (hasArithmeticText(textAudit)) {
     flags.push('arithmetic-text');
     unmet.add('avoidArithmetic');
+  }
+  if (wallPresentation) {
+    if (wallPresentation.cases) unmet.add('avoidCases');
+    if (wallPresentation.refutation) unmet.add('avoidRefutation');
+    if (wallPresentation.implication) unmet.add('avoidImplications');
+    if (wallPresentation.arithmetic) unmet.add('avoidArithmetic');
+    if (wallPresentation.enumeration) flags.push('presentation-enumeration');
   }
   if (textAudit.enumeration) {
     flags.push('text-enumeration');
   }
 
   if (proof.selection && Array.isArray(proof.selection.unmet)) {
-    const declared = uniq(proof.selection.unmet).sort();
-    const computed = [...unmet].sort();
-    if (!sameStringList(declared, computed)) flags.push('selection-unmet-mismatch');
+    if (!selectionUnmetMatches(proof, unmet)) flags.push('selection-unmet-mismatch');
   }
+  const humanTraits = {
+    enumeration: wallEnumeration !== null || flags.includes('presentation-enumeration') ||
+      flags.includes('text-enumeration') || flags.includes('structural-enumeration-detected'),
+    cases: unmet.has('avoidCases'),
+    refutation: unmet.has('avoidRefutation'),
+    implication: unmet.has('avoidImplications'),
+    arithmetic: unmet.has('avoidArithmetic'),
+    attention: unmet.has('avoidAttention'),
+  };
+  const human = humanPresentationAuditFlags(humanTraits, {
+    nonDirect: !selection.direct || assumptions.length > 0 ||
+      connGateUsed || wallEnumeration !== null,
+  });
+  flags.push(...human.flags);
+  if (!human.nonDirect && selection.direct) flags.push('mode-direct');
+  else if (!selection.direct) flags.push('mode-refutation');
 
   const canonicalUnmet = PREFERENCE_ORDER.filter(key => unmet.has(key));
   const common = {
@@ -2005,8 +1994,10 @@ function auditProof(input, result) {
       flags: uniq([...flags, 'compact-w-wall-strict-shape-required', 'human-review-required']),
     });
   }
+  const wallEnumerationUnmetOnly = [...unmet].every(key =>
+    key === 'avoidRefutation' || key === 'avoidCases');
   if (wallEnumeration && wallEnumeration.mode !== 'compact-window-min-gap' &&
-      wallViewCovered && unmet.size === 0) {
+      wallViewCovered && wallEnumerationUnmetOnly) {
     return finish({...common,classification:Classification.SMALL_ENUMERATION_CANDIDATE,
       needsHumanReview:true,flags:uniq([...flags,'explicit-small-enumeration','human-review-required']),
       reason:'卡面完整列出至多四种起始雷位，以及每种对应的全部另一线索雷位；单独记为少量枚举候选，仍需人工审核。'});
@@ -2074,7 +2065,7 @@ function auditProof(input, result) {
   }
 
   if (wallEnumeration && wallEnumeration.mode === 'compact-window-min-gap') {
-    if (unmet.size === 0 &&
+    if (wallEnumerationUnmetOnly &&
         strictCompactWallCandidate(proof, trace, selection, records, wallEnumeration)) {
       return finish({
         ...common,
@@ -2093,7 +2084,7 @@ function auditProof(input, result) {
     });
   }
 
-  const nonSimple = records.filter(record => !SIMPLE_OPERATORS.has(record.name)&&!capacityRecords.has(record)&&!differenceRecords.has(record)&&!readableRecords.has(record));
+  const nonSimple = records.filter(record => !SIMPLE_OPERATORS.has(record.name)&&!capacityRecords.has(record)&&!differenceRecords.has(record)&&!totalCapacityRecords.has(record)&&!readableRecords.has(record));
   const nestedChildren = records.some(record =>
     Array.isArray(record.traceEntry.children) && record.traceEntry.children.length > 0);
   if (nestedChildren || nonSimple.length || textAudit.enumeration) {

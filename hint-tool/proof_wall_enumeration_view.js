@@ -1255,7 +1255,71 @@
           (analysis.models.length === best.analysis.models.length && rank < best.rank))
         best = { analysis, rank };
     }
-    return best ? best.analysis : null;
+    if (!best) return null;
+    return attachCompactPresentationTraits(best.analysis, proof);
+  }
+
+  // Complete visible small enumerations are classification/exclusion
+  // presentations, not implication certificates.  Report the actual traits
+  // from the rendered structure (branch cards exist only when a rejected row
+  // is present) and compute unmet only from the caller's requested
+  // preferences; no preferences means no unmet flags.
+  function compactPresentationUnmet(proof, traits) {
+    const preferences = proof && proof.selection &&
+      proof.selection.preferences;
+    if (!preferences || typeof preferences !== 'object') return [];
+    const order = [
+      'avoidRefutation', 'avoidCases', 'avoidAttention',
+      'avoidImplications', 'avoidArithmetic',
+    ];
+    return order.filter(key => {
+      if (preferences[key] !== true) return false;
+      if (key === 'avoidRefutation') return traits.refutation === true;
+      if (key === 'avoidCases') return traits.cases === true;
+      if (key === 'avoidAttention') return traits.attention === true;
+      if (key === 'avoidImplications') return traits.implication === true;
+      if (key === 'avoidArithmetic') return traits.arithmetic === true;
+      return false;
+    });
+  }
+
+  function attachCompactPresentationTraits(analysis, proof) {
+    if (!analysis || analysis.mode !== 'compact-window-min-gap') return analysis;
+    const rows = Array.isArray(analysis.rows) ? analysis.rows : [];
+    const hasRejected = rows.some(row => row && row.status === 'rejected');
+    const traits = {
+      enumeration: true,
+      cases: hasRejected,
+      refutation: hasRejected,
+      implication: false,
+      arithmetic: false,
+      attention: false,
+    };
+    analysis.enumeration = true;
+    analysis.classification = 'small-enumeration-candidate';
+    analysis.hasCases = analysis.usesCases = traits.cases;
+    analysis.hasRefutation = analysis.usesRefutation = traits.refutation;
+    analysis.hasImplications = analysis.usesImplications = traits.implication;
+    analysis.usesClassification = traits.cases;
+    analysis.implications = [];
+    analysis.preferenceTraits = {
+      avoidCases: traits.cases,
+      avoidRefutation: traits.refutation,
+      avoidImplications: traits.implication,
+      avoidAttention: traits.attention,
+      avoidArithmetic: traits.arithmetic,
+    };
+    analysis.flags = [
+      'explicit-small-enumeration',
+      'compact-window-min-gap',
+      ...(traits.cases ? ['uses-cases'] : []),
+      ...(traits.refutation ? ['uses-refutation'] : []),
+    ];
+    analysis.unmet = compactPresentationUnmet(proof, traits);
+    if (proof && proof.selection && Array.isArray(proof.selection.unmet)) {
+      proof.selection.unmet = analysis.unmet.slice();
+    }
+    return analysis;
   }
 
   function analyzeVisibleWindowPairs(base, proof, step, target, options = {}) {
@@ -2294,6 +2358,34 @@
       .sort((left, right) => left.index - right.index);
     const targetRegion = setup.byCell.get(d.target.cell);
     const modelWord = compactCountWord(d.models.length);
+    const htmlProof = {
+      N: base.N,
+      rows: base.rows.slice(),
+      wall: true,
+      clues: base.catalog.map(entry => ({ cell: entry.cell })),
+      target: { cell: d.target.cell, value: d.target.value },
+    };
+    const regionColors = new Map(setup.regions.flatMap(region =>
+      region.cells.map(cell => [cell, region.color])));
+    const branchStyle = {
+      details: 'margin-top:8px;border:1px solid #2c2c2c;border-radius:6px;padding:6px 8px;background:#0d0d0d',
+      summary: 'cursor:pointer;color:#ffd966;font-weight:700;margin-bottom:6px',
+      card: 'display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap',
+      fig: 'flex:0 0 auto',
+      body: 'flex:1 1 240px;min-width:180px',
+      title: 'display:block;margin-bottom:4px;color:#ffd966',
+    };
+    function branchDetails(item) {
+      return `<details class="proof-branch" open data-proof-branch="${item.index}" ` +
+        `data-branch-status="${item.status}" style="${branchStyle.details}">` +
+        `<summary class="proof-branch-label" style="${branchStyle.summary}">` +
+        `${item.summary}</summary>` +
+        `<div class="proof-branch-card" style="${branchStyle.card}">` +
+        `<div class="proof-branch-fig" style="${branchStyle.fig}">${item.fig}</div>` +
+        `<div class="proof-branch-body" style="${branchStyle.body}">` +
+        `<b class="proof-branch-title" style="${branchStyle.title}">` +
+        `${item.card.title}</b><br>${item.card.text}</div></div></details>`;
+    }
 
     const firstCard = writer.card({
       number,
@@ -2359,15 +2451,11 @@
         return { title, text: lines };
       },
     });
-    firstCard.opts.scenarioMines = d.anchorWindows.map(window => sorted(window.cells));
-    firstCard.opts.scenarioDots = {
-      labels: d.anchorWindows.map((_, index) => `第${index + 1}种`),
-      caption: '圆点表示该种起始排法在此格有雷；同格并列的圆点属于不同排法。',
-    };
 
     const secondTitle = failureRows.length === 1
       ? `第${failureRows[0].index + 1}种排法行不通，完整排法只有${compactCountWord(d.models.length)}种`
       : `有${compactCountWord(failureRows.length)}种排法行不通，完整排法只有${compactCountWord(d.models.length)}种`;
+    const branchItems = [];
     const secondCard = writer.card({
       number: number + 1,
       before,
@@ -2382,89 +2470,190 @@
         const targetNote = targetRegion
           ? `（目标 ${api.letter(d.target.cell)} 在${regionTokenOf(targetRegion, api, cache)}）`
           : `（目标 ${api.letter(d.target.cell)}）`;
-        const lines = [
-          `逐种检查${anchorClue}的${compactCountWord(d.anchorWindows.length)}种排法${targetNote}：`,
-        ];
+        const blocks = [];
         d.rows.forEach((row, rowIndex) => {
-          const candidatePhrase = anchorWindowText(
+          const summaryPhrase = anchorWindowText(
             row.anchorCells, api, cache, clueCells, setup, d.receiver.cell);
-          const label = `第${rowIndex + 1}种（${candidatePhrase}）`;
-          if (row.status === 'short') {
-            const arcText = sequenceText(
-              row.receiverArc, api, cache, clueCells, setup, d.receiver.cell);
-            lines.push(
-              `${label}行不通：${receiverClue}只剩${arcText}，` +
-              `放不下${compactRequiredBrief(row.segments)}，排除。`,
-            );
-            return;
-          }
-          if (row.status === 'rejected') {
-            const reason = row.elimination;
-            let text;
-            if (reason.kind === 'isolated-run-length') {
-              const runPhrase = cellsText(
-                reason.cells, api, cache, clueCells, setup, d.receiver.cell);
-              text = `${runPhrase}是雷，两侧均空，只成一段长${reason.runLength}，` +
-                `违背${receiverClue}的${compactRequiredBrief(reason.requiredLengths)}，排除。`;
-            } else if (reason.kind === 'forced-run-too-long') {
-              const cellsPhrase = cellsText(
-                reason.cells, api, cache, clueCells, setup, d.receiver.cell);
-              text = `${cellsPhrase}连成长${reason.runLength}的雷，` +
-                `超过最大段长${reason.maxLength}，排除。`;
-            } else if (reason.kind === 'too-many-mines') {
-              text = `${receiverClue}周围已有${compactCountWord(reason.minesCount)}颗雷，` +
-                `超过${compactCountWord(reason.requiredMines)}颗，排除。`;
-            } else if (reason.kind === 'isolated-single-adjacent') {
-              const pairPhrase = cellsText(
-                reason.pair, api, cache, clueCells, setup, d.receiver.cell);
-              text = `${pairPhrase}相邻都是雷，违背${receiverClue}互不相邻的单雷，排除。`;
-            } else if (reason.kind === 'stretch-too-short') {
-              text = `${receiverClue}周围每段都不到${compactCountWord(reason.requiredLength)}格，` +
-                `放不下连续${compactCountWord(reason.requiredLength)}格的雷，排除。`;
-            } else if (reason.kind === 'single-run-split') {
-              const minesPhrase = cellsText(
-                reason.mines, api, cache, clueCells, setup, d.receiver.cell);
-              text = `${minesPhrase}被安全格隔在不同段，一段雷不能跨过安全格，排除。`;
-            } else if (reason.kind === 'not-enough-cells') {
-              text = `只剩${compactCountWord(reason.availableCells)}格能放雷，` +
-                `不够放${compactCountWord(reason.requiredMines)}颗，排除。`;
-            } else {
-              text = `这一种与${receiverClue}对不上，排除。`;
+          const summary = `第${rowIndex + 1}种：${summaryPhrase}是雷。`;
+          const branchCard = writer.card({
+            number: 0,
+            before,
+            conclusions: [],
+            reserved,
+            css: 'proof-branch-inner',
+            describe(branchApi) {
+              const branchCache = new Map();
+              const branchAnchorClue = branchApi.clue(d.anchor.cell);
+              const branchReceiverClue = branchApi.clue(d.receiver.cell);
+              const targetLetter = branchApi.letter(d.target.cell);
+              if (row.status === 'exact') {
+                const concise = row.concise;
+                const fixedPlans = planCells(
+                  concise.fixedMines, setup, d.receiver.cell);
+                const fixedMinePhrase = mineText(
+                  fixedPlans[0], branchApi, branchCache, clueCells);
+                const remainingPlans = planCells(
+                  concise.remainingCells, setup, d.receiver.cell);
+                const remainingPhrase = plansText(
+                  remainingPlans, branchApi, branchCache, clueCells);
+                const emptyTokens = concise.emptyAnchorArcs.map(cells => {
+                  const region = setup.byCell.get(cells[0]);
+                  return regionTokenOf(region, branchApi, branchCache);
+                });
+                const emptyPhrase = emptyTokens.length
+                  ? `${branchAnchorClue}定${emptyTokens.join('、')}空`
+                  : `${branchAnchorClue}定其余格空`;
+                const title = `第${rowIndex + 1}种保留：${remainingPhrase}是雷，` +
+                  `${emptyPhrase}。`;
+                const body = [
+                  `${fixedMinePhrase}已成一段，${emptyPhrase}，` +
+                  `${branchReceiverClue}另一段只能在${remainingPhrase}；` +
+                  `${branchReceiverClue}环上其余格为空。`,
+                  `目标 ${targetLetter} 是雷。`,
+                ];
+                return { title, text: body };
+              }
+              if (row.status === 'short') {
+                const arcText = sequenceText(
+                  row.receiverArc, branchApi, branchCache, clueCells, setup, d.receiver.cell);
+                const required = compactRequiredWords(row.segments);
+                const title = `第${rowIndex + 1}种行不通：${branchReceiverClue}只剩` +
+                  `${arcText}，放不下${compactRequiredBrief(row.segments)}。`;
+                const body = [
+                  `${branchReceiverClue}只剩一串相邻格${arcText}，只有${row.arcLength}格，` +
+                  `而至少需要${row.required}格；这${compactCountWord(row.arcLength)}格放不下` +
+                  `${required}。`,
+                  `目标 ${targetLetter} 在紫区，这一支已排除。`,
+                ];
+                return { title, text: body };
+              }
+              const reason = row.elimination;
+              let shortReason, reasonText;
+              if (reason.kind === 'isolated-run-length') {
+                const runPhrase = cellsText(
+                  reason.cells, branchApi, branchCache, clueCells, setup, d.receiver.cell);
+                shortReason = `只成一段长${reason.runLength}，违背` +
+                  `${branchReceiverClue}的${compactRequiredBrief(reason.requiredLengths)}`;
+                reasonText = `${runPhrase}是雷，两侧均空，只成一段长${reason.runLength}，` +
+                  `违背${branchReceiverClue}的${compactRequiredBrief(reason.requiredLengths)}。`;
+              } else if (reason.kind === 'forced-run-too-long') {
+                const cellsPhrase = cellsText(
+                  reason.cells, branchApi, branchCache, clueCells, setup, d.receiver.cell);
+                shortReason = `连成长${reason.runLength}的雷，超过最大段长${reason.maxLength}`;
+                reasonText = `${cellsPhrase}连成长${reason.runLength}的雷，` +
+                  `超过最大段长${reason.maxLength}。`;
+              } else if (reason.kind === 'too-many-mines') {
+                shortReason = `${branchReceiverClue}周围已有` +
+                  `${compactCountWord(reason.minesCount)}颗雷，超过` +
+                  `${compactCountWord(reason.requiredMines)}颗`;
+                reasonText = `${branchReceiverClue}周围已有` +
+                  `${compactCountWord(reason.minesCount)}颗雷，超过` +
+                  `${compactCountWord(reason.requiredMines)}颗。`;
+              } else if (reason.kind === 'isolated-single-adjacent') {
+                const pairPhrase = cellsText(
+                  reason.pair, branchApi, branchCache, clueCells, setup, d.receiver.cell);
+                shortReason = `${pairPhrase}相邻都是雷，违背${branchReceiverClue}互不相邻的单雷`;
+                reasonText = `${pairPhrase}相邻都是雷，违背${branchReceiverClue}互不相邻的单雷。`;
+              } else if (reason.kind === 'stretch-too-short') {
+                shortReason = `${branchReceiverClue}周围每段都不到` +
+                  `${compactCountWord(reason.requiredLength)}格，放不下连续` +
+                  `${compactCountWord(reason.requiredLength)}格的雷`;
+                reasonText = `${branchReceiverClue}周围每段都不到` +
+                  `${compactCountWord(reason.requiredLength)}格，放不下连续` +
+                  `${compactCountWord(reason.requiredLength)}格的雷。`;
+              } else if (reason.kind === 'single-run-split') {
+                const minesPhrase = cellsText(
+                  reason.mines, branchApi, branchCache, clueCells, setup, d.receiver.cell);
+                shortReason = `${minesPhrase}被安全格隔在不同段，一段雷不能跨过安全格`;
+                reasonText = `${minesPhrase}被安全格隔在不同段，一段雷不能跨过安全格。`;
+              } else if (reason.kind === 'not-enough-cells') {
+                shortReason = `只剩${compactCountWord(reason.availableCells)}格能放雷，` +
+                  `不够放${compactCountWord(reason.requiredMines)}颗`;
+                reasonText = `只剩${compactCountWord(reason.availableCells)}格能放雷，` +
+                  `不够放${compactCountWord(reason.requiredMines)}颗。`;
+              } else {
+                shortReason = `与${branchReceiverClue}对不上`;
+                reasonText = `这一种与${branchReceiverClue}对不上。`;
+              }
+              const title = `第${rowIndex + 1}种行不通：${shortReason}。`;
+              const body = [
+                reasonText,
+                `目标 ${targetLetter} 在紫区，这一支已排除。`,
+              ];
+              return { title, text: body };
+            },
+          });
+          const state = before.slice();
+          const assumed = new Set(row.anchorCells);
+          for (const cell of row.anchorCells) state[cell] = MINE;
+          const anchorUnknown = d.anchorRing.filter(cell =>
+            cell >= 0 && before[cell] === UNK && !assumed.has(cell));
+          for (const cell of anchorUnknown) state[cell] = SAFE;
+          const newCells = new Set(anchorUnknown);
+          let badCells = [];
+          let assumedCells = row.anchorCells.slice();
+          if (row.status === 'exact') {
+            const concise = row.concise;
+            for (const cell of concise.remainingCells) {
+              state[cell] = MINE;
+              if (!assumed.has(cell)) newCells.add(cell);
             }
-            lines.push(`${label}行不通：${text}`);
-            return;
-          }
-          const concise = row.concise;
-          const fixedPlans = planCells(concise.fixedMines, setup, d.receiver.cell);
-          const fixedMinePhrase = mineText(fixedPlans[0], api, cache, clueCells);
-          const remainingPlans = planCells(concise.remainingCells, setup, d.receiver.cell);
-          const remainingPhrase = plansText(remainingPlans, api, cache, clueCells);
-          let emptyPhrase;
-          if (concise.emptyAnchorArcs.length) {
-            const emptyTokens = concise.emptyAnchorArcs.map(cells => {
-              const region = setup.byCell.get(cells[0]);
-              return regionTokenOf(region, api, cache);
-            });
-            emptyPhrase = `${anchorClue}定${emptyTokens.join('、')}空`;
+            for (const cell of concise.fixedMines) {
+              state[cell] = MINE;
+              if (!assumed.has(cell)) newCells.add(cell);
+            }
+          } else if (row.status === 'short') {
+            badCells = (row.receiverArc || []).slice();
           } else {
-            emptyPhrase = `${anchorClue}定其余格空`;
+            const reason = row.elimination;
+            if (reason.kind === 'isolated-run-length' ||
+                reason.kind === 'forced-run-too-long')
+              badCells = reason.cells.slice();
+            else if (reason.kind === 'isolated-single-adjacent')
+              badCells = reason.pair.slice();
+            else if (reason.kind === 'single-run-split')
+              badCells = reason.mines.slice();
+            for (const cell of badCells) {
+              if (['isolated-run-length', 'forced-run-too-long',
+                'isolated-single-adjacent', 'single-run-split'].includes(reason.kind))
+                state[cell] = MINE;
+              if (!assumed.has(cell)) newCells.add(cell);
+            }
           }
-          lines.push(
-            `${label}保留：${fixedMinePhrase}已成一段，${emptyPhrase}，` +
-            `${receiverClue}另一段只能在${remainingPhrase}。`,
-          );
+          const letters = new Map(branchCard.opts.letters);
+          letters.set(d.target.cell, 'A');
+          const fig = View.renderFigure(htmlProof, state, {
+            ...branchCard.opts,
+            letters,
+            targetCell: d.target.cell,
+            assumedCells,
+            newCells,
+            badCells: new Set(badCells),
+            regionColors,
+            insetClueBadges: true,
+          });
+          const item = {
+            index: rowIndex + 1,
+            status: row.status === 'exact' ? 'kept' : 'excluded',
+            summary,
+            fig,
+            card: branchCard,
+          };
+          branchItems.push(item);
+          blocks.push(branchDetails(item));
         });
-        return { title, text: lines };
+        const branchStyle = '<style>' +
+          '.pwall-small-models .proof-branch .pfig .pc.assumed.bad{' +
+          'outline:2px dashed #6fd3ff;outline-offset:-2px;' +
+          'box-shadow:0 0 0 2px #ff4d4d}</style>';
+        return {
+          title,
+          text: [branchStyle,
+            `逐种检查${anchorClue}的${compactCountWord(d.anchorWindows.length)}种排法` +
+            `${targetNote}：`, ...blocks],
+        };
       },
     });
-    if (failureRows.length && failureRows.length <= 3) {
-      secondCard.opts.scenarioMines = failureRows.map(item =>
-        sorted(item.row.anchorCells));
-      secondCard.opts.scenarioDots = {
-        labels: failureRows.map(item => `第${item.index + 1}种`),
-        caption: `圆点表示被排除的第${failureRows.map(item => item.index + 1).join('、')}种起始排法在此格有雷。`,
-      };
-    }
 
     const conclusions = d.conclusionsTargetFirst;
     const thirdCard = writer.card({
@@ -2508,20 +2697,15 @@
         return { title, text: lines };
       },
     });
-    thirdCard.opts.scenarioMines = d.models.map(model => model.fullMines.slice());
-    thirdCard.opts.scenarioDots = {
-      labels: d.models.map((_, index) => `第${index + 1}种`),
-      caption: '圆点表示该种完整排法在此格有雷；固定结论按本卡结论显示。',
-    };
 
     const cards = [firstCard, secondCard, thirdCard];
-    const htmlProof = {
-      N: base.N,
-      rows: base.rows.slice(),
-      wall: true,
-      clues: base.catalog.map(entry => ({ cell: entry.cell })),
-      target: { cell: d.target.cell, value: d.target.value },
-    };
+    const html = writer.html(htmlProof, cards);
+    let cleanSecondText = secondCard.text;
+    cleanSecondText = cleanSecondText.replace(/<style>[\s\S]*?<\/style>/g, '');
+    for (const item of branchItems)
+      cleanSecondText = cleanSecondText.replace(item.fig, '');
+    const textCards = cards.map((card, index) =>
+      index === 1 ? { ...card, text: cleanSecondText } : card);
     return {
       production: true,
       witness: d,
@@ -2530,8 +2714,12 @@
       refs: d.refs,
       evidence: d.evidence,
       cards,
-      html: writer.html(htmlProof, cards),
-      text: writer.text(cards),
+      html,
+      text: writer.text(textCards),
+      unmet: Array.isArray(d.unmet) ? d.unmet.slice() : [],
+      usesClassification: d.usesClassification === true,
+      usesRefutation: d.usesRefutation === true,
+      usesImplications: d.usesImplications === true,
     };
   }
 
@@ -2747,6 +2935,10 @@
       cards,
       html: writer.html(htmlProof, cards),
       text: writer.text(cards),
+      unmet: Array.isArray(d.unmet) ? d.unmet.slice() : [],
+      usesClassification: d.usesClassification === true,
+      usesRefutation: d.usesRefutation === true,
+      usesImplications: d.usesImplications === true,
     };
   }
 

@@ -186,3 +186,44 @@ assert(safeCell&&safeCell[1].includes('safe')&&safeCell[2].includes('空')&&safe
 assert(mineCell&&mineCell[1].includes('mine')&&mineCell[2].includes('雷')&&mineCell[2].includes('data-weight-badge'));
 assert(badgeHtml.includes('right:0;bottom:0;'),'×2 角标位于右下角，不占字母/线索圈号区域');
 console.log('PASS: opt-in ×2 重格角标只标重格、保留旗/空/雷与字母线索角标，图例用真实格底色；默认 writer 不变');
+
+// Shared writer support for the issue local-arrangement cards: cropped local
+// boards, per-card local clue masking, and a fig-less local card wrapper.
+// Existing/default full-board figures and clue rendering stay unchanged.
+{
+  const cropProof={N:5,rows:['2F..1','.....','.....','.....','...F.'],clues:[{cell:0,value:2},{cell:4,value:1}],target:{cell:12,value:1}};
+  const cropState=Array(25).fill(-1);cropState[0]=0;cropState[1]=1;cropState[4]=0;cropState[23]=1;
+  const cellDivs=html=>[...html.matchAll(/<div class="([^"]*)" style="grid-row:(\d+);grid-column:(\d+)[^"]*"[^>]*>([\s\S]*?)<\/div>/g)]
+    .map(m=>({cls:m[1],r:+m[2],c:+m[3],text:m[4]}));
+  const cropped=View.renderFigure(cropProof,cropState,{crop:{r0:0,c0:0,r1:1,c1:2},targetCell:12,
+    useCells:new Set([0]),clueBadges:new Map([[0,'①']])});
+  const cdivs=cellDivs(cropped);
+  assert.equal(cdivs.length,6);
+  assert(cdivs.every(d=>d.r>=1&&d.r<=2&&d.c>=1&&d.c<=3));
+  assert(cdivs.some(d=>d.r===1&&d.c===1&&d.text.includes('2')&&d.text.includes('pbadge c')&&d.cls.includes('use')));
+  assert(cdivs.some(d=>d.r===1&&d.c===2&&d.text.includes('⚑')&&d.cls.includes('flag')));
+  assert(!cropped.includes('grid-row:5')&&!cropped.includes('grid-column:5'));
+  assert(!/class="[^"]*\btarget\b/.test(cropped));
+  const full=View.renderFigure(cropProof,cropState,{targetCell:12,useCells:new Set([0,4]),
+    clueBadges:new Map([[0,'①'],[4,'②']])});
+  assert.equal(cellDivs(full).length,25);
+  const fdivs=cellDivs(full);
+  const at=(r,c)=>fdivs.find(d=>d.r===r+1&&d.c===c+1);
+  assert(at(0,0).text.includes('2')&&at(0,0).text.includes('①'));
+  assert(at(0,4).text.includes('1')&&at(0,4).text.includes('②')&&!at(0,4).cls.includes(' q'));
+  assert(at(4,3).text.includes('⚑'));
+  assert(at(2,2).cls.includes('target')&&at(2,2).text.includes('!'));
+  const masked=View.renderFigure(cropProof,cropState,{targetCell:12,useCells:new Set([0,4]),
+    clueBadges:new Map([[0,'①'],[4,'②']]),localClues:[0]});
+  const mdivs=cellDivs(masked),mat=(r,c)=>mdivs.find(d=>d.r===r+1&&d.c===c+1);
+  assert(mat(0,0).text.includes('2')&&mat(0,0).text.includes('①'));
+  assert(mat(0,4).text.trim()==='?'&&mat(0,4).cls.includes('q')&&!mat(0,4).text.includes('②'));
+  assert.throws(()=>View.renderFigure(cropProof,cropState,{crop:{r0:-1,c0:0,r1:1,c1:1}}),/局部盘面裁切范围无效/);
+  assert.throws(()=>View.renderFigure(cropProof,cropState,{crop:{r0:0,c0:0,r1:5,c1:1}}),/局部盘面裁切范围无效/);
+  const localCard=View.localCardHtml(7,'局部主题','<b>局部图</b>正文','arr-card','white-space:pre-line');
+  assert(localCard.startsWith('<div data-proof-number="7" class="pstep pwall-local-card arr-card">'));
+  assert(!localCard.includes('pstep-fig'));
+  assert(localCard.includes('pstep-text')&&localCard.includes('<b>局部图</b>正文')&&localCard.includes('white-space:pre-line'));
+  assert(localCard.includes('局部主题')&&localCard.includes('结论 7'));
+  console.log('PASS: 公共 writer 新增裁切局部盘面、只标局部线索、无全盘图局部卡；默认全盘图与全局线索不变');
+}

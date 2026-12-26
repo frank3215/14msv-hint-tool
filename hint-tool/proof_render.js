@@ -1025,7 +1025,1423 @@ const {xs,ps,reason} = best;
     ])};
   }
 
+  // ===== Local arrangement cards for two-op [W] wall-chain relays =====
+  // Generic proposition: for a two-step local wall-chain relay in which the
+  // first step bounds a small cell group and the second deduces one target
+  // cell from that bound and one or two clues, the local ring domains of the
+  // used clues determine finitely many arrangements. Drawing those local
+  // arrangements (or the minimal excluded categories) in cropped boards lets
+  // a reader verify each step without a full-board search. Clue values/run
+  // lengths, flag runs, group sizes, arrangement counts and branch counts all
+  // vary; no level, absolute coordinate, fixed clue count or fixed board
+  // layout is matched.
+  const ARR_MAX_LOCAL_CELLS = 36;
+  const ARR_MAX_BOARDS = 12;
+  const ARR_MAX_PREMISE = 6;
+  const ARR_GROUP_COLORS = { shared: 'blue', lower: 'orange', other: 'mint', excluded: 'rose' };
+  const ARR_STYLE = '<style>' +
+    '.pwall-local-card .pfig{gap:5px;padding:5px;border-radius:5px}' +
+    '.pwall-local-card .pfig .pc{width:38px;height:38px;font-size:15px;border-radius:3px}' +
+    '.pwall-local-card .pfig .pc.wall-segments{font-size:13px;line-height:1.05}' +
+    '.pwall-local-card .pfig .pc.wall-stacked{font-size:12px}' +
+    '.pwall-local-card .pfig .pc .pbadge{top:-7px;left:-7px;font-size:10px;line-height:1;padding:2px 4px}' +
+    '.pwall-local-card .pfig .pc .pbadge.c{left:auto;right:-7px}' +
+    '.pwall-local-card .pfig .pc .pbadge.c.pinset{top:-7px;right:-7px;left:auto}' +
+    '.pwall-local-card .pfig .pc.wall-stacked:has(.pinset){padding-top:7px}' +
+    '.pwall-local-card .pfig .pc.target{box-shadow:inset 0 0 0 3px #00c853}' +
+    '.pwall-local-board-cap{font-size:11px!important;line-height:1.4!important}' +
+    '</style>';
+
+  const arrPop = mask => { let n = 0; for (; mask; mask &= mask - 1) n++; return n; };
+  const arrStripHtml = s => String(s).replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const arrReadingLengths = value => [...String(value)].map(Number).sort((a, b) => a - b);
+  const arrReadingText = value => E.wallLabel(value);
+
+  function arrLocalDomain(proof, state, clue) {
+    const ring = E.wallRing(proof.N, proof.N, clue.cell);
+    const cells = [...new Set(ring.filter(c => c >= 0 && state[c] === UNK))].sort((a, b) => a - b);
+    const bits = cells.map(c => ring.includes(c) ? 1 << ring.indexOf(c) : 0);
+    const masks = [...new Set(E.wallDomain(ring, clue.value, state).map(m => {
+      let out = 0;
+      bits.forEach((b, i) => { if (b && (m & b)) out |= 1 << i; });
+      return out;
+    }))].sort((a, b) => a - b);
+    return { clue, ring, cells, masks };
+  }
+
+  function arrJoin(a, b) {
+    const cells = [...new Set([...a.cells, ...b.cells])].sort((x, y) => x - y);
+    const out = new Set();
+    for (const ma of a.masks) for (const mb of b.masks) {
+      let ok = true, m = 0;
+      for (let i = 0; i < cells.length; i++) {
+        const c = cells[i];
+        const va = a.cells.includes(c) ? ((ma >> a.cells.indexOf(c)) & 1) : undefined;
+        const vb = b.cells.includes(c) ? ((mb >> b.cells.indexOf(c)) & 1) : undefined;
+        if (va !== undefined && vb !== undefined && va !== vb) { ok = false; break; }
+        if ((va !== undefined ? va : vb)) m |= 1 << i;
+      }
+      if (ok) out.add(m);
+    }
+    return { cells, masks: [...out].sort((x, y) => x - y) };
+  }
+
+  function arrProject(cells, mask, subset) {
+    let out = 0;
+    subset.forEach((c, i) => {
+      if (cells.includes(c) && (mask & (1 << cells.indexOf(c)))) out |= 1 << i;
+    });
+    return out;
+  }
+
+  function arrMaskAllows(fact, cells, mask) {
+    const value = c => cells.includes(c) && (mask & (1 << cells.indexOf(c))) ? 1 : 0;
+    if (fact.kind === 'count') {
+      const n = fact.cells.reduce((s, c) => s + value(c), 0);
+      return fact.lo <= n && n <= fact.hi;
+    }
+    if (fact.kind === 'same') {
+      const n = fact.cells.reduce((s, c) => s + value(c), 0);
+      return n === 0 || n === fact.cells.length;
+    }
+    if (fact.kind === 'exclude') {
+      let sub = 0;
+      fact.cells.forEach((c, i) => { if (value(c)) sub |= 1 << i; });
+      return sub !== fact.mask;
+    }
+    return false;
+  }
+
+  function arrFactValue(fact, valueOf) {
+    const vals = fact.cells.map(c => valueOf(c));
+    if (vals.some(v => v < 0)) return null;
+    const n = vals.reduce((s, v) => s + v, 0);
+    if (fact.kind === 'count') return fact.lo <= n && n <= fact.hi;
+    if (fact.kind === 'same') return n === 0 || n === fact.cells.length;
+    if (fact.kind === 'exclude') {
+      let sub = 0;
+      vals.forEach((v, i) => { if (v) sub |= 1 << i; });
+      return sub !== fact.mask;
+    }
+    return null;
+  }
+
+  function arrFactOnClueMask(fact, state, domain, mask) {
+    return arrFactValue(fact, c => {
+      const i = domain.cells.indexOf(c);
+      if (i >= 0) return (mask >> i) & 1;
+      if (state[c] === MINE) return 1;
+      if (state[c] === SAFE) return 0;
+      return -1;
+    });
+  }
+
+  function arrCyclicRuns(ring, pred) {
+    const n = ring.length, truth = ring.map((c, i) => c >= 0 && pred(c, i));
+    if (!n) return [];
+    if (truth.every(Boolean)) return [ring.slice()];
+    const start = truth.findIndex(v => !v);
+    const runs = [];
+    for (let step = 1; step <= n; step++) {
+      const i = (start + step) % n;
+      if (!truth[i]) continue;
+      const cells = [];
+      let j = i;
+      while (truth[j] && cells.length < n) { cells.push(ring[j]); j = (j + 1) % n; }
+      runs.push(cells);
+      step += cells.length - 1;
+    }
+    return runs;
+  }
+
+  function arrCropFor(proof, cells) {
+    const N = proof.N;
+    let r0 = N, c0 = N, r1 = -1, c1 = -1;
+    for (const c of cells) {
+      if (!Number.isInteger(c) || c < 0 || c >= N * N) continue;
+      const r = Math.floor(c / N), col = c % N;
+      if (r < r0) r0 = r; if (r > r1) r1 = r;
+      if (col < c0) c0 = col; if (col > c1) c1 = col;
+    }
+    if (r1 < 0) return null;
+    if ((r1 - r0 + 1) * (c1 - c0 + 1) > ARR_MAX_LOCAL_CELLS) return null;
+    return { r0, c0, r1, c1 };
+  }
+
+  function arrState(base, opts = {}) {
+    const state = base.slice();
+    for (const c of opts.mines || []) state[c] = MINE;
+    for (const c of opts.empties || []) state[c] = SAFE;
+    return state;
+  }
+
+  function arrTextApi(proof) {
+    const N = proof.N, target = proof.target;
+    const name = c => cellName(N, c);
+    const clueOf = c => proof.clues.find(x => x.cell === c);
+    return {
+      cell: c => (c === target.cell ? '绿框目标 ' : '') + name(c),
+      letter: c => name(c),
+      group: cells => cells.length ? cells.map(name).join('、') : '空区域',
+      clue: c => {
+        const clue = clueOf(c);
+        return '线索 ' + name(c);
+      },
+      count: fact => {
+        const g = fact.cells.map(name).join('、');
+        if (fact.side === 'max') {
+          if (fact.value === 0) return g + (fact.cells.length === 1 ? '为空' : '均为空');
+          return g + '至多有 ' + fact.value + ' 颗雷';
+        }
+        if (fact.side === 'min') {
+          if (fact.value === fact.cells.length) return g + (fact.cells.length === 1 ? '有雷' : '全为雷');
+          return g + '至少有 ' + fact.value + ' 颗雷';
+        }
+        if (fact.value === 0) return g + (fact.cells.length === 1 ? '为空' : '均为空');
+        if (fact.value === fact.cells.length) return g + (fact.cells.length === 1 ? '有雷' : '全为雷');
+        return g + '恰有 ' + fact.value + ' 颗雷';
+      },
+    };
+  }
+
+  function arrFactPhrase(api, fact) {
+    if (fact.kind === 'count') {
+      if (fact.lo === fact.hi) return api.count({ cells: fact.cells, side: 'exact', value: fact.lo });
+      if (fact.lo === 0) return api.count({ cells: fact.cells, side: 'max', value: fact.hi });
+      if (fact.hi === fact.cells.length) return api.count({ cells: fact.cells, side: 'min', value: fact.lo });
+      return api.group(fact.cells) + '中有 ' + fact.lo + ' 至 ' + fact.hi + ' 颗雷';
+    }
+    if (fact.kind === 'same') return api.group(fact.cells) + '两格同为雷或同为空';
+    if (fact.kind === 'exclude') {
+      const mines = fact.cells.filter((_, i) => fact.mask & (1 << i));
+      const empties = fact.cells.filter((_, i) => !(fact.mask & (1 << i)));
+      return '不能出现' + mines.map(c => api.letter(c)).join('、') + '有雷且' +
+        empties.map(c => api.letter(c)).join('、') + '为空';
+    }
+    return api.group(fact.cells);
+  }
+
+  function arrClueName(api, proof, cell) {
+    const clue = proof.clues.find(c => c.cell === cell);
+    return clue ? api.clue(cell) + '「' + arrReadingText(clue.value) + '」' : api.clue(cell);
+  }
+
+  function arrKnownFlag(proof, cell) {
+    const N = proof?.N;
+    if (!Number.isInteger(N) || cell < 0) return false;
+    return proof.rows?.[Math.floor(cell / N)]?.[cell % N] === 'F';
+  }
+
+  function arrCoordName(proof, cell) {
+    return `(${Math.floor(cell / proof.N) + 1},${cell % proof.N + 1})`;
+  }
+
+  function arrConflictCellName(proof, card, cell, html) {
+    const letter = card?.opts?.letters?.get(cell);
+    if (letter) return html ? `<b>${escHtml(letter)}</b>` : letter;
+    const text = arrCoordName(proof, cell) + (arrKnownFlag(proof, cell) ? '⚑' : '');
+    return html ? escHtml(text) : text;
+  }
+
+  function arrBoardCaptionHtml(rec, card, proof) {
+    if (typeof rec.caption === 'function') {
+      const name = c => {
+        const letter = card.opts.letters?.get(c);
+        if (letter) return `<b>${escHtml(letter)}</b>`;
+        const color = card.opts.regionColors?.get(c) || rec.regionColors?.get(c);
+        return color ? regionToken(color) : '';
+      };
+      const conflictName = c => arrConflictCellName(proof, card, c, true);
+      const clue = cell => {
+        const badge = card.opts.clueBadges?.get(cell);
+        return '线索' + (badge ? badge : '');
+      };
+      return rec.caption({ mode: 'html', card, name, conflictName, clue });
+    }
+    const name = c => {
+      const letter = card.opts.letters?.get(c);
+      if (letter) return `<b>${escHtml(letter)}</b>`;
+      const color = card.opts.regionColors?.get(c) || rec.regionColors?.get(c);
+      return color ? regionToken(color) : '';
+    };
+    const conflictName = c => arrConflictCellName(proof, card, c, true);
+    const names = cells => [...new Set(cells.map(name).filter(Boolean))].join('、');
+    if (rec.kind === 'excluded' || rec.kind === 'window-excluded') {
+      const cells = [...new Set((rec.conflictCells || []).map(c => conflictName(c)).filter(Boolean))].join('、');
+      return `${escHtml(rec.label)}：${escHtml(rec.reasonHtml || '')}${cells ? '（红框：' + cells + '）' : ''}`;
+    }
+    if (rec.kind === 'kept' || rec.kind === 'window-kept' || rec.kind === 'implication-kept') {
+      const extra = rec.keyCells ? names(rec.keyCells) : '';
+      return `${escHtml(rec.label)}${extra ? '：' + extra : ''}${rec.noteHtml ? '；' + rec.noteHtml : ''}`;
+    }
+    return escHtml(rec.label || '');
+  }
+
+  function arrBoardCaptionText(rec, api, proof) {
+    if (typeof rec.caption === 'function') {
+      return rec.caption({ mode: 'text', api, name: c => api.letter(c),
+        conflictName: c => api.letter(c) + (arrKnownFlag(proof, c) ? '⚑' : ''),
+        clue: cell => api.clue(cell) });
+    }
+    const coords = cells => (cells || []).map(c => api.letter(c)).join('、');
+    const mines = coords(rec.mines || []);
+    const empties = coords(rec.empties || []);
+    const conflict = (rec.conflictCells || []).map(c => api.letter(c) + (arrKnownFlag(proof, c) ? '⚑' : '')).join('、');
+    if (rec.kind === 'excluded' || rec.kind === 'window-excluded')
+      return `${rec.label}：雷 ${mines || '无'}；${rec.reasonText || ''}${conflict ? '；冲突格 ' + conflict : ''}。`;
+    if (rec.kind === 'window-kept')
+      return `${rec.label}：长段占 ${mines || '无'}；${rec.noteText || ''}。`;
+    if (rec.kind === 'kept' || rec.kind === 'implication-kept')
+      return `${rec.label}：雷 ${mines || '无'}；空 ${empties || '无'}${rec.noteText ? '；' + rec.noteText : ''}。`;
+    return rec.label || '';
+  }
+
+  function arrFigureHtml(proof, rec, card, extraColors) {
+    const colors = new Map([...(card.opts.regionColors || new Map()), ...(rec.regionColors || new Map()), ...(extraColors || new Map())]);
+    // Local cards carry their own explicit before/assignment states. Do not
+    // let step-wide displayFacts paint a later conclusion into an earlier
+    // context or excluded board.
+    const localProof = proof.displayFacts?.size ? { ...proof, displayFacts: new Map() } : proof;
+    return View.renderFigure(localProof, rec.state, {
+      crop: rec.crop,
+      localClues: new Set(rec.localClues),
+      letters: card.opts.letters,
+      clueBadges: card.opts.clueBadges,
+      useCells: card.opts.useCells,
+      insetClueBadges: true,
+      targetCell: rec.targetCell ?? proof.target.cell,
+      regionColors: colors,
+      newCells: new Set(rec.newCells || []),
+      badCells: new Set(rec.badCells || []),
+      assumedCells: rec.assumedCells || [],
+      outlineUnmarkedLetters: false,
+    });
+  }
+
+  function arrBoardHtml(proof, rec, card) {
+    return `<div class="pwall-local-board" data-arrangement-status="${rec.status || ''}" style="display:flex;flex-direction:column;gap:4px;align-items:center;max-width:220px">` +
+      `<div class="pwall-local-board-fig">${arrFigureHtml(proof, rec, card)}</div>` +
+      `<div class="pwall-local-board-cap" style="font-size:10.5px;line-height:1.35;color:#c8c8c8;text-align:center">${arrBoardCaptionHtml(rec, card, proof)}</div></div>`;
+  }
+
+  function arrGroupHtml(title, boards) {
+    return `<div class="pwall-local-group" style="flex:1 1 100%;min-width:0;border-top:1px solid #2a2a2a;padding-top:6px;margin-top:6px">` +
+      `<div class="pwall-local-group-title" style="font-weight:600;margin-bottom:4px">${title}</div>` +
+      `<div class="pwall-local-boards" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start">${boards}</div></div>`;
+  }
+
+  function arrLegendHtml() {
+    return `<div class="pwall-local-legend" style="margin-top:6px;font-size:10.5px;line-height:1.45;color:#9aa4ad">` +
+      `空白格=未枚举未知（不当空）；?=已翻开安全格；⚑=已知雷；绿框=目标；黄框=本步推出；蓝虚线=本步假设；红框=冲突。</div>`;
+  }
+
+  function arrEmitCards(proof, state, specs, first, opts) {
+    const writer = opts ? View.createProofWriter({ N: proof.N, clues: proof.clues, target: proof.target }) : null;
+    const out = [];
+    specs.forEach((spec, index) => {
+      const number = first + index;
+      if (opts) {
+        const card = writer.card({
+          number, before: state, conclusions: spec.conclusions || [], reserved: spec.reserved || [],
+          describe(api) {
+            const res = spec.describe(api, 'html');
+            return { title: res.title, text: res.lines };
+          },
+        });
+        const contextFig = spec.context ? arrFigureHtml(proof, spec.context, card) : '';
+        const groups = (spec.groups || []).map(g =>
+          arrGroupHtml(g.titleHtml || g.title, g.boards.map(b => arrBoardHtml(proof, b, card)).join(''))).join('');
+        const body = `<div class="pwall-local-layout" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">` +
+          (contextFig ? `<div class="pwall-local-context" style="flex:0 0 auto">${contextFig}</div>` : '') +
+          `<div class="pwall-local-prose" style="flex:1 1 320px;min-width:0">${card.text}</div></div>` +
+          groups + arrLegendHtml();
+        const html = View.localCardHtml(number, card.title, body, spec.css || '', spec.textStyle || '');
+        out.push(out.length === 0 ? ARR_STYLE + html : html);
+      } else {
+        const api = arrTextApi(proof);
+        const res = spec.describe(api, 'text');
+        const lines = res.lines.slice();
+        for (const g of (spec.groups || [])) {
+          lines.push(g.titleText || arrStripHtml(g.titleHtml || g.title || ''));
+          for (const b of g.boards) lines.push(arrBoardCaptionText(b, api, proof));
+        }
+        if (spec.legendText) lines.push(spec.legendText);
+        out.push({ outcome: arrStripHtml(res.title), text: lines.map(arrStripHtml).join(' ') });
+      }
+    });
+    return out;
+  }
+
+  function arrConflict(proof, state, clue, forcedMines, forcedEmpties) {
+    const ring = E.wallRing(proof.N, proof.N, clue.cell);
+    const knownMines = new Set(ring.filter(c => c >= 0 && state[c] === MINE));
+    const knownSafe = new Set(ring.filter(c => c >= 0 && state[c] === SAFE));
+    const mines = new Set([...knownMines, ...forcedMines].filter(c => ring.includes(c)));
+    const empties = new Set([...knownSafe, ...forcedEmpties].filter(c => ring.includes(c)));
+    for (const c of mines) if (empties.has(c))
+      return { kind: 'contradiction', clue, cells: [c], reasons: [{ kind: 'contradiction', cells: [c] }] };
+    const domain = arrLocalDomain(proof, state, clue);
+    const consistent = domain.masks.some(m => domain.cells.every(c => {
+      const v = (m >> domain.cells.indexOf(c)) & 1;
+      if (forcedMines.has(c) && !v) return false;
+      if (forcedEmpties.has(c) && v) return false;
+      return true;
+    }));
+    if (consistent) return null;
+    const total = E.wallCount(clue.value), need = total - knownMines.size;
+    const forcedUnknown = [...mines].filter(c => !knownMines.has(c));
+    const ringUnknown = ring.filter(c => c >= 0 && state[c] === UNK && !forcedEmpties.has(c) && !forcedMines.has(c));
+    const allowed = arrReadingLengths(clue.value), maxLen = Math.max(...allowed);
+    const allOtherEmpty = forcedUnknown.length === need;
+    const reasons = [];
+    const runs = arrCyclicRuns(ring, c => mines.has(c));
+    for (const run of runs) {
+      if (run.length > maxLen) {
+        reasons.push({ kind: 'too-long', cells: run.slice(), length: run.length });
+        continue;
+      }
+      const i0 = ring.indexOf(run[0]), i1 = ring.indexOf(run[run.length - 1]);
+      const before = ring[(i0 + 7) & 7], after = ring[(i1 + 1) & 7];
+      const closed = c => c < 0 || state[c] === SAFE || forcedEmpties.has(c) ||
+        (allOtherEmpty && state[c] === UNK && !forcedMines.has(c));
+      if (closed(before) && closed(after) && !allowed.includes(run.length))
+        reasons.push({ kind: 'bad-length', cells: run.slice(), length: run.length });
+    }
+    if (forcedUnknown.length > need)
+      reasons.push({ kind: 'too-many', cells: forcedUnknown.slice(), count: forcedUnknown.length, need });
+    if (forcedUnknown.length + ringUnknown.length < need)
+      reasons.push({ kind: 'not-enough-room', cells: ring.filter(c => c >= 0 && state[c] === UNK && forcedEmpties.has(c)),
+        missing: need - forcedUnknown.length });
+    for (const L of [...new Set(allowed)]) {
+      const canBeMine = c => c >= 0 && state[c] !== SAFE && !forcedEmpties.has(c) &&
+        (!allOtherEmpty || mines.has(c));
+      const hasWindow = ring.some((_, i) => Array.from({ length: L }, (_, k) => ring[(i + k) & 7]).every(canBeMine));
+      if (!hasWindow)
+        reasons.push({ kind: 'no-room', cells: ring.filter(c => c >= 0 && state[c] === UNK && forcedEmpties.has(c)), length: L });
+    }
+    if (!reasons.length)
+      reasons.push({ kind: 'mismatch', cells: [...new Set([...forcedMines, ...forcedEmpties])].filter(c => ring.includes(c)) });
+    const order = ['too-long', 'bad-length', 'too-many', 'not-enough-room', 'no-room', 'mismatch'];
+    reasons.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+    const unique = [];
+    for (const r of reasons) if (!unique.some(x => x.kind === r.kind && x.length === r.length && x.count === r.count))
+      unique.push(r);
+    const cells = [...new Set(unique.flatMap(r => r.cells))].filter(c => ring.includes(c));
+    return { kind: unique[0].kind, clue, cells, reasons: unique.slice(0, 2),
+      reading: arrReadingText(clue.value), lengths: allowed, maxLen, total, need };
+  }
+
+  function arrConflictSentence(conflict, name, clueLabel) {
+    const parts = conflict.reasons.map(r => {
+      const cs = [...new Set(r.cells.map(name).filter(Boolean))].join('、') || '相关格';
+      if (r.kind === 'too-long') return `${cs} 连成长 ${r.length} 雷段，超过读数最长 ${conflict.maxLen} 格`;
+      if (r.kind === 'bad-length') return `${cs} 已连成长 ${r.length} 雷段，读数里没有长 ${r.length} 的段`;
+      if (r.kind === 'too-many') return `这里已有 ${r.count} 颗雷，超过还需要的 ${r.need} 颗`;
+      if (r.kind === 'not-enough-room') return `还差 ${r.missing} 颗雷，但其余未定格都为空`;
+      if (r.kind === 'no-room') return `没有连续 ${r.length} 格能放长 ${r.length} 段`;
+      if (r.kind === 'contradiction') return `${cs} 同时被定为雷和空`;
+      return `与读数「${conflict.reading}」不相容`;
+    });
+    return `${clueLabel}：${parts.join('；')}`;
+  }
+
+  function arrBoardRecord(baseState, opts) {
+    return {
+      kind: opts.kind,
+      status: opts.kind === 'excluded' || opts.kind === 'window-excluded' ? 'excluded' : 'kept',
+      label: opts.label || '',
+      state: opts.state || baseState.slice(),
+      crop: opts.crop,
+      localClues: [...opts.localClues],
+      scope: [...(opts.scope || [])],
+      mines: [...(opts.mines || [])].sort((a, b) => a - b),
+      empties: [...(opts.empties || [])].sort((a, b) => a - b),
+      assumedCells: [...(opts.assumedCells || [])],
+      newCells: [...(opts.newCells || [])],
+      badCells: [...(opts.badCells || [])],
+      conflictCells: [...(opts.conflictCells || [])],
+      regionColors: opts.regionColors || null,
+      targetCell: opts.targetCell,
+      conflict: opts.conflict || null,
+      priorConflict: opts.priorConflict || null,
+      caption: opts.caption || null,
+    };
+  }
+
+  function arrClueRuns(proof, state, clue, mines) {
+    const ring = E.wallRing(proof.N, proof.N, clue.cell);
+    const isMine = c => c >= 0 && (state[c] === MINE || mines.has(c));
+    return arrCyclicRuns(ring, c => isMine(c)).map(cells => ({ cells, length: cells.length }));
+  }
+
+  function arrRunsLabel(runs, ctx, clueCell, reading) {
+    if (!runs.length) return '';
+    return ctx.clue(clueCell) + (reading ? '「' + reading + '」' : '') + '的雷段：' +
+      runs.map(run => {
+        const names = run.cells.map(c => ctx.name(c)).filter(Boolean);
+        return names.length ? `${[...new Set(names)].join('–')}（长 ${run.length}）` : `长 ${run.length}`;
+      }).join('、');
+  }
+
+  function arrSingleUpperBoundSpec(proof, state, clue, fact, crop, localClues) {
+    const domain = arrLocalDomain(proof, state, clue);
+    if (!domain.masks.length) return null;
+    const localCrop = arrCropFor(proof, [clue.cell, ...domain.ring.filter(c => c >= 0), ...fact.cells]);
+    if (!localCrop) return null;
+    if (!fact.cells.every(c => domain.cells.includes(c) || state[c] !== UNK)) return null;
+    if (!domain.masks.every(m => arrMaskAllows(fact, domain.cells, m))) return null;
+    const lengths = arrReadingLengths(clue.value), maxLen = Math.max(...lengths);
+    const total = E.wallCount(clue.value);
+    const flags = domain.ring.filter(c => c >= 0 && state[c] === MINE);
+    const need = total - flags.length;
+    const over = [];
+    const choose = (start, picked) => {
+      if (picked.length === fact.hi + 1) { over.push(picked.slice()); return; }
+      for (let i = start; i < fact.cells.length; i++) { picked.push(fact.cells[i]); choose(i + 1, picked); picked.pop(); }
+    };
+    choose(0, []);
+    if (!over.length || over.length > ARR_MAX_BOARDS) return null;
+    const boards = [];
+    for (const pattern of over) {
+      const forced = new Set(pattern);
+      const conflict = arrConflict(proof, state, clue, forced, new Set());
+      if (!conflict) return null;
+      const st = state.slice();
+      for (const c of pattern) st[c] = MINE;
+      const assumed = pattern.filter(c => !conflict.cells.includes(c));
+      boards.push(arrBoardRecord(state, {
+        kind: 'excluded', label: '排除', state: st, crop: localCrop, localClues,
+        scope: pattern, mines: pattern, assumedCells: assumed,
+        badCells: conflict.cells, conflictCells: conflict.cells, targetCell: proof.target.cell,
+        conflict: { clueCell: clue.cell, conflict },
+        caption: ctx => {
+          const clueLabel = ctx.clue(clue.cell) + '「' + arrReadingText(clue.value) + '」';
+          const reason = arrConflictSentence(conflict, ctx.conflictName, clueLabel);
+          const red = [...new Set(conflict.cells.map(c => ctx.conflictName(c)))].join('、');
+          if (ctx.mode === 'html') return `排除：${reason}；红框：${red}`;
+          return `排除：雷 ${pattern.map(c => ctx.conflictName(c)).join('、')}；${reason}；红框：${red}`;
+        },
+      }));
+    }
+    const factPhrase = api => arrFactPhrase(api, fact);
+    const spec = {
+      arrangementKind: 'upper-bound',
+      reserved: [{ cells: fact.cells, color: ARR_GROUP_COLORS.shared }],
+      describe(api, mode) {
+        const lines = [];
+        const clueLabel = arrClueName(api, proof, clue.cell);
+        lines.push(`${clueLabel}：读数里最长雷段是 ${maxLen} 格。`);
+        if (need <= fact.hi) {
+          lines.push(`这条线索周围一共只有 ${total} 颗雷` +
+            (flags.length ? `（其中 ${flags.length} 颗是已知旗）` : '') + '。');
+        } else {
+          lines.push(`这条线索要求${factPhrase(api)}；否则多出的雷会违反读数。`);
+        }
+        if (boards.length === 1) {
+          const b = boards[0], conflict = b.conflict.conflict;
+          lines.push(`小盘红框标出 ${conflict.cells.map(c => api.letter(c)).join('、')}。` +
+            arrConflictSentence(conflict, c => api.letter(c), clueLabel) + '。');
+        } else {
+          lines.push('小盘逐一列出所有超过上限的类别；每张下方写明具体线索、实际雷段/冲突原因与全部红框格。');
+        }
+        lines.push(`所以${factPhrase(api)}。`);
+        if (mode === 'text')
+          lines.push('小盘只列与这条线索和这个上界有关的局部格；空白格是未枚举未知，没有当作空。');
+        return { title: factPhrase(api), lines };
+      },
+      context: {
+        kind: 'context', status: 'context', state, crop: localCrop, localClues: [...localClues],
+        targetCell: proof.target.cell,
+      },
+      groups: [{ title: '排除的类别（红框为冲突格）', titleHtml: '排除的类别（红框为冲突格）', titleText: '排除的类别：', boards }],
+      legendText: '空白格=未枚举未知（不当空）；?=已翻开安全格；⚑=已知雷；绿框=目标；黄框=本步推出；蓝虚线=本步假设；红框=冲突。',
+    };
+    return spec;
+  }
+
+  function arrWindowSpec(proof, state, op, clue, priorFact, priorRef, crop, localClues) {
+    const domain = arrLocalDomain(proof, state, clue);
+    const lengths = arrReadingLengths(clue.value);
+    const maxLen = Math.max(...lengths);
+    // The window card explains a multi-run reading with one strictly longest
+    // run: that long run can be enumerated while the shorter runs stay
+    // unenumerated. Single-run readings keep the existing run-quota cards.
+    if (lengths.length < 2) return null;
+    if (lengths.filter(x => x === maxLen).length !== 1) return null;
+    const total = E.wallCount(clue.value);
+    const ring = domain.ring;
+    const localCrop = arrCropFor(proof, [clue.cell, ...ring.filter(c => c >= 0), ...priorFact.cells]);
+    if (!localCrop) return null;
+    const target = proof.target.cell, targetVal = op.fact.lo;
+    if (!domain.cells.includes(target)) return null;
+    const flagCount = ring.filter(c => c >= 0 && state[c] === MINE).length;
+    const windows = [], seen = new Set();
+    for (let i = 0; i < 8; i++) {
+      if (maxLen === 8 && i > 0) break;
+      const span = Array.from({ length: maxLen }, (_, k) => ring[(i + k) & 7]);
+      if (span.some(c => c < 0 || state[c] === SAFE)) continue;
+      const before = ring[(i + 7) & 7], after = ring[(i + maxLen) & 7];
+      const isMine = (mask, c) => c >= 0 && (state[c] === MINE ||
+        (domain.cells.includes(c) && (mask & (1 << domain.cells.indexOf(c)))));
+      const completions = domain.masks.filter(m => span.every(c => isMine(m, c)) &&
+        (before < 0 || state[before] === SAFE || !isMine(m, before)) &&
+        (after < 0 || state[after] === SAFE || !isMine(m, after)));
+      if (!completions.length) continue;
+      const key = span.slice().sort((a, b) => a - b).join(',');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const keptCompletions = completions.filter(m => arrFactOnClueMask(priorFact, state, domain, m) === true);
+      windows.push({ span, completions, keptCompletions, kept: keptCompletions.length > 0 });
+    }
+    if (!windows.length || windows.length > ARR_MAX_BOARDS) return null;
+    if (!windows.some(w => w.kept)) return null;
+    for (const w of windows) if (w.kept) for (const m of w.keptCompletions) {
+      const v = (m >> domain.cells.indexOf(target)) & 1;
+      if (v !== targetVal) return null;
+    }
+    // Direct prior-fact conflict for excluded windows.
+    for (const w of windows) {
+      if (w.kept) continue;
+      const spanSet = new Set(w.span);
+      const forcedInFact = priorFact.cells.filter(c => spanSet.has(c) || state[c] === MINE);
+      if (priorFact.kind === 'count' && forcedInFact.length > priorFact.hi)
+        w.priorConflict = { ref: priorRef, fact: priorFact, cells: forcedInFact,
+          count: forcedInFact.length, hi: priorFact.hi };
+      else return null;
+    }
+    const groupColor = ARR_GROUP_COLORS.shared;
+    const priorCells = new Set(priorFact.cells);
+    const keptBoards = [], excludedBoards = [];
+    const makeWindow = (w, index, kept) => {
+      const span = w.span, spanSet = new Set(span);
+      const st = state.slice();
+      for (const c of span) if (st[c] !== MINE) st[c] = MINE;
+      const colors = new Map();
+      const windowColor = kept ? ARR_GROUP_COLORS.other : ARR_GROUP_COLORS.excluded;
+      for (const c of span) if (!priorCells.has(c) && c !== target) colors.set(c, windowColor);
+      let assumed, newCells = [], empties = [], mines = span.slice();
+      let note = null;
+      if (kept) {
+        const inSpan = spanSet.has(target);
+        const forcedCount = new Set([...ring.filter(c => c >= 0 && state[c] === MINE), ...span]).size;
+        if (inSpan) {
+          newCells = [target];
+          assumed = span.filter(c => c !== target && state[c] === UNK);
+          note = 'target-in-window';
+        } else if (targetVal === 0) {
+          st[target] = SAFE;
+          newCells = [target];
+          empties = [target];
+          assumed = span.filter(c => state[c] === UNK);
+          note = forcedCount === total ? 'target-empty-full' : 'target-empty-all';
+        } else {
+          st[target] = MINE;
+          newCells = [target];
+          mines = [...new Set([...mines, target])];
+          assumed = span.filter(c => state[c] === UNK);
+          note = 'target-forced-mine';
+        }
+      } else {
+        assumed = span.filter(c => state[c] === UNK && !w.priorConflict.cells.includes(c) && c !== target);
+      }
+      const rec = arrBoardRecord(state, {
+        kind: kept ? 'window-kept' : 'window-excluded',
+        label: (kept ? '保留窗口 ' : '排除窗口 ') + (index + 1),
+        state: st, crop: localCrop, localClues, scope: span, mines, empties,
+        assumedCells: assumed, newCells,
+        badCells: kept ? [] : w.priorConflict.cells,
+        conflictCells: kept ? [] : w.priorConflict.cells,
+        regionColors: colors, targetCell: target,
+        priorConflict: kept ? null : w.priorConflict,
+        caption: ctx => {
+          const spanNames = [...new Set(span.map(c => ctx.name(c)).filter(Boolean))].join('、');
+          if (kept) {
+            const tn = ctx.name(target) || (ctx.mode === 'text' ? ctx.api.letter(target) : '目标');
+            if (note === 'target-in-window') return `保留：长段占 ${spanNames}；目标 ${tn} 在长段内，必为雷`;
+            if (note === 'target-empty-full') return `保留：长段占 ${spanNames}；长段和已知旗已占满读数 ${total} 颗雷，目标 ${tn} 必为空`;
+            if (note === 'target-empty-all') return `保留：长段占 ${spanNames}；这一窗口的全部补法里目标 ${tn} 都为空`;
+            return `保留：长段占 ${spanNames}；目标 ${tn} 在全部补法里都是雷`;
+          }
+          const group = ctx.mode === 'html' ? View.regionToken(groupColor)
+            : priorFact.cells.map(c => ctx.name(c)).join('、');
+          const conflictNames = [...new Set(w.priorConflict.cells.map(c => ctx.conflictName(c)))].join('、');
+          const factPhrase = priorFact.lo === 0 && priorFact.hi === 0
+            ? `${group}均为空`
+            : priorFact.lo === priorFact.hi
+              ? `${group}中恰有 ${priorFact.lo} 颗雷`
+              : `${group}至多有 ${priorFact.hi} 颗雷`;
+          return `排除：长段占 ${spanNames}；结论 ${w.priorConflict.ref} 说${factPhrase}，这里红框 ${conflictNames} ` +
+            `${w.priorConflict.count === 1 ? '是雷' : '都是雷'}（${w.priorConflict.count} 颗），超过上限`;
+        },
+      });
+      return rec;
+    };
+    windows.forEach((w, i) => (w.kept ? keptBoards : excludedBoards).push(makeWindow(w, i, w.kept)));
+    if (!keptBoards.length) return null;
+    const kept = windows.filter(w => w.kept).length, excluded = windows.length - kept;
+    const fullReason = windows.some(w => w.kept && !w.span.includes(target) && targetVal === 0 &&
+      new Set([...ring.filter(c => c >= 0 && state[c] === MINE), ...w.span]).size === total);
+    const spec = {
+      arrangementKind: 'window',
+      reserved: [{ cells: priorFact.cells, color: groupColor }],
+      conclusions: [{ cell: target, val: targetVal }],
+      describe(api, mode) {
+        const lines = [];
+        const clueLabel = arrClueName(api, proof, clue.cell);
+        const targetName = api.cell(target);
+        lines.push(`${clueLabel}只有一段长 ${maxLen} 的雷；长 ${maxLen} 段只能占它在环上的连续 ${maxLen} 格窗口之一` +
+          `（共 ${windows.length} 个，下面逐一列出）。`);
+        lines.push(`前面结论 ${priorRef} 说${arrFactPhrase(api, priorFact)}。`);
+        if (excluded) {
+          const conflictCells = [...new Set(excludedBoards.flatMap(b => b.conflictCells))];
+          lines.push(`其中 ${excluded} 个窗口让${api.group(priorFact.cells)}中的雷数超过上限` +
+            `（红框格：${conflictCells.map(c => api.letter(c)).join('、')}），排除。`);
+        }
+        const targetLetter = api.letter(target);
+        if (targetVal === 1)
+          lines.push(`其余 ${kept} 个窗口都${keptBoards.every(b => b.mines.includes(target)) ? '经过' : '在全部补法里都推出'}目标 ${targetLetter}，所以 ${targetLetter} 必为雷。`);
+        else
+          lines.push(`其余 ${kept} 个窗口都不含目标 ${targetLetter}，而且在这些窗口的全部补法里 ${targetLetter} 都是空` +
+            (fullReason ? `（长段和已知旗已占满读数 ${total} 颗雷）` : '') + `，所以 ${targetLetter} 必为空。`);
+        lines.push(`小盘只固定长 ${maxLen} 段的窗口；窗口外的未知格仍是未知（空白），没有当作空。`);
+        return { title: `${targetName} 必为${valText(targetVal)}`, lines };
+      },
+      context: {
+        kind: 'context', status: 'context', state, crop: localCrop, localClues: [...localClues],
+        targetCell: target,
+      },
+      groups: [
+        { title: `保留的窗口（青区=长 ${maxLen} 段）`, titleHtml: `保留的窗口（${View.regionToken('mint')}=长 ${maxLen} 段）`,
+          titleText: `保留的窗口：`, boards: keptBoards },
+        ...(excludedBoards.length ? [{ title: `排除的窗口（粉区=长 ${maxLen} 段，红框=冲突格）`,
+          titleHtml: `排除的窗口（${View.regionToken('rose')}=长 ${maxLen} 段，红框=冲突格）`,
+          titleText: `排除的窗口：`, boards: excludedBoards }] : []),
+      ],
+      legendText: `空白格=未枚举未知（不当空）；?=已翻开安全格；⚑=已知雷；绿框=目标；青区=保留窗口长段；粉区=排除窗口长段；黄框=本步推出；蓝虚线=本步假设；红框=冲突。`,
+    };
+    return spec;
+  }
+
+  function arrArcSpec(proof, state, clue, reasonFact, crop, localClues) {
+    if (!reasonFact || reasonFact.kind !== 'count' || reasonFact.lo <= 0) return null;
+    const domain = arrLocalDomain(proof, state, clue);
+    const ring = domain.ring;
+    const localCrop = arrCropFor(proof, [clue.cell, ...ring.filter(c => c >= 0), ...reasonFact.cells]);
+    if (!localCrop) return null;
+    const lengths = arrReadingLengths(clue.value), maxLen = Math.max(...lengths);
+    const total = E.wallCount(clue.value);
+    const G = reasonFact.cells.slice().sort((a, b) => a - b);
+    if (!G.length || !G.every(c => domain.cells.includes(c))) return null;
+    if (G.length !== maxLen + 1) return null;
+    const idx = G.map(c => ring.indexOf(c));
+    if (idx.some(i => i < 0)) return null;
+    const sorted = idx.slice().sort((a, b) => a - b);
+    let contiguous = true;
+    for (let i = 1; i < sorted.length; i++) if (sorted[i] !== sorted[i - 1] + 1) contiguous = false;
+    if (!contiguous && !(sorted[0] === 0 && sorted[sorted.length - 1] === 7 && sorted.length === 8)) return null;
+    // The complementary arc must also have exactly maxLen+1 positions so
+    // that "all of it is mines" is one run of maxLen+1, which is impossible.
+    const H = ring.filter(c => c >= 0 && !G.includes(c));
+    if (H.length !== maxLen + 1) return null;
+    if (H.some(c => state[c] === SAFE)) return null;
+    const bound = total - maxLen;
+    if (bound <= 0 || reasonFact.lo > bound) return null;
+    if (!domain.masks.every(m => arrPop(arrProject(domain.cells, m, G)) >= bound)) return null;
+    const boards = [];
+    for (const [label, arc] of [['橙区', G], ['青区', H]]) {
+      const forced = new Set(arc);
+      const conflict = arrConflict(proof, state, clue, forced, new Set());
+      if (!conflict) return null;
+      const st = state.slice();
+      for (const c of arc) if (st[c] !== MINE) st[c] = MINE;
+      boards.push(arrBoardRecord(state, {
+        kind: 'excluded', label: '假设' + label + '全为雷', state: st, crop: localCrop, localClues,
+        scope: arc, mines: arc,
+        assumedCells: arc.filter(c => state[c] === UNK && !conflict.cells.includes(c)),
+        badCells: conflict.cells, conflictCells: conflict.cells,
+        targetCell: proof.target.cell,
+        conflict: { clueCell: clue.cell, conflict },
+        caption: ctx => {
+          const arcNames = [...new Set(arc.map(c => ctx.name(c)).filter(Boolean))].join('、');
+          const reason = arrConflictSentence(conflict, ctx.conflictName,
+            ctx.clue(clue.cell) + '「' + arrReadingText(clue.value) + '」');
+          const red = [...new Set(conflict.cells.map(c => ctx.conflictName(c)))].join('、');
+          if (ctx.mode === 'html')
+            return `假设${label}这 ${arc.length} 格全为雷 → ${reason}；红框：${red}`;
+          return `假设${arcNames}这 ${arc.length} 格全为雷 → ${reason}；红框：${red}`;
+        },
+      }));
+    }
+    const spec = {
+      arrangementKind: 'arc',
+      reserved: [
+        { cells: G, color: ARR_GROUP_COLORS.lower },
+        { cells: H, color: ARR_GROUP_COLORS.other },
+      ],
+      describe(api, mode) {
+        const lines = [];
+        const clueLabel = arrClueName(api, proof, clue.cell);
+        const gName = api.group(G), hName = api.group(H);
+        lines.push(`${clueLabel}的最长雷段是 ${maxLen} 格。${gName}和${hName}都是环上连续 ${maxLen + 1} 格；` +
+          `任意一组全为雷都会连成长 ${maxLen + 1} 雷段，超过最长 ${maxLen} 格，所以每组至多有 ${maxLen} 颗雷。`);
+        lines.push(`这条线索一共 ${total} 颗雷；${hName}至多只能放 ${maxLen} 颗，所以${gName}至少还有 ${bound} 颗雷。`);
+        lines.push(`小盘红框标出两组各自全为雷时的冲突；空白格是未枚举未知，没有当作空。`);
+        return { title: `${gName}中至少有 ${bound} 颗雷`, lines };
+      },
+      context: {
+        kind: 'context', status: 'context', state, crop: localCrop, localClues: [...localClues],
+        targetCell: proof.target.cell,
+      },
+      groups: [{ title: '排除：整组全为雷的冲突（红框为冲突格）',
+        titleHtml: `排除：${View.regionToken('orange')}或${View.regionToken('mint')}整组全为雷的冲突（红框为冲突格）`,
+        titleText: '排除：整组全为雷的冲突：', boards }],
+      legendText: `空白格=未枚举未知（不当空）；?=已翻开安全格；⚑=已知雷；橙区/青区=环上两段连续 ${maxLen + 1} 格；红框=冲突；绿框=目标。`,
+    };
+    return { spec, fact: { cells: G, lo: bound, hi: G.length } };
+  }
+
+  function arrPairSpec(proof, state, op1, priorFact, priorRef, arcFact, arcRef, usedClues, crop) {
+    if (!priorFact || priorFact.kind !== 'count' || priorFact.lo !== 0) return null;
+    if (!arcFact || arcFact.lo <= 0) return null;
+    const G0 = priorFact.cells.slice().sort((a, b) => a - b);
+    const G = arcFact.cells.slice().sort((a, b) => a - b);
+    if (!G0.every(c => G.includes(c))) return null;
+    const G2 = G.filter(c => !G0.includes(c)).sort((a, b) => a - b);
+    if (G2.length < 2) return null;
+    const bound = arcFact.lo - priorFact.hi;
+    if (bound <= 0) return null;
+    const clues = op1.clues.map(id => proof.clues.find(c => c.cell === id)).filter(Boolean);
+    if (!clues.length) return null;
+    const doms = clues.map(c => arrLocalDomain(proof, state, c));
+    let joint = doms[0];
+    for (let i = 1; i < doms.length; i++) joint = arrJoin(joint, doms[i]);
+    const kept = joint.masks.filter(m => arrMaskAllows(priorFact, joint.cells, m));
+    if (!kept.length || !kept.every(m => arrMaskAllows(op1.fact, joint.cells, m))) return null;
+    if (!kept.every(m => arrPop(arrProject(joint.cells, m, G2)) >= bound)) return null;
+    const cropCells = [...G0, ...G2];
+    for (const cell of usedClues) {
+      const clue = proof.clues.find(c => c.cell === cell);
+      if (clue) cropCells.push(cell, ...E.wallRing(proof.N, proof.N, cell).filter(c => c >= 0));
+    }
+    const localCrop = arrCropFor(proof, cropCells);
+    if (!localCrop) return null;
+    const spec = {
+      arrangementKind: 'pair',
+      reserved: [
+        { cells: G0, color: ARR_GROUP_COLORS.shared },
+        { cells: G2, color: ARR_GROUP_COLORS.lower },
+      ],
+      describe(api) {
+        const g0 = api.group(G0), g2 = api.group(G2);
+        const lines = [
+          `前面结论 ${priorRef} 说${arrFactPhrase(api, priorFact)}。`,
+          `前面结论 ${arcRef} 说${g0}和${g2}合起来至少有 ${arcFact.lo} 颗雷。`,
+          `${g0}至多占 ${priorFact.hi} 颗，所以${g2}至少还有 ${bound} 颗雷。`,
+        ];
+        return { title: `${g2}中至少有 ${bound} 颗雷`, lines };
+      },
+      context: {
+        kind: 'context', status: 'context', state, crop: localCrop,
+        localClues: [...new Set(usedClues)], targetCell: proof.target.cell,
+      },
+      groups: [],
+      legendText: `空白格=未枚举未知（不当空）；?=已翻开安全格；⚑=已知雷；${View.regionToken('blue')}=上界格组；${View.regionToken('orange')}=还要雷的格组；绿框=目标。`,
+    };
+    return { spec, fact: { cells: G2, lo: bound, hi: G2.length } };
+  }
+
+  function arrImplicationSpec(proof, state, clue, excludeFact, crop, localClues) {
+    if (!excludeFact || excludeFact.kind !== 'exclude' || excludeFact.cells.length !== 2) return null;
+    if (excludeFact.mask !== 1 && excludeFact.mask !== 2) return null;
+    const [a, b] = excludeFact.cells;
+    const P = excludeFact.mask === 1 ? a : b;
+    const Q = excludeFact.mask === 1 ? b : a;
+    const domain = arrLocalDomain(proof, state, clue);
+    const localCrop = arrCropFor(proof, [clue.cell, ...domain.ring.filter(c => c >= 0), ...excludeFact.cells]);
+    if (!localCrop) return null;
+    if (!domain.cells.includes(P) || !domain.cells.includes(Q)) return null;
+    const premise = domain.masks.filter(m => (m >> domain.cells.indexOf(P)) & 1);
+    if (!premise.length || premise.length > ARR_MAX_PREMISE) return null;
+    if (!premise.every(m => (m >> domain.cells.indexOf(Q)) & 1)) return null;
+    const boards = premise.map((mask, index) => {
+      const mines = new Set(domain.cells.filter((_, i) => (mask >> i) & 1));
+      const st = arrState(state, { mines: [...mines], empties: domain.cells.filter(c => !mines.has(c)) });
+      const knownFlags = domain.ring.filter(c => c >= 0 && state[c] === MINE).sort((a, b) => a - b);
+      return arrBoardRecord(state, {
+        kind: 'implication-kept', label: `摆法 ${index + 1}`, state: st, crop: localCrop, localClues,
+        scope: domain.cells, mines: [...mines], empties: domain.cells.filter(c => !mines.has(c)),
+        assumedCells: [P], newCells: [Q], targetCell: proof.target.cell,
+        caption: ctx => {
+          const p = ctx.name(P) || '前提格', q = ctx.name(Q) || '结论格';
+          if (ctx.mode === 'html')
+            return `假设 ${p} 是雷：这一摆法中 ${q} 也是雷`;
+          return `假设 ${p} 是雷：雷 ${[...mines].sort((x, y) => x - y).map(c => ctx.name(c)).join('、')}；` +
+            `空 ${domain.cells.filter(c => !mines.has(c)).map(c => ctx.name(c)).join('、')}` +
+            (knownFlags.length ? `；已知旗 ${knownFlags.map(c => ctx.name(c)).join('、')}` : '') +
+            `；${q} 也是雷`;
+        },
+      });
+    });
+    const spec = {
+      arrangementKind: 'implication',
+      describe(api, mode) {
+        const p = api.letter(P), q = api.letter(Q);
+        const clueLabel = arrClueName(api, proof, clue.cell);
+        const lines = [
+          `${clueLabel}的局部摆法里，把 ${p} 设为雷后共有 ${premise.length} 种可行摆法（小盘全部列出）；每一种里 ${q} 都是雷。`,
+          `所以若 ${p} 是雷，${q} 也是雷。这里只列 ${p} 为雷这一类，共 ${premise.length} 种，全部列出。`,
+        ];
+        return { title: `若 ${p} 是雷，${q} 也是雷`, lines };
+      },
+      context: {
+        kind: 'context', status: 'context', state, crop: localCrop, localClues: [...localClues],
+        targetCell: proof.target.cell,
+      },
+      groups: [{ title: `若前提格是雷时的全部局部摆法（共 ${premise.length} 种）`,
+        titleHtml: `若前提格是雷时的全部局部摆法（共 ${premise.length} 种）`,
+        titleText: '若前提格是雷时的全部局部摆法：', boards }],
+      legendText: '空白格=未枚举未知（不当空）；?=已翻开安全格；⚑=已知雷；绿框=目标；黄框=本步推出；蓝虚线=本步假设；红框=冲突。',
+    };
+    return { spec, premise: P, conclusion: Q, count: premise.length };
+  }
+
+  function arrFinalTargetSpec(proof, state, op1, pairFact, pairRef, imp, impRef, reservedGroups, crop, localClues) {
+    const target = proof.target.cell;
+    if (!imp || imp.conclusion !== target || imp.premise === target) return null;
+    if (!pairFact || pairFact.cells.length !== 2 || !pairFact.cells.includes(imp.premise) ||
+        !pairFact.cells.includes(target)) return null;
+    if (op1.fact.cells[0] !== target || op1.fact.lo !== 1 || op1.fact.hi !== 1) return null;
+    const st = arrState(state, { mines: [target] });
+    const P = imp.premise, Q = imp.conclusion;
+    const cropCells = [target, ...pairFact.cells];
+    for (const cell of localClues) {
+      const clue = proof.clues.find(c => c.cell === cell);
+      if (clue) cropCells.push(cell, ...E.wallRing(proof.N, proof.N, cell).filter(c => c >= 0));
+    }
+    const localCrop = arrCropFor(proof, cropCells);
+    if (!localCrop) return null;
+    const spec = {
+      arrangementKind: 'final-target',
+      reserved: reservedGroups || [],
+      conclusions: [{ cell: target, val: 1 }],
+      describe(api) {
+        const p = api.letter(P), q = api.letter(Q);
+        const lines = [
+          `前面结论 ${pairRef} 说 ${p}、${q} 中至少有 1 颗雷；前面结论 ${impRef} 说 ${p} 是雷时 ${q} 也是雷。`,
+          `若 ${p} 是雷，${q} 是雷；若 ${p} 为空，${p}、${q} 中至少一颗雷就只能是 ${q}。两种可能都推出 ${q} 是雷，所以 ${q} 必为雷。`,
+        ];
+        return { title: `${api.cell(target)} 必为雷`, lines };
+      },
+      context: {
+        kind: 'context', status: 'context', state: st, crop: localCrop, localClues: [...localClues],
+        targetCell: target, newCells: [target],
+      },
+      groups: [],
+      legendText: '空白格=未枚举未知（不当空）；?=已翻开安全格；⚑=已知雷；绿框=目标；黄框=本步推出。',
+    };
+    return spec;
+  }
+
+  function arrBranchMismatch(sharedCells, xmask, xdom, ymasks, ydom) {
+    const bit = (dom, m, c) => dom.cells.includes(c) ? ((m >> dom.cells.indexOf(c)) & 1) : 0;
+    const xBits = sharedCells.map(c => bit(xdom, xmask, c));
+    const yBits = ymasks.map(m => sharedCells.map(c => bit(ydom, m, c)));
+    if (yBits.some(b => b.every((v, i) => v === xBits[i]))) return null;
+    const constant = [];
+    for (let i = 0; i < sharedCells.length; i++) {
+      const vals = new Set(yBits.map(b => b[i]));
+      if (vals.size === 1 && yBits[0][i] !== xBits[i])
+        constant.push({ cell: sharedCells[i], yVal: yBits[0][i], xVal: xBits[i] });
+    }
+    if (constant.length) return { kind: 'constant', cells: constant };
+    const varying = sharedCells.filter((_, i) => new Set(yBits.map(b => b[i])).size > 1);
+    const vIdx = varying.map(c => sharedCells.indexOf(c));
+    const yCounts = yBits.map(b => vIdx.reduce((s, i) => s + b[i], 0));
+    const xCount = vIdx.reduce((s, i) => s + xBits[i], 0);
+    if (varying.length && new Set(yCounts).size === 1 && yCounts[0] !== xCount)
+      return { kind: 'count', cells: varying, yCount: yCounts[0], xCount };
+    if (varying.length && varying.length <= 3) {
+      const patterns = [...new Set(yBits.map(b => vIdx.map(i => b[i]).join('')))];
+      return { kind: 'patterns', cells: varying, yPatterns: patterns,
+        xPattern: vIdx.map(i => xBits[i]).join('') };
+    }
+    return { kind: 'mismatch', cells: sharedCells };
+  }
+
+  function arrMismatchText(m, ctx, yLabel) {
+    if (m.kind === 'constant')
+      return `${yLabel}在这一支的摆法要求 ` + m.cells.map(d =>
+        `${ctx.name(d.cell) || '该格'} ${d.yVal ? '为雷' : '为空'}，这里${d.xVal ? '是雷' : '是空'}`).join('；');
+    if (m.kind === 'count') {
+      const cells = m.cells.map(c => ctx.name(c)).filter(Boolean).join('、') || '这组格';
+      return `${yLabel}在这一支的摆法里，${cells}中总是恰有 ${m.yCount} 颗雷；这里却有 ${m.xCount} 颗`;
+    }
+    if (m.kind === 'patterns') {
+      const cells = m.cells.map(c => ctx.name(c)).join('、');
+      const allowed = m.yPatterns.map(p => {
+        const mines = m.cells.filter((_, i) => p[i] === '1').map(c => ctx.name(c));
+        return mines.length ? mines.join('+') : '都空';
+      }).join(' 或 ');
+      const xm = m.cells.filter((_, i) => m.xPattern[i] === '1').map(c => ctx.name(c));
+      return `${yLabel}在这一支的摆法里，${cells}的雷位只能是 ${allowed}；这里却是 ${xm.length ? xm.join('+') : '都空'}`;
+    }
+    return `与${yLabel}在这一支的摆法不一致`;
+  }
+
+  function arrSharedBranchSpecs(proof, state, op0, op1, first, crop, localClues) {
+    const clues = op0.clues.map(id => proof.clues.find(c => c.cell === id));
+    if (clues.length !== 2 || clues.some(c => !c)) return null;
+    const fact = op0.fact;
+    let info = null;
+    for (const R of clues) {
+      const O = clues.find(c => c !== R);
+      const domR = arrLocalDomain(proof, state, R);
+      const domO = arrLocalDomain(proof, state, O);
+      const lengths = arrReadingLengths(R.value);
+      const flagRuns = arrCyclicRuns(domR.ring, c => state[c] === MINE);
+      for (const block of flagRuns) {
+        const L = block.length;
+        if (!L || lengths.includes(L)) continue;
+        const longer = lengths.filter(x => x >= L).sort((a, b) => a - b);
+        if (longer.length !== 1 || longer[0] !== L + 1) continue;
+        const T = longer[0];
+        const i0 = domR.ring.indexOf(block[0]), i1 = domR.ring.indexOf(block[block.length - 1]);
+        const ends = [domR.ring[(i0 + 7) & 7], domR.ring[(i1 + 1) & 7]];
+        if (ends.some(c => c < 0 || state[c] !== UNK)) continue;
+        const [e0, e1] = ends;
+        if (!domR.cells.includes(e0) || !domR.cells.includes(e1)) continue;
+        const patterns = new Set(domR.masks.map(m =>
+          `${(m >> domR.cells.indexOf(e0)) & 1}${(m >> domR.cells.indexOf(e1)) & 1}`));
+        if (patterns.size !== 2 || !patterns.has('10') || !patterns.has('01')) continue;
+        const oRing = E.wallRing(proof.N, proof.N, O.cell);
+        const shared = ends.filter(e => oRing.includes(e));
+        if (!shared.length) continue;
+        const factSet = new Set(fact.cells);
+        const targetRing = E.wallRing(proof.N, proof.N, proof.target.cell);
+        shared.sort((a, b) => {
+          const score = e => (factSet.has(e) ? 2 : 0) + (targetRing.includes(e) ? 1 : 0);
+          return score(b) - score(a) || a - b;
+        });
+        const e = shared[0], eOther = ends.find(x => x !== e);
+        info = { R, O, domR, domO, block, L, T, e, eOther, lengths };
+        break;
+      }
+      if (info) break;
+    }
+    if (!info) return null;
+    const { R, O, domR, domO, block, L, T, e, eOther } = info;
+    const branchCrop = arrCropFor(proof, [
+      R.cell, O.cell,
+      ...E.wallRing(proof.N, proof.N, R.cell).filter(c => c >= 0),
+      ...E.wallRing(proof.N, proof.N, O.cell).filter(c => c >= 0),
+    ]);
+    if (!branchCrop) return null;
+    if (op1.clues.length !== 1 || op1.clues[0] !== O.cell) return null;
+    const target = proof.target.cell, targetVal = op1.fact.lo;
+    if (!E.wallRing(proof.N, proof.N, O.cell).includes(target)) return null;
+    const sharedCells = domR.cells.filter(c => domO.cells.includes(c)).sort((a, b) => a - b);
+    if (!sharedCells.includes(e)) return null;
+    const knownFlags = [...new Set([
+      ...E.wallRing(proof.N, proof.N, R.cell),
+      ...E.wallRing(proof.N, proof.N, O.cell),
+    ].filter(c => c >= 0 && state[c] === MINE))].sort((a, b) => a - b);
+    const key = (dom, m) => sharedCells.map(c => (m >> dom.cells.indexOf(c)) & 1).join('');
+    const branches = [];
+    for (const val of [1, 0]) {
+      const Rmasks = domR.masks.filter(m => ((m >> domR.cells.indexOf(e)) & 1) === val);
+      if (!Rmasks.length || Rmasks.some(m => ((m >> domR.cells.indexOf(eOther)) & 1) === val)) return null;
+      const Omasks = domO.masks.filter(m => {
+        if (domO.cells.includes(e) && ((m >> domO.cells.indexOf(e)) & 1) !== val) return false;
+        if (domO.cells.includes(eOther) && ((m >> domO.cells.indexOf(eOther)) & 1) !== 1 - val) return false;
+        return true;
+      });
+      if (!Omasks.length) return null;
+      const joint = arrJoin({ cells: domR.cells, masks: Rmasks }, { cells: domO.cells, masks: Omasks });
+      const keptJoint = joint.masks.filter(m => arrMaskAllows(fact, joint.cells, m));
+      if (!keptJoint.length) return null;
+      const Rkeys = new Set(Rmasks.map(m => key(domR, m)));
+      const Okeys = new Set(Omasks.map(m => key(domO, m)));
+      const keptValues = keptJoint.map(m => joint.cells.includes(target)
+        ? ((m >> joint.cells.indexOf(target)) & 1)
+        : (state[target] === MINE ? 1 : state[target] === SAFE ? 0 : null));
+      if (keptValues.some(v => v !== targetVal)) return null;
+      const sharedCounts = keptJoint.map(m => fact.cells.reduce((s, c) => s +
+        (joint.cells.includes(c) ? ((m >> joint.cells.indexOf(c)) & 1) : (state[c] === MINE ? 1 : 0)), 0));
+      if (sharedCounts.some(n => n > fact.hi)) return null;
+      branches.push({ val, Rmasks, Omasks, joint, keptJoint, Rkeys, Okeys, sharedCounts });
+    }
+    const specs = [];
+    const branchSummaries = [];
+    for (const br of branches) {
+      const val = br.val;
+      const assumed = val === 1 ? e : eOther;
+      const longRun = [...block, assumed];
+      const multiKept = br.keptJoint.length > 1;
+      // A cell is a derived fact of this branch only when every kept joint
+      // arrangement gives it the same value. Cells that vary between kept
+      // arrangements are this board's feasible choice, not a derived fact.
+      const jointConstant = new Map();
+      for (const c of br.joint.cells) {
+        const vals = new Set(br.keptJoint.map(m => (m >> br.joint.cells.indexOf(c)) & 1));
+        if (vals.size === 1) jointConstant.set(c, [...vals][0]);
+      }
+      const keptRecords = br.keptJoint.map((m, idx) => {
+        const mines = new Set(br.joint.cells.filter((_, i) => (m >> i) & 1));
+        const st = arrState(state, {
+          mines: [...mines], empties: br.joint.cells.filter(c => !mines.has(c)),
+        });
+        const runsR = arrClueRuns(proof, st, R, mines);
+        const runsO = arrClueRuns(proof, st, O, mines);
+        const targetHere = br.joint.cells.includes(target) ? ((m >> br.joint.cells.indexOf(target)) & 1) : targetVal;
+        if (st[target] === UNK && (targetHere === 0 || targetHere === 1))
+          st[target] = targetHere ? MINE : SAFE;
+        const newCells = [], assumedCells = [e];
+        for (const c of br.joint.cells) {
+          if (c === e || state[c] !== UNK) continue;
+          if (jointConstant.has(c)) newCells.push(c);
+          else assumedCells.push(c);
+        }
+        if (target !== e && state[target] === UNK && (targetHere === 0 || targetHere === 1) &&
+            !newCells.includes(target)) newCells.push(target);
+        const rec = arrBoardRecord(state, {
+          kind: 'kept', label: `保留摆法 ${idx + 1}`, state: st, crop: branchCrop, localClues,
+          scope: br.joint.cells, mines: [...mines],
+          empties: br.joint.cells.filter(c => !mines.has(c)),
+          assumedCells, newCells,
+          targetCell: target,
+          caption: ctx => ctx.mode === 'html'
+            ? `保留摆法 ${idx + 1}（黄框=${multiKept ? '各摆法共同推出' : '推出'}，蓝虚线=${multiKept ? '假设/本图取法' : '假设'}）`
+            : `保留摆法 ${idx + 1}${multiKept ? '（本图取法）' : ''}`,
+        });
+        rec.detail = ctx => {
+            const rr = arrRunsLabel(runsR, ctx, R.cell, arrReadingText(R.value));
+            const ro = arrRunsLabel(runsO, ctx, O.cell, arrReadingText(O.value));
+            const tn = ctx.name(target) || (ctx.mode === 'text' ? ctx.api.letter(target) : '目标');
+            if (ctx.mode === 'html')
+              return `保留：${rr}；${ro}；目标 ${tn} 为${valText(targetHere)}`;
+            return `保留：雷 ${[...mines].sort((a, b) => a - b).map(c => ctx.name(c)).join('、')}；` +
+              `空 ${br.joint.cells.filter(c => !mines.has(c)).map(c => ctx.name(c)).join('、')}；` +
+              (knownFlags.length ? `已知旗 ${knownFlags.map(c => ctx.name(c)).join('、')}；` : '') +
+              `${rr}；${ro}；目标 ${tn} 为${valText(targetHere)}`;
+          };
+        return rec;
+      });
+      const sideO = br.Omasks.length >= br.Rmasks.length;
+      const xSide = sideO ? 'O' : 'R', ySide = sideO ? 'R' : 'O';
+      const xClue = xSide === 'O' ? O : R, yClue = ySide === 'O' ? O : R;
+      const xDom = xSide === 'O' ? domO : domR, yDom = ySide === 'O' ? domO : domR;
+      const xMasks = xSide === 'O' ? br.Omasks : br.Rmasks;
+      const yMasks = ySide === 'O' ? br.Omasks : br.Rmasks;
+      const xKeptKeys = ySide === 'O' ? br.Okeys : br.Rkeys;
+      const otherKeptKeys = xSide === 'O' ? br.Okeys : br.Rkeys;
+      const yConstants = new Map();
+      for (const c of yDom.cells) {
+        const vals = new Set(yMasks.map(m => (m >> yDom.cells.indexOf(c)) & 1));
+        if (vals.size === 1) yConstants.set(c, [...vals][0]);
+      }
+      const xConstants = new Map();
+      for (const c of xDom.cells) {
+        const vals = new Set(xMasks.map(m => (m >> xDom.cells.indexOf(c)) & 1));
+        if (vals.size === 1) xConstants.set(c, [...vals][0]);
+      }
+      const excludedRecords = [];
+      const buildExcluded = (sideDom, sideMask, otherDom, otherMasks, otherConstants, otherClue, label) => {
+        const mismatch = arrBranchMismatch(sharedCells, sideMask, sideDom, otherMasks, otherDom);
+        if (!mismatch) return null;
+        const st = state.slice();
+        for (const c of sideDom.cells)
+          st[c] = (sideMask >> sideDom.cells.indexOf(c)) & 1 ? MINE : SAFE;
+        const derived = [];
+        for (const [c, v] of otherConstants) {
+          if (sideDom.cells.includes(c)) continue;
+          if (st[c] === UNK) { st[c] = v ? MINE : SAFE; derived.push(c); }
+        }
+        const conflictCells = mismatch.kind === 'constant' ? mismatch.cells.map(d => d.cell)
+          : mismatch.cells.slice();
+        const assumedCells = [e].filter(c => st[c] !== UNK && !conflictCells.includes(c));
+        const rec = arrBoardRecord(state, {
+          kind: 'excluded', label, state: st, crop: branchCrop, localClues,
+          scope: sideDom.cells, mines: sideDom.cells.filter((_, i) => (sideMask >> i) & 1),
+          empties: sideDom.cells.filter((_, i) => !((sideMask >> i) & 1)),
+          assumedCells, newCells: derived,
+          badCells: conflictCells, conflictCells, targetCell: target,
+          caption: ctx => {
+            const otherLabel = ctx.clue(otherClue.cell) + '「' + arrReadingText(otherClue.value) + '」';
+            const reason = arrMismatchText(mismatch, { ...ctx, name: ctx.conflictName }, otherLabel);
+            const red = [...new Set(conflictCells.map(c => ctx.conflictName(c)))].join('、');
+            if (ctx.mode === 'html') return `${label}：${reason}；红框：${red}`;
+            const mines = sideDom.cells.filter((_, i) => (sideMask >> i) & 1).map(c => ctx.conflictName(c)).join('、');
+            const empties = sideDom.cells.filter((_, i) => !((sideMask >> i) & 1)).map(c => ctx.conflictName(c)).join('、');
+            const flags = knownFlags.length ? `已知旗 ${knownFlags.map(c => ctx.conflictName(c)).join('、')}；` : '';
+            return `${label}：雷 ${mines}；空 ${empties}；${flags}${reason}；红框：${red}`;
+          },
+        });
+        rec.detail = ctx => {
+            const otherLabel = ctx.clue(otherClue.cell) + '「' + arrReadingText(otherClue.value) + '」';
+            const reason = arrMismatchText(mismatch, ctx, otherLabel);
+            if (ctx.mode === 'html') return `排除：${reason}`;
+            return `排除：雷 ${sideDom.cells.filter((_, i) => (sideMask >> i) & 1).map(c => ctx.name(c)).join('、')}；` +
+              `空 ${sideDom.cells.filter((_, i) => !((sideMask >> i) & 1)).map(c => ctx.name(c)).join('、')}；` +
+              (knownFlags.length ? `已知旗 ${knownFlags.map(c => ctx.name(c)).join('、')}；` : '') + reason;
+          };
+        return rec;
+      };
+      let exIdx = 0;
+      for (const m of xMasks) {
+        if (xKeptKeys.has(key(xDom, m))) continue;
+        const rec = buildExcluded(xDom, m, yDom, yMasks, yConstants, yClue, `排除摆法 ${++exIdx}`);
+        if (!rec) return null;
+        excludedRecords.push(rec);
+      }
+      for (const m of yMasks) {
+        if (otherKeptKeys.has(key(yDom, m))) continue;
+        const rec = buildExcluded(yDom, m, xDom, xMasks, xConstants, xClue, `排除摆法 ${++exIdx}`);
+        if (!rec) continue;
+        excludedRecords.push(rec);
+      }
+      const sharedExact = br.sharedCounts.every(n => n === br.sharedCounts[0]) ? br.sharedCounts[0] : null;
+      const longRunSet = new Set(longRun);
+      const remainingRCells = [...new Set(br.Rmasks.flatMap(m =>
+        domR.cells.filter((c, i) => ((m >> i) & 1) && !longRunSet.has(c))))].sort((a, b) => a - b);
+      const sharedPhrase = api => sharedExact != null
+        ? `${api.group(fact.cells)}中恰有 ${sharedExact} 颗雷`
+        : `${api.group(fact.cells)}中至多有 ${fact.hi} 颗雷`;
+      const targetPhrase = api => `${api.cell(target)} 必为${valText(targetVal)}`;
+      const spec = {
+        arrangementKind: 'shared-branch',
+        reserved: [{ cells: fact.cells, color: ARR_GROUP_COLORS.shared }],
+        describe(api, mode) {
+          const lines = [];
+          const rLabel = arrClueName(api, proof, R.cell);
+          const oLabel = arrClueName(api, proof, O.cell);
+          const blockNames = block.map(c => api.letter(c)).join('、');
+          const runNames = longRun.map(c => api.letter(c)).join('、');
+          lines.push(`${rLabel}的环上，已知旗 ${blockNames} 已连成 ${L} 雷段；读数的长段是 ${T}，只差 1 格。` +
+            `这段只能从两端 ${api.letter(e)}、${api.letter(eOther)} 各补一格：补两端会连成 ${T + 1}，补零端仍是 ${L}，都不合读数。` +
+            `所以两端恰有一格是雷。这一支假设 ${api.letter(e)} 是${val ? '雷' : '空'}，则 ${api.letter(eOther)} 必为${val ? '空' : '雷'}，` +
+            `长 ${T} 段固定在 ${runNames}。` +
+            (remainingRCells.length ? `这条线索其余的雷只能落在 ${remainingRCells.map(c => api.letter(c)).join('、')} 中。` : ''));
+          lines.push(`${oLabel}在这一支共有 ${br.Omasks.length} 种局部摆法；逐一与${rLabel}的长段和单雷位置核对：` +
+            `${rLabel}有 ${br.Rmasks.length} 种局部摆法，两边对得上的保留摆法共 ${keptRecords.length} 种，` +
+            `其余 ${excludedRecords.length} 种排除。`);
+          for (const rec of keptRecords) {
+            const ctx = { mode, api, name: c => api.letter(c),
+              conflictName: c => api.letter(c) + (arrKnownFlag(proof, c) ? '⚑' : ''),
+              clue: c => api.clue(c) };
+            const text = rec.detail(ctx);
+            lines.push(text);
+          }
+          for (const rec of excludedRecords) {
+            const ctx = { mode, api, name: c => api.letter(c),
+              conflictName: c => api.letter(c) + (arrKnownFlag(proof, c) ? '⚑' : ''),
+              clue: c => api.clue(c) };
+            lines.push(rec.detail(ctx));
+          }
+          lines.push(`这一支保留下来的局部摆法里，${sharedPhrase(api)}，${targetPhrase(api)}。`);
+          return {
+            title: `${api.letter(e)} 是${val ? '雷' : '空'}时，${targetPhrase(api)}，${sharedPhrase(api)}`,
+            lines,
+          };
+        },
+        context: {
+          kind: 'context', status: 'context', state, crop: branchCrop, localClues: [...localClues],
+          targetCell: target,
+        },
+        groups: [
+          { title: multiKept ? '保留的摆法（黄框=各摆法共同推出，蓝虚线=分支假设/本图取法）'
+              : '保留的摆法（黄框=由这一支推出，蓝虚线=分支假设）',
+            titleHtml: multiKept
+              ? `保留的摆法（${View.regionToken('blue')}=共有区；黄框=各摆法共同推出；蓝虚线=分支假设/本图取法）`
+              : `保留的摆法（${View.regionToken('blue')}=共有区；黄框=由这一支推出；蓝虚线=分支假设）`,
+            titleText: '保留的摆法：', boards: keptRecords },
+          ...(excludedRecords.length ? [{ title: '排除的摆法（红框=与另一线索冲突的格）',
+            titleHtml: `排除的摆法（红框=与另一线索冲突的格）`,
+            titleText: '排除的摆法：', boards: excludedRecords }] : []),
+        ],
+        legendText: '空白格=未枚举未知（不当空）；?=已翻开安全格；⚑=已知雷；绿框=目标；黄框=所有保留摆法共同推出；蓝虚线=分支假设或本图取法；红框=冲突。',
+      };
+      specs.push(spec);
+      branchSummaries.push({ val, sharedExact, targetVal });
+    }
+    // Shared-structure conclusion (certificate op0).
+    const sharedExactAll = branchSummaries.every(b => b.sharedExact === branchSummaries[0].sharedExact)
+      ? branchSummaries[0].sharedExact : null;
+    if (branchSummaries.some(b => b.sharedExact != null && b.sharedExact > fact.hi)) return null;
+    const sharedSpec = {
+      arrangementKind: 'shared-conclusion',
+      reserved: [{ cells: fact.cells, color: ARR_GROUP_COLORS.shared }],
+      describe(api, mode) {
+        const lines = [];
+        const rLabel = arrClueName(api, proof, R.cell);
+        const blockNames = block.map(c => api.letter(c)).join('、');
+        lines.push(`${rLabel}的环上，已知旗 ${blockNames} 已连成 ${L} 雷段；读数的长段是 ${T}，只差 1 格，` +
+          `只能从两端 ${api.letter(e)}、${api.letter(eOther)} 中补一格。${api.letter(e)} 也同时被${arrClueName(api, proof, O.cell)}看到。`);
+        lines.push(`按 ${api.letter(e)} 是雷、是空两类讨论（见前面两张卡），两类覆盖全部可能；` +
+          `每一类保留下来的局部摆法里，${sharedExactAll != null
+            ? api.group(fact.cells) + '中都恰有 ' + sharedExactAll + ' 颗雷'
+            : api.group(fact.cells) + '中至多有 ' + fact.hi + ' 颗雷'}。`);
+        lines.push(`所以${arrFactPhrase(api, fact)}。`);
+        return { title: arrFactPhrase(api, fact), lines };
+      },
+      context: {
+        kind: 'context', status: 'context', state, crop: branchCrop, localClues: [...localClues],
+        targetCell: target,
+      },
+      groups: [],
+      legendText: '空白格=未枚举未知（不当空）；?=已翻开安全格；⚑=已知雷；蓝区=共有区；绿框=目标。',
+    };
+    specs.push(sharedSpec);
+    const op1Spec = arrWindowSpec(proof, state, op1, O, fact, first + 2, null, [O.cell]);
+    if (!op1Spec) return null;
+    specs.push(op1Spec);
+    return specs;
+  }
+
+  function arrangementWallChainSpecs(proof, state, rule, first, opts, label) {
+    if (!proof || proof.mode !== 'direct' || proof.root?.steps?.length !== 1 ||
+        proof.total != null || proof.wall !== true) return null;
+    if (!rule || rule.type !== 'wall-chain' || !Array.isArray(rule.ops) || rule.ops.length !== 2) return null;
+    const [op0, op1] = rule.ops;
+    const op0Kind = op0.kind;
+    const op0Ok = (op0Kind === undefined || op0Kind === 'shared-structure' || op0Kind === 'shared-middle') &&
+      Array.isArray(op0.from) && op0.from.length === 0 && op0.fact?.kind === 'count' &&
+      op0.fact.lo === 0 && op0.fact.hi < op0.fact.cells.length && op0.fact.cells.length >= 2 &&
+      Array.isArray(op0.clues) && op0.clues.length >= 1 && op0.clues.length <= 2;
+    if (!op0Ok) return null;
+    if (op0.clues.length === 1 && op0Kind !== undefined) return null;
+    if (op0.clues.length === 2 && op0Kind === undefined) return null;
+    const op1Ok = op1.kind === undefined && Array.isArray(op1.clues) &&
+      op1.clues.length >= 1 && op1.clues.length <= 2 &&
+      Array.isArray(op1.from) && op1.from.length === 1 && op1.from[0] === 0 &&
+      op1.fact?.kind === 'count' && op1.fact.cells.length === 1 && op1.fact.lo === op1.fact.hi &&
+      op1.fact.cells[0] === proof.target.cell && op1.fact.lo === proof.target.value;
+    if (!op1Ok) return null;
+    const checked = Core.WallChain.inspect(proof, state, rule);
+    if (!checked || !checked.log || checked.log.length !== 2) return null;
+    if (checked.log[0].run || checked.log[0].contact || checked.log[0].window ||
+        checked.log[1].run || checked.log[1].contact || checked.log[1].window) return null;
+    if (op0.clues.length === 2 && !checked.log[0].structure) return null;
+    if (op0.clues.length === 1 && checked.log[0].structure) return null;
+    const clues0 = op0.clues.map(id => proof.clues.find(c => c.cell === id));
+    const clues1 = op1.clues.map(id => proof.clues.find(c => c.cell === id));
+    if ([...clues0, ...clues1].some(c => !c)) return null;
+    const allClueCells = [...new Set([...op0.clues, ...op1.clues])];
+    const cropCells = [];
+    for (const clue of [...clues0, ...clues1]) {
+      const ring = E.wallRing(proof.N, proof.N, clue.cell);
+      cropCells.push(clue.cell, ...ring.filter(c => c >= 0));
+    }
+    cropCells.push(...op0.fact.cells, ...op1.fact.cells);
+    const crop = arrCropFor(proof, cropCells);
+    if (!crop) return null;
+    const specs = [];
+    if (op0.clues.length === 1) {
+      const clue0 = clues0[0];
+      const upper = arrSingleUpperBoundSpec(proof, state, clue0, op0.fact, crop, [clue0.cell]);
+      if (!upper) return null;
+      specs.push(upper);
+      if (op1.clues.length === 1) {
+        const clue1 = clues1[0];
+        const win = arrWindowSpec(proof, state, op1, clue1, op0.fact, first, crop, [clue1.cell]);
+        if (!win) return null;
+        specs.push(win);
+      } else {
+        const reasons = Core.WallChain.reasons(proof, state, op1, [op0.fact]);
+        if (!reasons || reasons.length !== 2) return null;
+        let arcInfo = null, impInfo = null;
+        for (let i = 0; i < op1.clues.length; i++) {
+          const clue = clues1[i];
+          if (!clue) return null;
+          for (const fact of reasons[i] || []) {
+            if (!arcInfo && fact.kind === 'count' && fact.lo > 0) {
+              const arc = arrArcSpec(proof, state, clue, fact, crop, [clue.cell]);
+              if (arc) arcInfo = { ...arc, clue };
+            }
+            if (!impInfo && fact.kind === 'exclude') {
+              const imp = arrImplicationSpec(proof, state, clue, fact, crop, [clue.cell]);
+              if (imp) impInfo = { ...imp, clue };
+            }
+          }
+        }
+        if (!arcInfo || !impInfo) return null;
+        specs.push(arcInfo.spec);
+        const usedPairClues = [clue0.cell, arcInfo.clue.cell];
+        const pair = arrPairSpec(proof, state, op1, op0.fact, first, arcInfo.fact, first + 1, usedPairClues, crop);
+        if (!pair) return null;
+        specs.push(pair.spec);
+        specs.push(impInfo.spec);
+        const reservedGroups = [
+          { cells: op0.fact.cells, color: ARR_GROUP_COLORS.shared },
+          { cells: pair.fact.cells, color: ARR_GROUP_COLORS.lower },
+        ];
+        const finalSpec = arrFinalTargetSpec(proof, state, op1, pair.fact, first + 2, impInfo,
+          first + 3, reservedGroups, crop, op1.clues);
+        if (!finalSpec) return null;
+        specs.push(finalSpec);
+      }
+    } else {
+      const shared = arrSharedBranchSpecs(proof, state, op0, op1, first, crop, allClueCells);
+      if (!shared) return null;
+      specs.push(...shared);
+    }
+    return specs;
+  }
+
+  function arrangementWallChainCards(proof, state, rule, first, opts, label) {
+    const specs = arrangementWallChainSpecs(proof, state, rule, first, opts, label);
+    if (!specs) return null;
+    return arrEmitCards(proof, state, specs, first, opts);
+  }
+
+  // Shared presentation metadata from the actual local-arrangement specs.
+  // Cases/refutation/implication come from the rendered card groups/boards
+  // (implication only from an intermediate implication card), never from
+  // branch-assumption wording or formal certificate branch counts.
+  function inspectWallArrangementPresentation(proof, state) {
+    if (!proof || !state) return null;
+    const rule = proof.root?.steps?.[0]?.rule;
+    let specs = null;
+    try { specs = arrangementWallChainSpecs(proof, state, rule, 1, null, null); }
+    catch (_) { specs = null; }
+    if (!specs || !specs.length) return null;
+    let boards = 0, kept = 0, excluded = 0, branchSpecs = 0;
+    let implication = false, implicationCards = 0;
+    const kinds = [];
+    for (const spec of specs) {
+      const kind = spec.arrangementKind || '';
+      if (kind) kinds.push(kind);
+      if (kind === 'shared-branch') branchSpecs++;
+      if (kind === 'implication') { implication = true; implicationCards++; }
+      for (const group of spec.groups || []) {
+        for (const board of group.boards || []) {
+          boards++;
+          if (board.kind === 'excluded' || board.status === 'excluded') excluded++;
+          else kept++;
+        }
+      }
+    }
+    return {
+      enumeration: boards > 1 || branchSpecs > 1,
+      cases: boards > 1 || branchSpecs > 1,
+      refutation: excluded > 0,
+      implication,
+      arithmetic: false,
+      attention: false,
+      specCount: specs.length,
+      boardCount: boards,
+      keptBoards: kept,
+      excludedBoards: excluded,
+      branchSpecs,
+      implicationCards,
+      kinds,
+    };
+  }
+
   function wallChainCards(proof, state, rule, first, opts, label = labeler([])) {
+    const arranged = arrangementWallChainCards(proof, state, rule, first, opts, label);
+    if (arranged) return arranged;
     const checked = Core.WallChain.inspect(proof, state, rule);
     const clueMap = new Map(proof.clues.map(c => [c.cell, c]));
     [...new Set(rule.ops.flatMap(op => op.fact.cells))].sort((a,b) => a-b).forEach(c => label.of(c));
@@ -3429,5 +4845,6 @@ const {xs,ps,reason} = best;
     return lines.join('\n');
   }
 
-  return { renderProofHtml, proofComplexity, renderProofText };
+  return { renderProofHtml, proofComplexity, renderProofText,
+    inspectWallArrangementPresentation };
 });

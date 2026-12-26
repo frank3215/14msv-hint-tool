@@ -1376,8 +1376,14 @@
         lineSentence(api, r0),
       ]);
     } else if (byPattern === 'line-lower-fill') {
+      // With one side empty, lineSentence already states that side's exact
+      // mine count (including "A是雷"). Repeating it as a weaker lower bound
+      // would duplicate the conclusion, so keep the bound sentence only when
+      // both sides still have cells to compare.
+      const relation = r0.semantics.relation;
+      const lineAlreadyExact = !relation.positive.length || !relation.negative.length;
       add(records, api => conclusionTitle(api, r2.changes), api => [
-        lineSentence(api, r0), lowerSentence(api, r1),
+        lineSentence(api, r0), lineAlreadyExact ? '' : lowerSentence(api, r1),
       ]);
     } else if (byPattern === 'source-line-compare-upper-fill' ||
         byPattern === 'line-source-compare-upper-fill') {

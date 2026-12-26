@@ -179,6 +179,21 @@
       for (const [cell,val] of proof.displayFacts) if (state[cell] === -1) state[cell] = val;
     }
     const N = proof.N;
+    // Local arrangement cards crop to the smallest window containing the
+    // relevant clue rings/facts. Cell indices stay global, so letters, colors
+    // and fact references remain identical to the full-board notation.
+    let crop = null;
+    if (opts.crop != null) {
+      const c = opts.crop;
+      if (!c || !Number.isInteger(c.r0) || !Number.isInteger(c.c0) ||
+          !Number.isInteger(c.r1) || !Number.isInteger(c.c1) ||
+          c.r0 < 0 || c.c0 < 0 || c.r1 >= N || c.c1 >= N ||
+          c.r0 > c.r1 || c.c0 > c.c1)
+        throw new Error('局部盘面裁切范围无效');
+      crop = c;
+    }
+    const localClues = opts.localClues != null
+      ? new Set(opts.localClues) : null;
     const scenarioPlan = scenarioDotsPlan(proof, state, opts);
     const scenarioOnlyBoard = opts.scenarioOnly === true && scenarioPlan &&
       scenarioPlan.boards.length === 1 ? scenarioPlan.boards[0] : null;
@@ -259,16 +274,25 @@
         if (label) groupBadge.set(cells.slice().sort((a, b) => a - b)[0], label);
       }
     }
-    let html = `<div class="pfig" style="grid-template-columns:repeat(${N},1fr)${opts.lineSets || hasRoutePaths ? ';position:relative' : ''}">`;
-    for (let i = 0; i < N * N; i++) {
-      const r = Math.floor(i / N), c = i % N;
+    const r0 = crop ? crop.r0 : 0, c0 = crop ? crop.c0 : 0;
+    const r1 = crop ? crop.r1 : N - 1, c1 = crop ? crop.c1 : N - 1;
+    const width = c1 - c0 + 1;
+    let html = `<div class="pfig" style="grid-template-columns:repeat(${width},1fr)${opts.lineSets || hasRoutePaths ? ';position:relative' : ''}">`;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const i = r * N + c;
       const ch = baseChar(proof, i);
       const st = state[i];
       let cls = 'pc', txt = '';
       const clue = E.clueValue(ch, proof.wall);
-      if (clue >= 0) {
+      const shownClue = clue >= 0 && (!localClues || localClues.has(i));
+      if (shownClue) {
         txt = proof.wall ? E.wallLabel(clue, true) : String(clue); cls += evSet.has(i) ? ' hl' : ' known';
         if (proof.wall && clue >= 11) cls += ' wall-segments' + (txt.includes('\n') ? ' wall-stacked' : '');
+      } else if (clue >= 0) {
+        // A visible number that is not one of this card's clues is only a
+        // known-safe board fact. Showing "?" keeps it from looking like an
+        // extra clue silently used by the local enumeration.
+        txt = '?'; cls += ' q';
       } else if (ch === '?') {
         txt = '?'; cls += ' q';
       } else if (ch === 'F') {
@@ -298,7 +322,7 @@
       if (assumedSet.has(i)) cls += ' assumed';
       if (opts.boundCells?.has(i)) cls += ' pbound';
       let badges = '';
-      if (clueBadges.has(i)) badges += `<span class="pbadge c${opts.insetClueBadges || proof.wall ? ' pinset' : ''}">${escHtml(clueBadges.get(i))}</span>`;
+      if (shownClue && clueBadges.has(i)) badges += `<span class="pbadge c${opts.insetClueBadges || proof.wall ? ' pinset' : ''}">${escHtml(clueBadges.get(i))}</span>`;
       let letter = letters.get(i);
       if (letter == null && groupBadge.has(i)) letter = groupBadge.get(i);
       if (letter != null) badges += `<span class="pbadge">${escHtml(letter)}</span>`;
@@ -325,7 +349,7 @@
       const body = hasRoutePaths
         ? `<span class="proute-content" style="position:relative;z-index:6;display:flex;align-items:center;justify-content:center;width:100%;height:100%;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.85)">${cellBody}</span>`
         : cellBody;
-      html += `<div class="${cls}" style="grid-row:${r + 1};grid-column:${c + 1}${tint ? ';background:' + tint : ''}"${regionTitle}>${body}</div>`;
+      html += `<div class="${cls}" style="grid-row:${r - r0 + 1};grid-column:${c - c0 + 1}${tint ? ';background:' + tint : ''}"${regionTitle}>${body}</div>`;
     }
     for (const rect of regionRects) {
       const labHtml = rect.label ? `<span class="pcutletter">${escHtml(rect.label)}</span>` : '';
@@ -441,15 +465,25 @@
     return `<div class="pstep${cls ? ' ' + cls : ''}"><div class="pstep-fig">${fig}</div><div class="pstep-text"${style}>${text}</div>${footer}</div>`;
   }
 
-  function conclusionHeading(number, outcome) {
-    if (typeof outcome !== 'string' || !outcome.trim()) throw new Error(`结论 ${number} 缺少推导结果`);
-    return `<b class="pstep-title">结论 ${number}：${outcome}</b>`;
+  function conclusionHeading(number, outcome, label = '结论') {
+    const role = String(label || '结论').trim() || '结论';
+    if (typeof outcome !== 'string' || !outcome.trim()) throw new Error(`${role} ${number} 缺少推导结果`);
+    return `<b class="pstep-title">${escHtml(role)} ${number}：${outcome}</b>`;
   }
 
-  function conclusionCard(figure, number, outcome, lines, className, details = '', textStyle = '') {
+  function conclusionCard(figure, number, outcome, lines, className, details = '', textStyle = '', label = '结论') {
     const text = Array.isArray(lines) ? lines.join('<br>') : lines;
-    return cardHtml(figure, conclusionHeading(number, outcome) + '<br>' + text, className, details, textStyle)
+    return cardHtml(figure, conclusionHeading(number, outcome, label) + '<br>' + text, className, details, textStyle)
       .replace(/^<div class="pstep/, `<div data-proof-number="${number}" class="pstep`);
+  }
+
+  // A local-arrangement conclusion card has no full-board .pstep-fig: every
+  // figure inside it is a deliberately cropped local board supplied in the
+  // body. The title/text still come from the shared writer.
+  function localCardHtml(number, outcome, bodyHtml, className = '', textStyle = '') {
+    const style = textStyle ? ` style="${escHtml(textStyle)}"` : '';
+    return `<div data-proof-number="${number}" class="pstep pwall-local-card${className ? ' ' + className : ''}">` +
+      `<div class="pstep-text"${style}>${conclusionHeading(number, outcome)}<br>${bodyHtml}</div></div>`;
   }
 
   function assignmentTitle(conclusions, nameGroup) {
@@ -1486,7 +1520,7 @@
     // Reserve A for the goal even when earlier cards only name other cells.
     // Each figure still labels only the cells actually mentioned in that card.
     const labels=labeler([target.cell]),clueIds=new Map(clues.map((c,i)=>[c.cell,caseBadge(i)]));
-    function card({number,before,conclusions=[],reserved=[],describe,css='pcount-card',weightBadges=false,weightLegend=false}) {
+    function card({number,before,conclusions=[],reserved=[],describe,css='pcount-card',weightBadges=false,weightLegend=false,label='结论'}) {
       const refs=[],groups=[],singles=new Set(),usedClues=new Set(),lines=[],boardLines=[],blockedEdges=[];
       const token=(type,value)=>{const id=refs.length;refs.push({type,value});return `\u0001${id}\u0002`;};
       const cells=value=>{
@@ -1606,15 +1640,19 @@
       const title=resolve(content.title),text=resolve(rawText),figureCaption=resolve(rawCaption);
       const after=before.slice(),newCells=new Set();
       for(const {cell,val} of conclusions){cells([cell]);if(![0,1].includes(val)||after[cell]!==-1&&after[cell]!==val)throw new Error('图卡结论与当前事实冲突');if(after[cell]!==val)newCells.add(cell);after[cell]=val;}
-      return {number,title,text,after,css,figureCaption,opts:{targetCell:target.cell,regionColors:region.regionColors,
+      const headingLabel=String(label||'结论').trim()||'结论';
+      const card={number,title,text,after,css,figureCaption,
+        ...(headingLabel!=='结论'?{label:headingLabel}:{}),
+        opts:{targetCell:target.cell,regionColors:region.regionColors,
         letters:new Map([...singles].map(c=>[c,labels.of(c)])),clueBadges:new Map([...usedClues].map(c=>[c,clueIds.get(c)])),
         useCells:usedClues,lineSets:lines,lineColors:lines.map((_,i)=>palette[i%palette.length][1]),boardLines:boardLineRefs,blockedEdges,newCells,
         ...(weightBadges?{weightBadges:true}:{}),...(weightLegend?{weightLegend:true}:{})},
         references:{groups:groups.map(g=>g.slice()),singles:[...singles],clues:[...usedClues],boardLines:boardLines.map(l=>({...l}))}};
+      return card;
     }
     return {card,
-      html(proof,cards,assumedCells=[]){return cards.map(c=>conclusionCard(renderFigure({...proof,displayFacts:new Map()},c.after,{...c.opts,assumedCells:[...assumedCells,...(c.opts.assumedCells||[])]})+(c.figureCaption?`<div class="pfig-caption">${c.figureCaption}</div>`:''),c.number,c.title,c.text,c.css,'',c.textStyle||'')).join('');},
-      text(cards){return cards.map(c=>`第 ${c.number} 步：${c.title}。${c.text}${c.figureCaption?` 图下：${c.figureCaption}`:''}`.replace(/<br>/g,' ').replace(/<[^>]*>/g,'')).join('\n');},
+      html(proof,cards,assumedCells=[]){return cards.map(c=>conclusionCard(renderFigure({...proof,displayFacts:new Map()},c.after,{...c.opts,assumedCells:[...assumedCells,...(c.opts.assumedCells||[])]})+(c.figureCaption?`<div class="pfig-caption">${c.figureCaption}</div>`:''),c.number,c.title,c.text,c.css,'',c.textStyle||'',c.label||'结论')).join('');},
+      text(cards){return cards.map(c=>`${c.label&&c.label!=='结论'?`${c.label} ${c.number}`:`第 ${c.number} 步`}：${c.title}。${c.text}${c.figureCaption?` 图下：${c.figureCaption}`:''}`.replace(/<br>/g,' ').replace(/<[^>]*>/g,'')).join('\n');},
     };
   }
 
@@ -1649,7 +1687,7 @@
     return {name,regionColors,fullyColored};
   }
 
-  return { countNotation, createProofWriter, coloredCellGroups, caseBadge, caseRegion, caseCard, escHtml, labeler, renderFigure, conclusionCard, assignmentTitle, lettersList, countWords, sumOf,
+  return { countNotation, createProofWriter, coloredCellGroups, caseBadge, caseRegion, caseCard, escHtml, labeler, renderFigure, conclusionCard, localCardHtml, assignmentTitle, lettersList, countWords, sumOf,
     scaledSum, linearNotation, WEIGHTED_GROUP_COLORS, regionToken, FORMULA_COLORS, unitTerms, formulaRegions,
     formulaDetails, PROOF_REGION_NAMES, cardHtml, groupedProofCard };
 });

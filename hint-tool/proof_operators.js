@@ -1813,6 +1813,131 @@
     const initial=State.createState(ctx,st);
     return checkedRecipeGoal(ctx,initial,target,recipe[1](ctx,State.snapshot(initial),target));
   }
+  // Discovery for the existing total-triple-capacity certificate.  Pack
+  // disjoint authorized triple/capacity upper bounds over every unknown cell
+  // except the target; when the total still needs exactly one more mine than
+  // that upper bound, the target is a mine.  This only composes the existing
+  // triple, capacity and source/sum atoms; the public checker remains the
+  // authority and the bounded packing work is independent of board shape.
+  const TOTAL_CAPACITY_PACK_WORK = 20000;
+  function proveTotalTripleCapacity(ctx, st, target) {
+    if (!ctx || ctx.triple !== true || ctx.multi || ctx.liar || ctx.wall ||
+        ctx.cancellation || ctx.cross || ctx.p || ctx.e ||
+        !Number.isInteger(ctx.N) || ctx.N < 1 || !Number.isInteger(ctx.total) ||
+        !target || target.value !== 1 || !st || st.length !== ctx.N * ctx.N ||
+        !Number.isInteger(target.cell) || target.cell < 0 || target.cell >= st.length ||
+        st[target.cell] !== -1) return null;
+    const targetCell = target.cell, others = [];
+    let known = 0;
+    for (let cell = 0; cell < st.length; cell++) {
+      if (st[cell] === 1) known++;
+      else if (st[cell] === -1 && cell !== targetCell) others.push(cell);
+    }
+    const remaining = ctx.total - known;
+    if (!others.length || remaining <= 0 || remaining > others.length + 1) return null;
+    const inOthers = new Set(others), capByCells = new Map();
+    for (const block of blocks(ctx)) {
+      const ref = { kind: 'triple', cells: block.slice() };
+      const bound = Count.read(ref, ctx, st, new Map());
+      if (!bound || !bound.cells.length || bound.value >= bound.cells.length ||
+          !bound.cells.every(cell => inOthers.has(cell))) continue;
+      const cells = bound.cells.slice().sort((a, b) => a - b), key = cells.join(',');
+      const previous = capByCells.get(key), blockKey = block.join(',');
+      if (!previous || bound.value < previous.value ||
+          bound.value === previous.value && blockKey < previous.blockKey)
+        capByCells.set(key, { cells, value: bound.value, block: block.slice(), blockKey });
+    }
+    const caps = [...capByCells.values()].sort((a, b) =>
+      a.cells[0] - b.cells[0] || a.cells.length - b.cells.length ||
+      a.cells.join(',').localeCompare(b.cells.join(',')));
+    const bitOf = cell => 1n << BigInt(cell);
+    for (const cap of caps) cap.mask = cap.cells.reduce((mask, cell) => mask | bitOf(cell), 0n);
+    const fullMask = others.reduce((mask, cell) => mask | bitOf(cell), 0n);
+    const bitToCell = new Map(others.map(cell => [bitOf(cell), cell]));
+    const capsByCell = new Map();
+    for (const cap of caps) for (const cell of cap.cells) {
+      if (!capsByCell.has(cell)) capsByCell.set(cell, []);
+      capsByCell.get(cell).push(cap);
+    }
+    const memo = new Map();
+    let work = TOTAL_CAPACITY_PACK_WORK, aborted = false;
+    const better = (a, b) => {
+      if (!b) return true;
+      if (a.value !== b.value) return a.value < b.value;
+      const pa = a.caps.length + (a.uncovered.length ? 1 : 0);
+      const pb = b.caps.length + (b.uncovered.length ? 1 : 0);
+      if (pa !== pb) return pa < pb;
+      const ka = a.caps.map(cap => cap.cells.join(',')).join('|');
+      const kb = b.caps.map(cap => cap.cells.join(',')).join('|');
+      return ka !== kb ? ka < kb : a.uncovered.join(',') < b.uncovered.join(',');
+    };
+    function solve(mask) {
+      if (!mask) return { value: 0, caps: [], uncovered: [] };
+      const key = mask.toString();
+      if (memo.has(key)) return memo.get(key);
+      if (--work < 0) { aborted = true; return null; }
+      const bit = mask & -mask, cell = bitToCell.get(bit);
+      let best = null;
+      const rest = solve(mask ^ bit);
+      if (aborted) return null;
+      if (rest) best = { value: 1 + rest.value, caps: rest.caps,
+        uncovered: [cell, ...rest.uncovered] };
+      for (const cap of capsByCell.get(cell) || []) {
+        if ((cap.mask & mask) !== cap.mask) continue;
+        const tail = solve(mask ^ cap.mask);
+        if (aborted) return null;
+        if (!tail) continue;
+        const option = { value: cap.value + tail.value, caps: [cap, ...tail.caps],
+          uncovered: tail.uncovered };
+        if (better(option, best)) best = option;
+      }
+      memo.set(key, best);
+      return best;
+    }
+    const packed = solve(fullMask);
+    if (!packed || aborted || remaining - packed.value !== 1) return null;
+    const steps = [], prior = new Map(), refs = [];
+    const selected = packed.caps.slice().sort((a, b) =>
+      a.cells[0] - b.cells[0] || a.cells.length - b.cells.length ||
+      a.cells.join(',').localeCompare(b.cells.join(',')));
+    for (const cap of selected) {
+      const step = {
+        kind: 'bound', id: steps.length + 1,
+        bound: { cells: cap.cells.slice(), side: 'max', value: cap.value },
+        rule: { type: 'source', from: [{ kind: 'triple', cells: cap.block.slice() }] },
+      };
+      if (!Count.verify(step, ctx, st, prior)) return null;
+      prior.set(step.id, step.bound);
+      steps.push(step);
+      refs.push({ kind: 'bound', id: step.id });
+    }
+    const uncovered = packed.uncovered.slice().sort((a, b) => a - b);
+    if (uncovered.length) {
+      if (!uncovered.every(cell => st[cell] === -1)) return null;
+      refs.push({ kind: 'capacity', cells: uncovered });
+    }
+    if (!refs.length) return null;
+    let from = refs.length === 1 && refs[0].kind === 'capacity'
+      ? { kind: 'capacity', cells: refs[0].cells.slice() } : refs[0];
+    if (refs.length > 1) {
+      const sumStep = {
+        kind: 'bound', id: steps.length + 1,
+        bound: { cells: others.slice(), side: 'max', value: packed.value },
+        rule: { type: 'sum', from: refs.map(ref => ref.kind === 'bound'
+          ? { kind: 'bound', id: ref.id } : { kind: 'capacity', cells: ref.cells.slice() }) },
+      };
+      if (!Count.verify(sumStep, ctx, st, prior)) return null;
+      prior.set(sumStep.id, sumStep.bound);
+      steps.push(sumStep);
+      from = { kind: 'bound', id: sumStep.id };
+    }
+    const rule = { type: 'total-triple-capacity', caps: steps, from,
+      target: { cell: targetCell, value: 1 } };
+    if (!Count.inspectTotalCapacity(rule, ctx, st)) return null;
+    return { direct: true, assume: null, steps: [{
+      kind: 'derive', rule, conclusions: [{ cell: targetCell, val: 1 }],
+    }] };
+  }
   let nextRecord = 0;
   function generation(ctx, state, objective, session = {}, onlyPartitions = false,registry=Composition.registry) {
     const snap = State.snapshot(state), c = State.context(state);
@@ -3591,7 +3716,7 @@
       refs: schemaRefs, defines: schemaDefines, children: schemaChildren,
       inspect: inspectOperator, generate: generateOperators })
   ]));
-  return Object.freeze({ inspectOperator, generateOperators, generateExactPartitions, getConflict, checkConflict,proveOutside,proveGoalRecipe,proveUniqueIntersection,oneMineProof,
+  return Object.freeze({ inspectOperator, generateOperators, generateExactPartitions, getConflict, checkConflict,proveOutside,proveGoalRecipe,proveTotalTripleCapacity,proveUniqueIntersection,oneMineProof,
     createConflictHandle, createPropagationHandle, countComplement, boundHolds, rebaseStep, describeStep, registry, createInspector, MAX_GROUP, proveLocalLayout, proveImplicationCover, proveClueCombination,
     LOCAL_OPERATOR, localClueSourceOperator });
 });

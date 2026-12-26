@@ -62,7 +62,7 @@ const fixtures = {
       evidence: [{ kind: 'clue', cell: 1, value: 2 }, { kind: 'clue', cell: 11, value: 33 }],
       wall: true,
     },
-    defaultType: 'wall-overlap-fill',
+    defaultType: 'wall-unit',
   },
   flag6: {
     input: {
@@ -71,7 +71,7 @@ const fixtures = {
       evidence: [{ kind: 'clue', cell: 9, value: 12 }, { kind: 'clue', cell: 15, value: 12 }],
       wall: true,
     },
-    defaultType: 'wall-chain',
+    defaultType: 'wall-unit',
   },
 };
 
@@ -91,16 +91,16 @@ const OFF_GOLDEN = {
     html: 'afc2bae35f88f4ca729ea2bef8f08945d4e7871cecd7d8870d42c3df1e9c8b4d',
   },
   B0: {
-    root: '45f2bc369a9bd03ec312002fb416e51848150a2e835e61f06a3a12ac40c3efad',
+    root: 'cf74888c1dcc40667f8bfd318a1d4b6d985366bc73a284ff61d9c45a77bec9c9',
     target: 'fa67f3df4bc6f2144c5dc5b199350c3a8a458c5a1a39822b8a5b9475a16aa663',
-    txt: '0559ed17858f054172809b8ae867808e1f358d4dab5e3b5b8696dd9e330e010d',
-    html: '0121eed1c8d96a008fdafbb9177f01c86ef8d186a6f3ffae4556a6d241c008b9',
+    txt: 'c7188aeb23dc64b4ea6a4b09a6f89b0a890b045b5e6952cfebd9bb858ee02c61',
+    html: 'd44569b8c065634db9b65d9c7b47d4632d85c4ea40837a8f698dc3a51a8dfc77',
   },
   flag6: {
-    root: '5435c3573158ef33001e725bc51a8092bb67b451f1a2218a33eb1b7e0261f5ca',
+    root: '82bbf55a4f96bf369db4420296ac9e5e68be18ca195db83697e12effec166bae',
     target: '1cb15039605801b73ef7b971f24e741c8f9134a8ad8a93e5298c22d2748ddbe6',
-    txt: '786504756132cc33bccab71342a37afdd6d3ed18b0c41df9ea0283429e212e23',
-    html: 'c1b6451d21cd0aca72b62def8fb88ea7c031fa46925cd09e7fd76bd4fc83850a',
+    txt: '8ef65430bcb83a76242eb2b5f0d9e3e6f095cb6840708ad9de50fd5c7e5bcdaa',
+    html: '1fc8435c3f89faaf9dbec0e1922e1805f41eb05ed3ddb88f5f2a0b5d478312c7',
   },
 };
 
@@ -238,19 +238,21 @@ for (const name of ['A', 'B', 'B0']) {
   assert(audit.flags.includes('explicit-small-enumeration'), `${name}: explicit small enumeration flag`);
 }
 
-// 3. B0 is non-enumeration by default and ON really switches to enumeration.
+// 3. B0 keeps its readable wall-unit enumeration in OFF and ON: the truthful
+// arithmetic trait of the old overlap card ranks the clean enumeration first.
 {
   const input = fixtures.B0.input;
   const off = P.proveHint(clone(input), { alternatives: true, preferences: { ...UI_PREFS_OFF } });
   const on = P.proveHint(clone(input), { alternatives: true, preferences: { ...UI_PREFS_ON } });
   const offStep = off.proof.root.steps[0];
-  assert.equal(offStep.rule.type, 'wall-overlap-fill', 'B0 OFF is not a wall-unit enumeration');
-  assert.equal(Wall.inspect(off.proof, Array.from(off.proof.facts), offStep), null,
-    'B0 OFF has no WallEnumeration View');
+  assert.equal(offStep.rule.type, 'wall-unit', 'B0 OFF selects the readable wall-unit enumeration');
+  const offAnalysis = Wall.inspect(off.proof, Array.from(off.proof.facts), offStep);
+  assert(offAnalysis, 'B0 OFF has the complete WallEnumeration View');
+  assert.equal(offAnalysis.mode, 'compact-window-min-gap');
   assert.deepEqual(on.proof.target, off.proof.target, 'B0 OFF/ON keep the same target');
   assert.deepEqual(on.proof.clues, off.proof.clues, 'B0 OFF/ON keep the same minimal clues');
   assert.deepEqual(on.proof.facts, off.proof.facts, 'B0 OFF/ON keep the same facts');
-  assert.notDeepEqual(on.proof.root, off.proof.root, 'B0 ON changes the selected proof');
+  assert.deepEqual(on.proof.root, off.proof.root, 'B0 ON keeps the same readable enumeration');
   assert.equal(on.proof.root.steps[0].rule.type, 'wall-unit');
   assert.equal(Wall.inspect(on.proof, Array.from(on.proof.facts), on.proof.root.steps[0])?.mode,
     'compact-window-min-gap');
@@ -372,4 +374,4 @@ for (const name of ['A', 'B', 'B0']) {
   }
 }
 
-console.log('PASS: forceEnumeration OFF default / ON A+B+B0 compact 3-card / non-enum B0 switch / unsupported flag6 / non-W unchanged / mutex+UI wiring');
+console.log('PASS: forceEnumeration OFF default / ON A+B+B0 compact 3-card / B0 OFF==ON wall-unit enumeration / unsupported flag6 / non-W unchanged / mutex+UI wiring');

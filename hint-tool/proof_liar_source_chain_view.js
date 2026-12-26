@@ -399,7 +399,9 @@
     const group = groupText(api, info.cells, record.entry.before, layout);
     const lines = [
       `按 [L]，${q}显示 ${clue.value}，实际相邻雷数与读数相差一。`,
-      `线索周围共有 ${total} 格：${flags} 面旗、${unknown} 个未知格、其余 ${safe} 格已经翻开（已知安全）。`,
+      safe > 0
+        ? `线索周围共有 ${total} 格：${flags} 面旗、${unknown} 个未知格、其余 ${safe} 格已经翻开（已知安全）。`
+        : `线索周围共有 ${total} 格：${flags} 面旗、${unknown} 个未知格。`,
     ];
     const d = clue.value;
     const allowed = info.allowed;
@@ -420,7 +422,9 @@
           `${unknown} 个未知格里没有雷，也就是${group}${unknown === 1 ? '为空' : '全为空'}。`);
         else if (rem === unknown) lines.push(
           `其中 ${flags} 面旗已经是雷，扣除这 ${flags} 颗雷后，` +
-          `剩下 ${rem} 颗雷都在 ${unknown} 个未知格里，也就是${group}${unknown === 1 ? '是雷' : '全是雷'}。`);
+          (unknown === 1
+            ? `剩下的 ${rem} 颗雷只能放在唯一的未知格里，也就是${group}是雷。`
+            : `剩下 ${rem} 颗雷都在 ${unknown} 个未知格里，也就是${group}全是雷。`));
         else lines.push(
           `其中 ${flags} 面旗已经是雷，扣除这 ${flags} 颗雷后，` +
           `${unknown} 个未知格里还有 ${rem} 颗雷，也就是${group}恰有 ${rem} 颗雷。`);

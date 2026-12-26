@@ -221,6 +221,7 @@
     <a href="#p-arc-max-saturation"><small>[P]</small>　奇数段形成最多雷组时雷空交替</a>
     <a href="#p-fixed-runs"><small>[P]</small>　隔开的旗段与未知格分别形成雷组</a>
     <a href="#p-mixed-segments"><small>[P]</small>　旗和未知格同段时仍按整段计算最多雷组</a>
+    <a href="#p-shared-chain-flag-gap"><small>[P]</small>　两环共享链与端旗雷组差</a>
     <a href="#q-no-square"><small>[Q]</small>　每个 2×2 至少有一颗雷</a>
     <a href="#s-block-three"><small>[S]</small>　任意 2×2 至多三颗雷</a>
     <a href="#s-disjoint-region-bounds"><small>[S]</small>　不相交方块与两片雷数</a>
@@ -2618,6 +2619,60 @@
   <p>这里的“已有雷”可以是盘面的旗，也可以是前面已经推出的雷。两处雷之间的所有未知格都要成为雷。已知空会把八邻环切成两条不同的段，所以两处已有雷之间本来夹有已知空时，它们属于不同段，不能套用本条；两处已有雷落在不同分离段时，它们也可能分属不同组，同样不能套用。</p>
   <p>“恰有一组雷”这个前提可以来自 [P] 线索的直接读数，也可以来自前面已经推出的段组数事实。本条只使用一段的格序、已有的雷和“这一段恰有一组”这个性质，不依赖具体线索数字或棋盘形状。</p>
   <p class="rule">一般地，一条由已知空或盘外空位切开的有序连续段如果恰有一组雷，设段内沿顺序出现的第一处和最后一处已有雷分别在位置 i、j（i&lt;j）。恰有一组连续雷意味着从位置 i 的雷到位置 j 的雷都在同一整块中；同一块连续雷从首到尾之间没有空，所以位置 i 与 j 之间的每一格都是雷。位置 i 之前和位置 j 之后的格不必因此确定。段长、段内雷数、两处雷之间夹着的格数、该段来自哪条线索以及目标格的位置都可以不同。</p>
+</article>
+
+<article id="p-shared-chain-flag-gap" aria-labelledby="p-shared-chain-flag-gap-title"
+  class="p-segment-groups-wiki">
+  <div class="kicker">[P] 墙 2</div>
+  <h2 id="p-shared-chain-flag-gap-title">两环共享链与端旗雷组差</h2>
+  <p class="lead">在 [P] 中，每个数字数的是它周围八格围成的环上有几组连续的雷。盘外位置算空；已知空格和盘外位置会把环切成一条条线性段，雷组不能跨过这些切口接在一起。</p>
+  <p>下面的五乘五小盘是完整盘面。两个金框数字都是 [P] 线索：上排第二格的 1 和第三排第三格的 2。深色“旗”是已知雷；蓝色两格是两个数字所在环共用的一段连续未知格；橙色两格是另一个数字环上与这段隔开的未知格；其余格都已知为空。绿色框是目标格。</p>
+
+  <figure class="figure">
+    <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:22px">
+      <div><p><strong>推理前</strong></p>
+        <div class="mini-board p-wiki-board" style="--n:5" role="img"
+          aria-label="五乘五完整盘。第一排：绿框未知目标、[P]线索1、未知橙格、两个已知空格。第二排：已知空、两个蓝色未知格、已知旗、已知空。第三排：两个已知空、[P]线索2、两个已知空。第四、五排全是已知空格。">
+          <span class="pg-seg-b pg-target">?</span><span class="pg-clue">1</span><span class="pg-seg-b">?</span><span class="pg-safe">空</span><span class="pg-safe">空</span>
+          <span class="pg-safe">空</span><span class="pg-seg-a">?</span><span class="pg-seg-a">?</span><span class="pg-flag-a">旗</span><span class="pg-safe">空</span>
+          <span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-clue">2</span><span class="pg-safe">空</span><span class="pg-safe">空</span>
+          <span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span>
+          <span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span>
+        </div>
+      </div>
+      <div><p><strong>推出后</strong></p>
+        <div class="mini-board p-wiki-board" style="--n:5" role="img"
+          aria-label="同一五乘五盘。第一排绿框目标格和其右侧橙格都推出为空，[P]线索1不变。第二排靠旗的蓝格推出为空，另一个蓝格推出为雷，旗不变。第三排线索2及其余已知空格不变。">
+          <span class="pg-derived-safe pg-target">空</span><span class="pg-clue">1</span><span class="pg-derived-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span>
+          <span class="pg-safe">空</span><span class="pg-derived-mine">雷</span><span class="pg-derived-safe">空</span><span class="pg-flag-a">旗</span><span class="pg-safe">空</span>
+          <span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-clue">2</span><span class="pg-safe">空</span><span class="pg-safe">空</span>
+          <span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span>
+          <span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span><span class="pg-safe">空</span>
+        </div>
+      </div>
+    </div>
+    <div class="legend-row" aria-hidden="true">
+      <span><i style="background:#eef0e7;border-color:#718075" aria-hidden="true"></i>已知空格</span>
+      <span><i style="background:#574524;border-color:#574524" aria-hidden="true"></i>已知雷（旗）</span>
+      <span><i style="background:#cfe2f3;border-color:#718075" aria-hidden="true"></i>两环共享链</span>
+      <span><i style="background:#f5d6a6;border-color:#718075" aria-hidden="true"></i>另一数字环上的未知格</span>
+      <span><i style="background:#e8f3e4;border-color:#175944" aria-hidden="true"></i>推出为空</span>
+      <span><i style="background:#f4e4be;border-color:#574524;box-shadow:inset 0 0 0 2px #574524" aria-hidden="true"></i>推出为雷</span>
+    </div>
+    <figcaption>线索 2 的环上只有三个未知或已知雷位置：蓝色两格和紧挨蓝格的旗；环上其余位置都已知为空或盘外。线索 1 的环也被已知空和盘外切开，蓝色两格在这条环上连成一段，橙色两格在切口另一侧。线索 2 的读数比线索 1 多 1。要达到这个差，紧挨旗的蓝格必须为空，让旗单独成一组；蓝色两格最多形成线索 1 要求的 1 组雷，而且这 1 组已经全部落在蓝格里。所以在线索 1 的环上，与蓝格隔开的橙色两格不在共享链形成的雷组里，都为空。这个例子里共享链只有两格，线索 1 只要求 1 组雷；邻旗格已空，两格要形成 1 组，另一格是雷。</figcaption>
+  </figure>
+
+  <p>先看清两个环上的位置关系。线索 2 的八邻环由蓝色两格、紧贴蓝色两格一端的旗，以及其余已知为空或盘外的位置组成。旗与蓝色两格相邻；蓝色两格是连续的一段，称为共享链。线索 1 的环上也包含这同一段蓝色两格，并且这条环有已知空格或盘外位置把它切开，所以蓝色两格在环上是一段首尾不相接的线性段。除蓝色两格外，线索 1 的环上还有两个橙色未知格，它们被已知空格、盘外位置或蓝格旁的切口与共享链隔开。</p>
+
+  <p>设线索 1 的读数为 a，线索 2 的读数为 b，这里 b = a + 1。共享链在两条环上都是同一串连续格，所以它最多能形成 a 组雷。线索 2 的环上除了共享链，只有那面已知旗；旗本身至少占 1 组。</p>
+
+  <p>线索 2 的环比线索 1 的环多 1 组，而两条环共用同一条共享链。高读数环在共享链之外只有那面旗，所以多出的这 1 组只能由旗单独形成。<strong>紧挨旗的那一格共享链必须为空</strong>，把旗与共享链分开；旗于是独自成为 1 组，共享链恰好形成线索 1 要求的 a 组雷。</p>
+
+  <p>线索 1 的读数是 a 组，这 a 组已经全部落在共享链里。共享链之外、被已知空格或盘外切口与共享链隔开的其余未知格不再属于这 a 组，它们都不能形成雷组，否则线索 1 的环会多于 a 组。所以<strong>这些与共享链隔开的未知格都为空</strong>。共享链中的格子是否逐格确定，取决于链长和线索 1 需要的雷组数 a：本页共享链只有两格且 a = 1，邻旗格已空，另一格就是雷；链更长或 a 更大时，共享链里其余的格可能仍需共同承担这 a 组雷，不能一概说它们都不确定。共享链另一端外侧的格也不由这条结论直接判定。</p>
+
+  <p>这条推理只用到两条 [P] 线索的环共享同一段连续未知链、较高读数的环在这段链的一端紧挨一面已知旗且其余位置为空、较低读数的环有切口把链变成线性段，以及读数差恰为 1。链的长度、两条线索的读数、盘面大小、旗在链哪一端、共享链以外未知格的形状和数量都可以不同；读数 b 不必等于 2，链也不必只有两格。较低读数的环必须有一处已知空格或盘外切口把共享链截成线性段；没有切口时整圈首尾相接，共享链可能绕圈延伸，不能把它当成两端被截断的线性段。</p>
+
+  <p class="rule">一般地，设两条 [P] 线索的读数分别为 a 和 b，b = a + 1。两条线索的八邻环共享一段连续的未知格 S。读数 b 的环由 S、紧贴 S 一端的 1 面已知旗，以及其余已知为空或盘外的位置组成；读数 a 的环包含 S，且环上存在已知空格或盘外切口，使 S 位于一条线性段内。则 S 中紧挨旗的那一格为空，S 恰好形成 a 组雷；读数 a 的环上，凡被该空格、其他已知空格或盘外位置与 S 隔开的未知格都为空。链长、读数、盘面大小和链外未知格的数量都不固定。</p>
 </article>
 
 <style>

@@ -23,6 +23,13 @@ const tableRows = html => [...String(html).matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g
 const schemeRow = scheme => `${scheme.number} ` +
   scheme.values.map(item => item.mine ? '雷' : '空').join(' ');
 
+function cellMarkup(html, N, cell) {
+  const r = Math.floor(cell / N) + 1, c = cell % N + 1;
+  const match = String(html).match(new RegExp(
+    `<div class="([^"]*)" style="grid-row:${r};grid-column:${c}[^"]*">([\\s\\S]*?)</div>`));
+  return match ? { cls: match[1], inner: match[2] } : null;
+}
+
 function mutateRows(input, changes) {
   const rows = input.rows.map(row => [...row]);
   for (const [cell, ch] of changes) {
@@ -66,7 +73,17 @@ const CASES = [
       { clue: 17, type: 'flag-blocked-extension', change: [10, '.'] },
       { clue: 22, type: 'flag-blocked-extension', change: [30, '.'] },
     ],
-    relationPhrases: ['没有长 1 的雷段', '没有长 2 的雷段'],
+    sharedTitle: 'A、B 至少一格是雷',
+    relationPhrases: ['至少一格是雷', '独自成 1 格雷段'],
+    otherRelationPhrases: ['不允许 B 是雷', '不允许 C 是雷', '读数 1、3'],
+    keptTitle: 'A 是雷可以成立，B、C 无需再猜。',
+    excludedTitle: 'A 是空行不通：线索 ① 得 B 是雷，线索 ② 得 C 是雷，线索 ③ 又得 A 是雷。',
+    excludedSteps: [
+      '线索 ① 的读数是 2、3，没有长 1 的雷段。旗 D 环上两侧是 B、A；已知 A 是空，若 B 也空，旗 D 就独自成 1 格雷段，不符合读数，所以 B 是雷',
+      '线索 ② 的读数是 1、3，没有长 2 的雷段。旗 D 一侧是 B，另一侧是 C，B 外侧的 E 已翻开、不能放雷；已知 B 是雷，旗 D 与 B 就连成 2 格雷段，B 外侧已安全中断、停不住，只能经旗另一侧的 C 继续延长到读数的长 3 雷段，所以 C 也是雷',
+      '线索 ③ 的读数是 1、3，没有长 2 的雷段。旗 D 一侧是 C，另一侧是 A，C 外侧的 F 已翻开、不能放雷；已知 C 是雷，旗 D 与 C 就连成 2 格雷段，C 外侧已安全中断、停不住，只能经旗另一侧的 A 继续延长到读数的长 3 雷段，所以 A 也是雷，与假设 A 是空矛盾',
+    ],
+    coverageCounts: { kept: 3, 'excluded-chain': 4, 'excluded-relation': 1 },
   },
   {
     name: 'promoted',
@@ -92,7 +109,18 @@ const CASES = [
       { clue: 18, type: 'flag-flanks-same', change: [10, '.'] },
       { clue: 30, type: 'flag-blocked-extension', change: [38, '.'] },
     ],
-    relationPhrases: ['没有长 1 的雷段', '没有长 2 的雷段', '只能同雷同空'],
+    sharedTitle: 'A、B 至少一格是雷',
+    relationPhrases: ['至少一格是雷', '独自成 1 格雷段'],
+    otherRelationPhrases: ['同雷同空', '连成 2 格雷段', '读数 1、3'],
+    keptTitle: 'A 是雷可以成立，B、C、D 无需再猜。',
+    excludedTitle: 'A 是空行不通：线索 ① 得 B 是雷，线索 ② 得 C 是雷，线索 ④ 得 D 是雷，线索 ③ 又得 A 是雷。',
+    excludedSteps: [
+      '线索 ① 的读数是 2、3，没有长 1 的雷段。旗 E 环上两侧是 B、A；已知 A 是空，若 B 也空，旗 E 就独自成 1 格雷段，不符合读数，所以 B 是雷',
+      '线索 ② 的读数是 1、3。旗 E 两侧是 C、B，C 外侧的 F 已翻开、不能放雷，B 外侧的 G 已翻开、不能放雷。如果 C、B 都空，旗 E 独自成 1 格雷段；如果都雷，C–E–B 连成 3 格雷段；如果一雷一空，两端外侧已分别被安全格或棋盘外截断，就会形成 2 格雷段，而读数 1、3 里没有 2。因此 C、B 只能同雷同空；已知 B 是雷，所以 C 也是雷',
+      '线索 ④ 的读数是 1、3。旗 E 两侧是 D、C，D 外侧的 H 已翻开、不能放雷，C 外侧的 F 已翻开、不能放雷。如果 D、C 都空，旗 E 独自成 1 格雷段；如果都雷，D–E–C 连成 3 格雷段；如果一雷一空，两端外侧已分别被安全格或棋盘外截断，就会形成 2 格雷段，而读数 1、3 里没有 2。因此 D、C 只能同雷同空；已知 C 是雷，所以 D 也是雷',
+      '线索 ③ 的读数是 1、3，没有长 2 的雷段。旗 E 一侧是 D，另一侧是 A，D 外侧的 H 已翻开、不能放雷；已知 D 是雷，旗 E 与 D 就连成 2 格雷段，D 外侧已安全中断、停不住，只能经旗另一侧的 A 继续延长到读数的长 3 雷段，所以 A 也是雷，与假设 A 是空矛盾',
+    ],
+    coverageCounts: { kept: 2, 'excluded-chain': 8, 'excluded-relation': 6 },
   },
 ];
 
@@ -317,9 +345,10 @@ for (const spec of CASES) {
   assert.equal(json(before), snapshots.before);
   assert.equal(json(input), snapshots.input);
 
-  // Common ProofWriter output: three concise cards, fact titles, compact
-  // tables, explicit filter reasons, RGB dots only on focus, one-sentence
-  // scope note, and diagnostics kept out of the human prose.
+  // Human presentation: one shared facts card, two independent branch cards
+  // (kept first, excluded second) inside open native <details>, and one merged
+  // conclusion card.  The old 2^focus truth table and table DOM are gone; the
+  // complete scheme enumeration remains in analysis metadata and branchPlan.
   const rendered = View.render(proof, before, step, { first: 1, input, trace });
   assert(rendered, `${spec.name}: render succeeds`);
   assert.equal(rendered.mode, 'projected-enumeration');
@@ -331,211 +360,182 @@ for (const spec of CASES) {
   assert.equal(View.handles({ kind: 'derive', rule: { type: 'wall-unit' } }), false);
   assert.equal((rendered.html.match(/data-proof-number="/g) || []).length, 3);
   assert(rendered.html.includes('pwall-projected-enumeration'));
+  assert(!/<table\b|pwall-proj-table/.test(rendered.html),
+    `${spec.name}: no table presentation`);
+  assert.equal((rendered.html.match(/class="pfig"/g) || []).length, 5,
+    `${spec.name}: three top-level figures plus two independent branch figures`);
+  assert.equal((rendered.html.match(/class="pstep /g) || []).length, 3,
+    `${spec.name}: branch cards are not counted as top-level pstep cards`);
+  assert.equal((rendered.html.match(/data-scenario/g) || []).length, 0,
+    `${spec.name}: no old scenario-dot comparison figure`);
   for (const card of rendered.cards) {
     assert(stripHtml(card.title).trim().length > 0);
     assert(card.text.length > 0);
     assert.equal(/[?？]\s*$/.test(stripHtml(card.title)), false);
   }
-  assert(stripHtml(rendered.cards[0].title).includes(
-    `共有 ${spec.initialCount} 种雷空组合`));
-  assert.equal(stripHtml(rendered.cards[1].title), spec.op0Title);
+  assert.equal(stripHtml(rendered.cards[0].title), spec.sharedTitle);
+  assert.equal(stripHtml(rendered.cards[1].title), 'A 是空行不通，只剩 A 是雷');
   assert.equal(stripHtml(rendered.cards[2].title), 'A是雷');
   assert.equal(rendered.cards[2].after[analysis.target.cell],
     analysis.target.value);
   const text = rendered.text;
   const normalizedText = text.replace(/\s+/g, ' ');
-  const initialRows = tableRows(rendered.cards[0].text);
-  assert.equal(initialRows.length, spec.initialCount + 1,
-    `${spec.name}: compact initial table has header plus all schemes`);
-  assert.equal(initialRows[0],
-    `方案 ${spec.focus.map((_, index) => String.fromCharCode(65 + index)).join(' ')}`);
-  for (const scheme of analysis.initialSchemes) {
-    const expected = schemeRow(scheme);
-    assert(initialRows.includes(expected),
-      `${spec.name}: initial table row ${scheme.number}`);
-    assert(normalizedText.includes(expected),
-      `${spec.name}: text table row ${scheme.number}`);
-  }
-  assert.equal((rendered.html.match(/class="pwall-proj-table"/g) || []).length, 3,
-    `${spec.name}: initial, first-op and final compact tables`);
-  const tableStyles = [...rendered.html.matchAll(
-    /<table class="pwall-proj-table" style="([^"]*)"/g)];
-  assert.equal(tableStyles.length, 3);
-  assert(tableStyles.every(match =>
-    match[1].includes('font:600 14px/1.5') && !match[1].includes('12px')),
-    `${spec.name}: projected tables use the local 14px font`);
-  const textStyle = 'flex:1 1 800px;max-width:800px;min-width:0;';
-  assert.equal((rendered.html.match(
-    new RegExp(`class="pstep-text" style="${textStyle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'g')) || []).length,
-    3, `${spec.name}: every W card constrains its local text width`);
-  for (const record of analysis.ops) {
-    const groups = new Map();
-    for (const item of record.eliminations) {
-      if (!groups.has(item.conditionIndex)) groups.set(item.conditionIndex, []);
-      groups.get(item.conditionIndex).push(item.initialNumber);
-    }
-    for (const numbers of groups.values())
-      assert(text.includes(`排除第 ${numbers.join('、')} 种`),
-        `${spec.name}: grouped elimination ${numbers.join('、')} is listed`);
-  }
-  const survivorRows = tableRows(rendered.cards[1].text);
-  assert.equal(survivorRows.length, 5);
-  for (const scheme of analysis.initialSchemes) {
-    if (!analysis.ops[0].afterMasks.includes(scheme.mask)) continue;
-    assert(survivorRows.includes(schemeRow(scheme)),
-      `${spec.name}: first-op survivor row ${scheme.number}`);
-  }
-  const finalRows = tableRows(rendered.cards[2].text);
-  assert.equal(finalRows.length, spec.finalCount + 1);
-  for (const scheme of analysis.finalSchemes)
-    assert(finalRows.includes(schemeRow(scheme)),
-      `${spec.name}: final scheme row ${scheme.number}`);
-  assert(text.includes(`分别对应初始第 ` +
-    `${analysis.finalSchemes.map(scheme => scheme.initialNumber).join('、')} 种。`));
+  assert(!/共有 \d+ 种雷空组合|全部雷空组合|初始第 \d+ 种|(?:^|\s)方案\s+[A-Z]/.test(normalizedText),
+    `${spec.name}: no focus truth-table narrative`);
   assert(text.includes('不是整盘完整解'));
-  assert(text.includes('圆点只标在焦点'));
-  assert(text.includes('焦点外未枚举的未知格没有画点，不能当作空格'));
+  assert(text.includes('焦点外的未知格没有当作空格'));
   assert(!/原证书|预算|maxFocus|maxModels|2\^|逐op|前提核验|逐种核对|本步留下|机器|投影|wallDomain/.test(text),
     `${spec.name}: no implementation or machine wording in human prose`);
-  assert(!/初始第 1 种：/.test(text),
-    `${spec.name}: no repeated per-scheme sentence list`);
-  assert(text.includes('不是整盘完整解'));
-  for (const phrase of spec.relationPhrases)
-    assert(text.includes(phrase), `${spec.name}: relation explanation has ${phrase}`);
-  for (const clue of [1, 2, 3, ...(spec.name === 'promoted' ? [4] : [])])
-    assert(text.includes(`线索 ${String.fromCharCode(0x2460 + clue - 1)}`),
-      `${spec.name}: clue badge ${clue} is used`);
   assert.equal(/undefined|NaN/.test(text), false);
   assert.equal(/undefined|NaN/.test(rendered.html), false);
   assert.equal(analysis.focusSelection.budget.maxFocus, 4);
   assert.equal(analysis.focusSelection.budget.maxModels, 16);
   assert.equal(analysis.ops.every(record => record.projectionVerified), true);
+  const card1Text = stripHtml(rendered.cards[0].text);
+  assert(card1Text.includes('先用线索 ①'));
+  assert(card1Text.includes('连在短旗段链两端'));
+  assert(card1Text.includes('不用一次猜'));
+  assert(card1Text.includes('两类讨论'));
+  for (const phrase of spec.relationPhrases)
+    assert(card1Text.includes(phrase), `${spec.name}: shared relation explanation has ${phrase}`);
+  for (const phrase of spec.otherRelationPhrases)
+    assert.equal(card1Text.includes(phrase), false,
+      `${spec.name}: shared card does not pre-list later branch relations: ${phrase}`);
+  for (const clue of [1, 2, 3, ...(spec.name === 'promoted' ? [4] : [])])
+    assert(card1Text.includes(`线索 ${String.fromCharCode(0x2460 + clue - 1)}`),
+      `${spec.name}: clue badge ${clue} is used`);
+  assert.equal(analysis.usesClassification, true);
+  assert.equal(analysis.usesRefutation, true);
+  assert.equal(analysis.usesImplications, true);
+  assert.deepEqual(analysis.unmet, []);
+  assert.equal(rendered.unmet.length, 0);
+  const textStyle = 'flex:1 1 800px;max-width:800px;min-width:0;';
+  assert.equal((rendered.html.match(
+    new RegExp(`class="pstep-text" style="${textStyle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'g')) || []).length,
+    3, `${spec.name}: every W card constrains its local text width`);
 
-  const last = rendered.cards[2];
-  assert.equal(last.opts.scenarioOnly, true);
-  assert.deepEqual(last.opts.scenarioMines,
-    analysis.finalSchemes.map(scheme => scheme.mines));
-  assert.equal(last.opts.scenarioDots.labels.length, spec.finalCount);
-  assert.equal(last.opts.scenarioDots.caption, '');
-  assert(stripHtml(last.text).includes('圆点只标在焦点'));
-  assert(stripHtml(last.text).includes('表示对应方案在该格有雷'));
-  assert(stripHtml(last.text).includes(
-    '焦点外未枚举的未知格没有画点，不能当作空格'));
-  assert(rendered.html.includes(`data-scenario-count="${spec.finalCount}"`));
-  assert(rendered.html.includes('pscenario-legend'));
-  for (let number = 1; number <= spec.finalCount; number++)
-    assert(rendered.html.includes(`data-scenario-legend="${number}"`));
-  const lastCardHtml = rendered.html.slice(rendered.html.lastIndexOf('<div data-proof-number="3"'));
-  assert(lastCardHtml.length > 0);
-  assert.equal((rendered.html.match(/class="pfig"/g) || []).length, 3,
-    `${spec.name}: every card has exactly one board figure`);
-  assert.equal((lastCardHtml.match(/class="pfig"/g) || []).length, 1,
-    `${spec.name}: scenarioOnly final card merges into one board`);
-  assert.equal(lastCardHtml.includes('pscenario-original'), false);
-  assert.equal(lastCardHtml.includes('pscenario-single'), true);
-  for (const cell of analysis.focus) {
-    const letter = last.opts.letters.get(cell);
-    assert(letter, `${spec.name}: focus cell ${cell} keeps its letter`);
-    assert(lastCardHtml.includes(`<span class="pbadge">${letter}</span>`),
-      `${spec.name}: merged final card keeps focus letter ${letter}`);
-  }
-  const targetLetter = last.opts.letters.get(analysis.target.cell);
-  assert(lastCardHtml.includes(
-    `<span class="pbadge">${targetLetter}</span>${analysis.target.value ? '雷' : '空'}`),
-    `${spec.name}: merged final card keeps target letter and result`);
-  const dots = [...rendered.html.matchAll(
-    /class="pscenario-dot" data-scenario="(\d+)" data-cell="(\d+)"/g)];
-  assert(dots.length > 0);
-  assert.equal(dots.some(match => Number(match[2]) === analysis.target.cell), false,
-    `${spec.name}: fixed target shows mine/empty without a dot`);
-  const scenarioColors = [
-    { key: 'red', hex: '#ff453a' },
-    { key: 'green', hex: '#30d158' },
-    { key: 'blue', hex: '#0a84ff' },
-  ];
-  for (const number of Array.from({ length: spec.finalCount }, (_, i) => i + 1)) {
-    const color = scenarioColors[number - 1];
-    assert(lastCardHtml.includes(`data-scenario-legend="${number}"`));
-    assert(lastCardHtml.includes(`background:${color.hex}`));
-    assert(lastCardHtml.includes(`>方案${number}<`));
-    const dotPattern = new RegExp(
-      `class="pscenario-dot" data-scenario="${number}" data-cell="(\\d+)" ` +
-      `data-scenario-color="${color.key}" aria-label="[^"]*方案${number}[^"]*"[^>]*background:${color.hex}`);
-    const schemeDots = [...lastCardHtml.matchAll(new RegExp(dotPattern.source, 'g'))];
-    for (const match of schemeDots) {
-      const cell = Number(match[1]);
-      assert(analysis.focus.includes(cell));
-      assert(analysis.finalSchemes[number - 1].mines.includes(cell),
-        `${spec.name}: dot label/color/cell matches scheme ${number}`);
+  // Complete metadata coverage: every initial focus scheme is accounted for by
+  // one branch; kept schemes are exactly the final schemes.
+  const plan = analysis.branchPlan;
+  assert(plan, `${spec.name}: short branch plan exists`);
+  assert.equal(plan.variable, analysis.target.cell);
+  assert.equal(plan.branches.length, 2);
+  assert.deepEqual(plan.branches.map(branch => branch.status), ['kept', 'excluded']);
+  assert.equal(plan.branches[0].value, analysis.target.value);
+  assert.equal(plan.branches[1].value, 1 - analysis.target.value);
+  assert.equal(plan.coverage.length, analysis.initialSchemes.length);
+  assert.deepEqual(new Set(plan.coverage.map(item => item.mask)),
+    new Set(analysis.initialSchemes.map(scheme => scheme.mask)));
+  const coverageCounts = {};
+  for (const item of plan.coverage)
+    coverageCounts[item.status] = (coverageCounts[item.status] || 0) + 1;
+  assert.deepEqual(coverageCounts, spec.coverageCounts);
+  for (const item of plan.coverage) {
+    if (item.status === 'kept')
+      assert(analysis.finalSchemes.some(scheme => scheme.mask === item.mask));
+    else if (item.status === 'excluded-chain')
+      assert.equal(item.branchValue, plan.excludedValue);
+    else {
+      assert.equal(item.status, 'excluded-relation');
+      assert.equal(item.branchValue, plan.keptValue);
+      assert(item.failedClues.length > 0);
     }
   }
-  for (const match of dots) {
-    const cell = Number(match[2]);
-    assert(analysis.focus.includes(cell),
-      `${spec.name}: scenario dot only on enumerated focus cell`);
-  }
-  for (const scheme of analysis.finalSchemes) {
-    for (const cell of analysis.focus) {
-      if (last.after[cell] !== -1) continue; // fixed target shown directly as 雷/空
-      const hasDot = dots.some(match =>
-        Number(match[1]) === scheme.number && Number(match[2]) === cell);
-      assert.equal(hasDot, scheme.mines.includes(cell),
-        `${spec.name}: dot matches scheme ${scheme.number} at cell ${cell}`);
-    }
-  }
+  assert.equal(plan.coverage.filter(item => item.status === 'kept').length,
+    analysis.finalCount);
+  assert(plan.chain && plan.chain.edges.length === analysis.focus.length);
+  assert.equal(new Set(plan.chain.cells).size, analysis.focus.length);
+  assert(plan.chain.cells.includes(analysis.target.cell));
+  assert(plan.chain.edges.every(edge => edge.clue && edge.from !== edge.to));
 
-  // Minimal probe: default renderFigure output unchanged; explicit
-  // scenarioOnly merges only single-board plans while preserving letters,
-  // clueBadges and target; multi-board plans keep legacy behavior.
-  const { scenarioOnly, ...legacyOpts } = last.opts;
-  const defaultFigure = ProofView.renderFigure(proof, last.after, legacyOpts);
-  const explicitFalseFigure = ProofView.renderFigure(proof, last.after,
-    { ...legacyOpts, scenarioOnly: false });
-  assert.equal(defaultFigure, explicitFalseFigure,
-    `${spec.name}: scenarioOnly defaults to legacy figure behavior`);
-  assert(defaultFigure.includes('data-scenario-role="original"'));
-  assert.equal((defaultFigure.match(/class="pfig"/g) || []).length, 2);
-  const singleFigure = ProofView.renderFigure(proof, last.after,
-    { ...legacyOpts, scenarioOnly: true });
-  assert.equal((singleFigure.match(/class="pfig"/g) || []).length, 1);
-  assert.equal(singleFigure.includes('pscenario-original'), false);
-  const probeOpts = {
-    ...legacyOpts,
-    scenarioOnly: true,
-    letters: new Map([[analysis.target.cell, 'A'], [analysis.focus[1], 'B']]),
-    clueBadges: new Map([[proof.clues[0].cell, '①']]),
-  };
-  const probeMerged = ProofView.renderFigure(proof, last.after, probeOpts);
-  assert(probeMerged.includes('<span class="pbadge">A</span>'));
-  assert(probeMerged.includes('<span class="pbadge">B</span>'));
-  assert(probeMerged.includes('>①<'));
-  assert(/class="[^"]*\btarget\b/.test(probeMerged));
-  assert.equal(probeMerged.includes('pscenario-original'), false);
-  const probeCell = analysis.focus[1];
-  const probeCellMatch = probeMerged.match(new RegExp(
-    `<div class="[^"]*" style="grid-row:${Math.floor(probeCell / proof.N) + 1};` +
-    `grid-column:${probeCell % proof.N + 1}[^"]*">([\\s\\S]*?)</div>`));
-  assert(probeCellMatch, `${spec.name}: merged figure keeps focus cell markup`);
-  const probeCellInner = probeCellMatch[1];
-  assert(probeCellInner.includes('<span class="pbadge">B</span>'));
-  const dotStart = probeCellInner.indexOf('<span class="pscenario-dots"');
-  assert(dotStart >= 0, `${spec.name}: merged figure keeps scenario dots on focus cell`);
-  assert(probeCellInner.slice(dotStart).includes('pscenario-dot'));
-  assert.equal(probeCellInner.slice(dotStart).includes('pbadge'), false,
-    `${spec.name}: letter badges stay outside dot containers`);
-  const outsideUnknown = analysis.outsideFocusUnknown.find(cell =>
-    last.after[cell] === -1 &&
-    proof.rows[Math.floor(cell / proof.N)][cell % proof.N] === '.');
-  assert.notEqual(outsideUnknown, undefined);
-  const multiFigure = ProofView.renderFigure(proof, last.after, {
-    ...probeOpts,
-    scenarioMines: [[outsideUnknown], [outsideUnknown], [outsideUnknown], [outsideUnknown]],
-    scenarioDots: { labels: ['方案1', '方案2', '方案3', '方案4'], caption: '' },
+  // Branch details: native details/summary, default open, one independent
+  // figure card per branch, assumptions marked assumed (not globally known).
+  const branchBlocks = [...rendered.html.matchAll(
+    /<details class="proof-branch" open data-proof-branch="([12])" data-branch-status="([^"]+)"[^>]*>([\s\S]*?)<\/details>/g,
+  )].map(match => ({
+    index: Number(match[1]), status: match[2], html: match[3],
+  }));
+  assert.equal(branchBlocks.length, 2, `${spec.name}: two independent branches`);
+  assert.deepEqual(branchBlocks.map(block => block.index), [1, 2]);
+  assert.deepEqual(branchBlocks.map(block => block.status), ['kept', 'excluded']);
+  for (const block of branchBlocks) {
+    assert(block.html.includes('class="proof-branch-label"'));
+    assert(block.html.includes('class="proof-branch-card"'));
+    assert(block.html.includes('class="proof-branch-fig"'));
+    assert(block.html.includes('class="proof-branch-title"'));
+    assert.equal((block.html.match(/class="pfig"/g) || []).length, 1);
+    assert.equal((block.html.match(/class="pc /g) || []).length, proof.N * proof.N);
+    const cell = cellMarkup(block.html, proof.N, analysis.target.cell);
+    assert(cell, `${spec.name}: branch figure has target cell`);
+    assert(cell.inner.includes('<span class="pbadge">A</span>'),
+      `${spec.name}: target letter A stays fixed across branches`);
+    assert(cell.cls.includes('assumed'),
+      `${spec.name}: branch assumption marked assumed, not global known`);
+    assert(cell.cls.includes('target'));
+  }
+  const keptBlock = branchBlocks[0], excludedBlock = branchBlocks[1];
+  const keptTarget = cellMarkup(keptBlock.html, proof.N, analysis.target.cell);
+  assert.match(keptTarget.cls, /\bmine\b/);
+  assert.match(keptTarget.cls, /\bassumed\b/);
+  assert.equal(/\bnew\b/.test(keptTarget.cls), false);
+  assert(keptTarget.inner.includes('雷'));
+  const excludedTarget = cellMarkup(excludedBlock.html, proof.N, analysis.target.cell);
+  assert.match(excludedTarget.cls, /\bsafe\b/);
+  assert.match(excludedTarget.cls, /\bassumed\b/);
+  assert.match(excludedTarget.cls, /\bbad\b/);
+  assert(excludedTarget.inner.includes('空'));
+  for (const item of plan.branches[1].derived) {
+    const mark = cellMarkup(excludedBlock.html, proof.N, item.cell);
+    assert(mark, `${spec.name}: excluded branch derives cell ${item.cell}`);
+    assert.match(mark.cls, /\bmine\b/);
+    assert.match(mark.cls, /\bnew\b/);
+    assert(mark.inner.includes('雷'));
+  }
+  const summaries = branchBlocks.map(block => {
+    const match = block.html.match(
+      /<summary class="proof-branch-label"[^>]*>([\s\S]*?)<\/summary>/);
+    return stripHtml(match[1]).trim();
   });
-  assert(multiFigure.includes('data-scenario-boards="2"'));
-  assert(multiFigure.includes('data-scenario-role="original"'));
-  assert.equal((multiFigure.match(/class="pfig"/g) || []).length, 3,
-    `${spec.name}: multi-board plans keep legacy original plus scenario boards`);
+  assert.deepEqual(summaries, ['分支一：假设 A 是雷。', '分支二：假设 A 是空。']);
+  const branchTitles = branchBlocks.map(block => {
+    const match = block.html.match(
+      /<b class="proof-branch-title"[^>]*>([\s\S]*?)<\/b><br>/);
+    return stripHtml(match[1]).trim();
+  });
+  assert.deepEqual(branchTitles, [spec.keptTitle, spec.excludedTitle]);
+  const card2Text = stripHtml(rendered.cards[1].text);
+  assert(card2Text.includes(spec.keptTitle));
+  assert(card2Text.includes(spec.excludedTitle));
+  assert(card2Text.includes('这一支已经把目标 A 设为雷，不必再判断其它焦点格；保留这一类'));
+  assert.equal(card2Text.includes('其余线索'), false,
+    `${spec.name}: kept branch does not assert unshown global feasibility`);
+  assert.equal(card2Text.includes('能成立'), false,
+    `${spec.name}: kept branch does not claim all other clues hold`);
+  assert.equal(/空\/空|空\/雷|雷\/雷|种都保留|B、C 可为|B、C、D 只能/.test(card2Text), false,
+    `${spec.name}: legal branch does not enumerate or guess B/C combinations`);
+  for (const line of spec.excludedSteps)
+    assert(card2Text.includes(line), `${spec.name}: excluded step ${line}`);
+  assert(card2Text.includes('排除这一支'));
+  assert.equal(card2Text.includes('1 1'), false,
+    `${spec.name}: branch text is free of board cell text`);
+
+  // Merged conclusion card: independent final card, no assumption styling.
+  const last = rendered.cards[2];
+  assert.equal(stripHtml(last.title), 'A是雷');
+  assert.equal(last.after[analysis.target.cell], analysis.target.value);
+  assert.equal(last.opts.letters.get(analysis.target.cell), 'A');
+  const lastCardHtml = rendered.html.slice(
+    rendered.html.lastIndexOf('<div data-proof-number="3"'));
+  assert(lastCardHtml.length > 0);
+  assert.equal((lastCardHtml.match(/class="pfig"/g) || []).length, 1);
+  assert.equal(lastCardHtml.includes('assumed'), false);
+  const lastTarget = cellMarkup(lastCardHtml, proof.N, analysis.target.cell);
+  assert(lastTarget);
+  assert.match(lastTarget.cls, /\bmine\b/);
+  assert.match(lastTarget.cls, /\bnew\b/);
+  assert.match(lastTarget.cls, /\btarget\b/);
+  assert(lastTarget.inner.includes('<span class="pbadge">A</span>'));
+  assert(lastTarget.inner.includes('雷'));
 
   // Browser UMD loading uses the same fresh replay and writer output.
   const browser = {
@@ -562,16 +562,50 @@ for (const spec of CASES) {
   assert.equal(P.verifyProof(forced.proof).ok, true);
   assert.equal(P.renderProofText(forced.proof, input), rendered.text);
   assert.equal(P.renderProofHtml(forced.proof, input), rendered.html);
+  // Honest preference metadata: this presentation classifies cases, refutes
+  // the excluded branch, and uses implication relations; it never reports an
+  // empty unmet list when the caller asked to avoid those traits.
+  assert.deepEqual(forced.proof.selection.unmet, ['avoidImplications']);
+  const forcedAnalysis = View.inspect(forced.proof, before, step, { input });
+  assert.deepEqual(forcedAnalysis.unmet, ['avoidImplications']);
+  assert.equal(forcedAnalysis.usesClassification, true);
+  assert.equal(forcedAnalysis.usesRefutation, true);
+  assert.equal(forcedAnalysis.usesImplications, true);
+  const forcedRendered = View.render(forced.proof, before, step, { first: 1, input });
+  assert.deepEqual(forcedRendered.unmet, ['avoidImplications']);
+  assert.equal(forcedRendered.selection.unmet[0], 'avoidImplications');
+  const forcedAll = P.proveHint(structuredClone(input), {
+    preferences: {
+      avoidRefutation: true, avoidCases: true, avoidAttention: true,
+      avoidImplications: true, avoidArithmetic: true,
+      forceEnumeration: true, forceRefutation: false,
+    },
+  });
+  assert.equal(forcedAll.ok, true);
+  assert.deepEqual(forcedAll.proof.selection.unmet,
+    ['avoidRefutation', 'avoidCases', 'avoidImplications']);
   const audit = require('./scan_proof_audit.js').auditProof(input, forced);
   assert.equal(audit.classification, 'small-enumeration-candidate');
   assert.equal(audit.renderedCardCount, 3);
-  assert.deepEqual(audit.unmet, []);
   const off = P.proveHint(structuredClone(input), {
     preferences: { forceEnumeration: false, avoidImplications: true },
   });
-  assert.equal(off.ok, false, 'ordinary conditional representation remains excluded');
-  assert.equal(off.code, 'proof-preference-unmet');
-  assert.equal(off.proof, undefined);
+  // Old seed rejects the conditional presentation; the peer preference
+  // revision may instead return a real readable alternative.  Never wash a
+  // valid proof away by insisting on ok=false: accept it only after public
+  // verification and with the unmet avoidImplications trade-off declared.
+  if (off.ok) {
+    assert.equal(P.verifyProof(off.proof).ok, true,
+      `${spec.name}: readable alternative passes public verification`);
+    assert.equal(off.proof.selection.preferences.avoidImplications, true);
+    assert(off.proof.selection.unmet.includes('avoidImplications'),
+      `${spec.name}: valid alternative keeps truthful unmet metadata`);
+    assert(P.renderProofText(off.proof, structuredClone(input)).length > 0);
+    assert(P.renderProofHtml(off.proof, structuredClone(input)).length > 0);
+  } else {
+    assert.equal(off.code, 'proof-preference-unmet');
+    assert.equal(off.proof, undefined);
+  }
   const renamed = structuredClone(forced.proof);
   renamed.selection.presentation.type = 'unverified-label';
   assert.equal(P.renderProofText(renamed, input), '', 'label cannot bypass the complete view');
@@ -591,7 +625,75 @@ for (const spec of CASES) {
 
   console.log(`PASS ${spec.name}: focus=${analysis.focus.join(',')} · ` +
     `initial=${analysis.initialCount} · op0=${analysis.ops[0].afterMasks.length} · ` +
-    `final=${analysis.finalCount} · cards=${rendered.cards.length} · dots=${dots.length}`);
+    `final=${analysis.finalCount} · cards=${rendered.cards.length} · ` +
+    `branches=${plan.branches.length}`);
+}
+
+// Valid 1-op wall-chain certificates (including an off-board outer flank)
+// must never throw from inspect/render.  The three-card branch layout cannot
+// match analysis.cardCount=2 (ops+1), so inspect reports branchPlan=null and
+// render returns null cleanly instead of emitting a mismatched card count.
+{
+  const cases = [
+    {
+      name: 'onboard-forced-1op',
+      input: {
+        N: 5, rows: ['F.1F.', '..7..', '.....', '..5..', '.3...'],
+        wall: true, target: { cell: 8, value: 1 },
+        evidence: [
+          { kind: 'clue', cell: 2, value: 1 }, { kind: 'clue', cell: 7, value: 7 },
+          { kind: 'clue', cell: 17, value: 5 }, { kind: 'clue', cell: 21, value: 3 },
+        ],
+      },
+    },
+    {
+      name: 'offboard-outer-1op',
+      input: {
+        N: 4, rows: ['F5..', '...3', '...7', '.1.F'],
+        wall: true, target: { cell: 4, value: 1 },
+        evidence: [
+          { kind: 'clue', cell: 1, value: 5 }, { kind: 'clue', cell: 7, value: 3 },
+          { kind: 'clue', cell: 11, value: 7 }, { kind: 'clue', cell: 13, value: 1 },
+        ],
+      },
+    },
+  ];
+  for (const spec of cases) {
+    const input = structuredClone(spec.input);
+    const N = input.N;
+    const facts = Array.from(Core.parseRows(N, input.rows, true));
+    const clues = input.evidence.map(item => ({ cell: item.cell, value: item.value }));
+    const ctx = {
+      N, n: N * N, rows: input.rows.slice(), wall: true, clues,
+      multi: false, liar: false, cancellation: false, coloring: 'checker',
+      cross: false, reach: 2, adj: Core.buildAdj(N), facts,
+      target: { ...input.target }, rules: [],
+    };
+    const chain = Core.WallChain.prove(ctx, facts, { ...input.target });
+    assert(chain && chain.rule.type === 'wall-chain' &&
+      chain.rule.ops.length === 1, `${spec.name}: one wall-chain op`);
+    const proof = {
+      version: 1, mode: 'direct', N, rows: input.rows.slice(), wall: true,
+      facts, clues, target: { ...input.target }, total: null,
+      root: { assume: null, direct: true, steps: [chain] }, verified: true,
+    };
+    const checked = Certificate.verifyProof(structuredClone(proof));
+    assert.equal(checked.ok, true, `${spec.name}: public verifyProof accepts`);
+    const before = Array.from(Core.parseRows(N, input.rows, true));
+    const inspected = View.inspect(proof, before, chain, { input });
+    assert(inspected, `${spec.name}: inspect remains available`);
+    assert.equal(inspected.cardCount, 2, `${spec.name}: analysis cardCount=ops+1`);
+    assert.equal(inspected.ops.length, 1);
+    assert.equal(inspected.branchPlan, null,
+      `${spec.name}: unsupported layout does not advertise a renderable branchPlan`);
+    assert.equal(View.cardCount(proof, before, chain), 2);
+    assert.equal(View.explain(proof, before, chain, { input }).ok, true);
+    let rendered;
+    assert.doesNotThrow(() => {
+      rendered = View.render(proof, before, chain, { first: 1, input });
+    }, `${spec.name}: render never throws`);
+    assert.equal(rendered, null, `${spec.name}: clean unsupported return`);
+  }
 }
 
 // Same geometry under all eight board symmetries: the ring/flag-block finder
@@ -639,6 +741,12 @@ for (const spec of CASES) {
         result.proof.root.steps[0], { input, trace: checked.trace });
       assert(rendered && rendered.cards.length === 3,
         `${spec.name} sym${sym}: render`);
+      assert.equal(explained.analysis.branchPlan?.branches?.length, 2,
+        `${spec.name} sym${sym}: two structural branches`);
+      assert.equal((rendered.html.match(/<details class="proof-branch" open/g) || []).length,
+        2, `${spec.name} sym${sym}: two open branch cards`);
+      assert.equal(/<table\b/.test(rendered.html), false,
+        `${spec.name} sym${sym}: no table fallback`);
     }
   }
   console.log('PASS all 8 symmetries: ring/flag-block relations and projected enumeration generalize');

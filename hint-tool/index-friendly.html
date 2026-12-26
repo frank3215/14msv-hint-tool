@@ -283,6 +283,8 @@
   .proof-preference-options input { accent-color: #8fe08f; width: 16px; height: 16px; margin: 0; cursor: pointer; }
   .proof-preferences p { margin: 7px 0 0; font-size: 11.5px; color: #a8b4a8; }
   .proof-preference-fallback { margin: 6px 0; color: #ffe082; font-size: 12px; }
+  .proof-choice-note { margin: 6px 0; color: #ffe082; font-size: 12px; }
+  .proof-choice-meta { color: #a8b4a8; font-size: 11.5px; }
   .proof-pref-link { color: #9fd0ff; text-decoration: underline; text-underline-offset: .18em; font-weight: 600; cursor: pointer; }
   .proof-pref-link:hover { color: #d3ebff; }
   html[data-theme="paper"] .proof-pref-link { color: var(--blue-ink); }
@@ -329,6 +331,10 @@
   .pconclude { padding: 9px 11px; margin-top: 8px; background: #101a10; border: 1px solid #2e3a2e; border-radius: 4px; color: #cfe6cf; font-size: 12.5px; }
   .proof-debug { margin-top: 10px; border: 1px dashed #3a3a3a; border-radius: 4px; background: #0b0b0b; }
   .proof-debug summary { cursor: pointer; padding: 6px 9px; font-size: 12px; color: #9a9a9a; user-select: none; }
+  .proof-debug-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 9px 0; }
+  .proof-debug-actions button { font: inherit; font-size: 11.5px; color: #cfcfcf; background: #191919; border: 1px solid #3a3a3a; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  .proof-debug-actions button:hover { border-color: #666; color: #fff; }
+  .proof-debug-status { color: #8fe08f; font-size: 11.5px; }
   .proof-debug pre { margin: 0; padding: 8px 10px 10px; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #cfcfcf; white-space: pre-wrap; word-break: break-word; }
   .pfig { display: inline-grid; gap: 2px; background: #000; padding: 4px; border: 1px solid #333; border-radius: 4px; width: max-content; }
   .pfig .pc { position: relative; width: 23px; height: 23px; display: flex; align-items: center; justify-content: center; font: 700 12px/1 ui-sans-serif, system-ui, sans-serif; border-radius: 2px; background: #070707; color: #b5b5b5; }
@@ -870,10 +876,11 @@
 <script id="proofWeightedSideComparisonScript" src="proof_weighted_side_comparison.js?v=1"></script>
 <script id="proofDominoPartnerExclusionScript" src="proof_domino_partner_exclusion.js?v=1"></script>
 <script id="proofDominoKnownMineContactScript" src="proof_domino_known_mine_contact.js?v=1"></script>
+<script id="proofDominoPartnerExistenceScript" src="proof_domino_partner_existence.js?v=1"></script>
 <script id="proofConnectedSmallRegionScript" src="proof_connected_small_region.js?v=1"></script>
 <script id="proofEyeVisibleRelationScript" src="proof_eye_visible_relation.js?v=1"></script>
 <script id="proofWeightedGroupBoundsScript" src="proof_weighted_group_bounds.js?v=1"></script>
-<script id="proofCompositionScript" src="proof_composition.js?v=41"></script>
+<script id="proofCompositionScript" src="proof_composition.js?v=42"></script>
 <script id="proofCostScript" src="proof_cost.js?v=11"></script>
 <script id="proofStateScript" src="proof_state.js?v=4"></script>
 <script id="proofBalanceEqualLineFloorRecipesScript" src="proof_balance_equal_line_floor_recipes.js?v=1"></script>
@@ -891,7 +898,7 @@
 <script id="crossProofScript" src="cross_proof.js?v=1"></script>
 <script id="proofRulesScript" src="proof_rules.js?v=58"></script>
 <script id="proofWallPlanScript" src="wall_card_plan.js?v=2"></script>
-<script id="proofViewScript" src="proof_view.js?v=79"></script>
+<script id="proofViewScript" src="proof_view.js?v=80"></script>
 <script id="proofWallReadableScript" src="proof_wall_readable.js?v=1"></script>
 <script id="proofWeightedDifferenceScript" src="proof_weighted_difference_view.js?v=1"></script>
 <script id="proofColorDifferenceViewScript" src="proof_color_difference_view.js?v=3"></script>
@@ -906,7 +913,7 @@
 <script id="proofCertificateScript" src="proof_certificate.js?v=51"></script>
 <script id="proofCountScript" src="count_bounds.js?v=52"></script>
 <script id="proofTripleFillGroupsScript" src="proof_triple_fill_groups.js?v=1"></script>
-<script id="proofSearchScript" src="proof_search.js?v=97"></script>
+<script id="proofSearchScript" src="proof_search.js?v=98"></script>
 <script id="proofEyeExtremeViewScript" src="proof_eye_extreme_view.js?v=3"></script>
 <script id="proofEyePrefixViewScript" src="proof_eye_prefix_view.js?v=1"></script>
 <script id="proofWall2SimpleViewScript" src="proof_wall2_simple_view.js?v=1"></script>
@@ -916,6 +923,7 @@
 <script id="proofDominoPartnerCoverViewScript" src="proof_domino_partner_cover_view.js?v=2"></script>
 <script id="proofDominoPartnerExclusionViewScript" src="proof_domino_partner_exclusion_view.js?v=1"></script>
 <script id="proofDominoKnownMineContactViewScript" src="proof_domino_known_mine_contact_view.js?v=1"></script>
+<script id="proofDominoPartnerExistenceViewScript" src="proof_domino_partner_existence_view.js?v=1"></script>
 <script id="proofDominoPartnerExclusionChainViewScript" src="proof_domino_partner_exclusion_chain_view.js?v=1"></script>
 <script id="proofLiarCountViewScript" src="proof_liar_count_view.js?v=1"></script>
 <script id="proofConnReachGroupViewScript" src="proof_conn_reach_group_view.js?v=2"></script>
@@ -940,14 +948,14 @@
 <script id="proofBalanceSourceChainViewScript" src="proof_balance_source_chain_view.js?v=2"></script>
 <script id="proofWeightedGroupBoundsViewScript" src="proof_weighted_group_bounds_view.js?v=3"></script>
 <script id="proofUniqueIntersectionChainViewScript" src="proof_unique_intersection_chain_view.js?v=1"></script>
-<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=165"></script>
+<script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=166"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
 <script id="proofTripleFillGroupsViewScript" src="proof_triple_fill_groups_view.js?v=1"></script>
 <script id="proofConnGateSingleViewScript" src="proof_conn_gate_single_view.js?v=1"></script>
 <script id="proofClueOverlapUnitViewScript" src="proof_clue_overlap_unit_view.js?v=2"></script>
 <script id="proofCountRelayViewScript" src="proof_count_relay_view.js?v=1"></script>
 <script id="proofCrossDisjointGroupsViewScript" src="proof_cross_disjoint_groups_view.js?v=1"></script>
-<script id="proofRenderScript" src="proof_render.js?v=109"></script>
+<script id="proofRenderScript" src="proof_render.js?v=110"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
 <script id="proofMainScript" src="prover.js?v=76"></script>
 <script src="replay.js?v=14"></script>
@@ -2437,9 +2445,10 @@
     ['proofBalanceParityRecipesScript', () => typeof window.HintProofBalanceParityRecipes?.generate === 'function'],
     ['proofDominoPartnerExclusionScript', () => typeof window.HintProofDominoPartnerExclusion?.check === 'function'],
     ['proofDominoKnownMineContactScript', () => typeof window.HintProofDominoKnownMineContact?.check === 'function'],
+    ['proofDominoPartnerExistenceScript', () => typeof window.HintProofDominoPartnerExistence?.check === 'function'],
     ['proofWeightedGroupBoundsScript', () => !!window.HintProofWeightedGroupBounds?.operators],
     ['proofWeightedGroupBoundsViewScript', () => typeof window.HintProofWeightedGroupBoundsView?.render === 'function'],
-    ['proofCompositionScript', () => ['implication.outside-mine-gate', 'bool.wall2-zero-safe', 'bool.eye-visible-prefix-safe', 'bool.snake-degree-safe', 'bool.domino-partner-cover-safe', 'bool.domino-no-partner-safe', 'b.line-difference', 'count.domino-partner-exclusion', 'count.domino-known-mine-contact-cap', 'b.equal-line-floor', 'bool.wall2-open-arc-max-fill', 'count.p-nonzero-mine-bound', 'p.segment-groups-exact', 'bool.p-empty-segment-safe', 'bool.p-single-group-between-flags-mine', 'weighted.group-bounds']
+    ['proofCompositionScript', () => ['implication.outside-mine-gate', 'bool.wall2-zero-safe', 'bool.eye-visible-prefix-safe', 'bool.snake-degree-safe', 'bool.domino-partner-cover-safe', 'bool.domino-no-partner-safe', 'b.line-difference', 'count.domino-partner-exclusion', 'count.domino-known-mine-contact-cap', 'count.domino-partner-existence', 'b.equal-line-floor', 'bool.wall2-open-arc-max-fill', 'count.p-nonzero-mine-bound', 'p.segment-groups-exact', 'bool.p-empty-segment-safe', 'bool.p-single-group-between-flags-mine', 'weighted.group-bounds']
       .every(op => !!window.HintProofComposition?.registry?.operators[op])],
     ['proofCostScript', () => typeof window.HintProofCost?.fromTrace === 'function'],
     ['proofStateScript', () => !!window.HintProofState],
@@ -2465,6 +2474,7 @@
     ['proofNZeroPairsViewScript', () => typeof window.HintProofNZeroPairsView?.render === 'function'],
     ['proofDominoPartnerExclusionViewScript', () => typeof window.HintProofDominoPartnerExclusionView?.card === 'function'],
     ['proofDominoKnownMineContactViewScript', () => typeof window.HintProofDominoKnownMineContactView?.card === 'function'],
+    ['proofDominoPartnerExistenceViewScript', () => typeof window.HintProofDominoPartnerExistenceView?.card === 'function'],
     ['proofDominoPartnerExclusionChainViewScript', () => typeof window.HintProofDominoPartnerExclusionChainView?.render === 'function'],
     ['proofConnectedSmallRegionViewScript', () => typeof window.HintProofConnectedSmallRegionView?.render === 'function'],
     ['proofEyeVisibleRelationViewScript', () => typeof window.HintProofEyeVisibleRelationView?.render === 'function'],
@@ -2823,8 +2833,113 @@
     const first = pref.querySelector('input[data-preference]');
     if (first) { try { first.focus({ preventScroll: true }); } catch (_) {} }
   }
+  const proofUiUnmetNames = {
+    avoidRefutation: '反证法', avoidCases: '分类讨论', avoidImplications: '蕴含关系',
+    avoidAttention: '观察负担较高的中间结论', avoidArithmetic: '加减推导',
+    forceEnumeration: '强制枚举证明（[W]）', forceRefutation: '强制反证法',
+  };
+  const proofUiCondition = /(?:若(?!干)|如果|假如|假设|假定|不妨|设[^，。；\n]{0,24}(?:是雷|为雷|为空|是空))/u;
+  const proofUiRefutation = /(?:矛盾|冲突|不成立|不可能|行不通|放不下|容不下|凑不够|排除|违背|违反|无解|不能成立)/u;
+  const proofUiCases = /(?:分类|分支|情况|排法|方案|第\s*[0-9一二三四五六七八九十]+\s*(?:种|类|处)|逐一|枚举|两(?:种|类)|三(?:种|类)|四(?:种|类))/u;
+  function proofUiHash(value) {
+    let hash = 2166136261;
+    for (let i = 0; i < value.length; i++) { hash ^= value.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+    return (hash >>> 0).toString(16).padStart(8, '0');
+  }
+  function proofUiIdentity(proof) {
+    if (!proof || typeof proof !== 'object') return '';
+    const clean = (value, key) => {
+      if (Array.isArray(value)) return value.map(item => clean(item));
+      if (!value || typeof value !== 'object') return value;
+      const out = {};
+      for (const name of Object.keys(value).sort()) {
+        if (name === 'stats' || name === 'verified' || name === 'verifyErrors') continue;
+        if (key === 'selection' && name !== 'presentation') continue;
+        out[name] = clean(value[name], name);
+      }
+      return out;
+    };
+    const out = {};
+    for (const name of Object.keys(proof).sort()) {
+      if (name === 'stats' || name === 'verified' || name === 'verifyErrors') continue;
+      if (name === 'selection') {
+        if (proof.selection && proof.selection.presentation !== undefined)
+          out.selection = { presentation: clean(proof.selection.presentation, 'presentation') };
+        continue;
+      }
+      out[name] = clean(proof[name], name);
+    }
+    return JSON.stringify(out);
+  }
+  function proofUiTextFlags(text) {
+    const plain = String(text || '').replace(/<[^>]*>/g, '')
+      .replace(/^\s*定理[^\n]*\n?/u, '').replace(/^\s*证明[^\n]*\n?/u, '');
+    return { implication: proofUiCondition.test(plain), refutation: proofUiRefutation.test(plain),
+      cases: proofUiCases.test(plain) };
+  }
+  function proofUiClassificationLabel(flags) {
+    const parts = [];
+    if (flags.enumeration) parts.push('少量枚举');
+    if (flags.cases) parts.push('分类讨论');
+    if (flags.refutation) parts.push('反证/排除');
+    if (flags.implication) parts.push('蕴含');
+    if (flags.arithmetic) parts.push('加减推导');
+    if (flags.attention) parts.push('高观察负担');
+    return parts.length ? parts.join('、') : '直接证明';
+  }
+  function proofUiMetaLabel(meta) {
+    const parts = [
+      `${meta.cards} 张卡`,
+      meta.enumeration ? '少量枚举' : '非枚举',
+      `分类：${meta.classificationLabel}`,
+      meta.implication ? '含蕴含' : '不含蕴含',
+    ];
+    if (meta.unmet.length)
+      parts.push('未满足：' + meta.unmet.map(key => proofUiUnmetNames[key] || key).join('、'));
+    if (meta.forcedUnavailable.includes('forceEnumeration')) parts.push('强制枚举暂缺');
+    if (meta.forcedUnavailable.includes('forceRefutation')) parts.push('强制反证暂缺');
+    return parts.join(' · ');
+  }
+  function proofUiDebugHtml(debugText) {
+    return `<details class="proof-debug"><summary>调试：原盘快照与可重放证明</summary>` +
+      `<div class="proof-debug-actions"><button type="button" class="proof-debug-copy">复制调试信息</button>` +
+      `<button type="button" class="proof-debug-download">下载调试信息</button>` +
+      `<span class="proof-debug-status" role="status"></span></div>` +
+      `<pre class="proof-debug-pre">${escapeHtml(debugText)}</pre></details>`;
+  }
+  function proofUiBindDebug(root, debugText, fileName, current) {
+    const box = root.querySelector('.proof-debug');
+    if (!box) return;
+    const status = box.querySelector('.proof-debug-status');
+    box.querySelector('.proof-debug-copy')?.addEventListener('click', async () => {
+      if (current && !current()) return;
+      let copied = false;
+      try {
+        if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(debugText); copied = true; }
+      } catch (_) {}
+      if (!copied) {
+        try {
+          const area = document.createElement('textarea');
+          area.value = debugText;
+          area.style.cssText = 'position:fixed;left:-9999px;top:0';
+          document.body.append(area); area.select();
+          copied = document.execCommand('copy'); area.remove();
+        } catch (_) { copied = false; }
+      }
+      if (status && (!current || current())) status.textContent = copied ? '已复制调试信息' : '复制失败，请手动选择上方文本';
+    });
+    box.querySelector('.proof-debug-download')?.addEventListener('click', () => {
+      if (current && !current()) return;
+      const url = URL.createObjectURL(new Blob([debugText], { type: 'application/json;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url; link.download = fileName;
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      if (status && (!current || current())) status.textContent = '已下载调试信息';
+    });
+  }
   async function solveAndRenderProof(box, N, rows, info, current) {
-    const host = box, callerCurrent = current, run = {};
+    const host = box, callerCurrent = current, run = {}, preferences = { ...proofPreferences };
     proofPreferenceRuns.set(host, run);
     current = () => callerCurrent() && proofPreferenceRuns.get(host) === run;
     // 过期运行（如出证后立刻改规则）不得再构建偏好设置等持久 DOM，避免隐藏的 proofBox 残留内容。
@@ -2852,11 +2967,11 @@
             .map(control => [control.dataset.preference, control.checked]));
           try { localStorage.setItem(proofPreferenceKey, JSON.stringify(proofPreferences)); } catch (_) {}
           solveAndRenderProof(host, N, rows, info, callerCurrent).catch(e => {
-            if (callerCurrent()) host.querySelector('.proof-output').textContent = '证明生成失败：' + e.message;
+            if (callerCurrent()) host.querySelector('.proof-output').textContent = '生成证法时出错：' + e.message;
           });
         });
       });
-      const note = document.createElement('p'); note.textContent = '切换后自动重新生成；无法满足时会说明原因。';
+      const note = document.createElement('p'); note.textContent = '切换后自动重新生成；若偏好暂未满足会保留可用证法并标明取舍。';
       options.append(controls, note);
       const output = document.createElement('div'); output.className = 'proof-output'; host.replaceChildren(options, output);
     }
@@ -2866,13 +2981,25 @@
     if (!current()) return null;
     const t0 = Date.now();
     let res;
-    const proofInputs = new Map();
+    const snapshotsByProof = new WeakMap();
+    const snapshotsByValue = new Map();
+    const attempts = [];
+    const registerSnapshots = (result, snapshot) => {
+      if (!result || !snapshot) return;
+      if (result.proof) snapshotsByProof.set(result.proof, snapshot);
+      for (const alternative of result.alternatives || [])
+        if (alternative?.proof) snapshotsByProof.set(alternative.proof, snapshot);
+    };
     try {
       const prove = value => {
         const input = structuredClone({ N, rows, evidence: info.evidence, multi: info.multi, liar: info.liar, wall: info.wall, p: info.p === true, e: info.e === true, snake: info.snake === true, balance: info.balance === true, cancellation: info.cancellation === true, coloring: info.coloring || 'checker', cross: info.cross === true, reach: Number.isInteger(info.reach) ? info.reach : 2, domino: info.domino === true, target: { cell: info.ti, value } });
-        proofInputs.set(value, input);
-        return prover.proveHint(structuredClone(input),
-          { alternatives: true, preferences: { ...proofPreferences } });
+        const snapshot = structuredClone(input);
+        snapshotsByValue.set(value, snapshot);
+        attempts.push(snapshot);
+        const result = prover.proveHint(structuredClone(input),
+          { alternatives: true, preferences: { ...preferences }, allowForcedFallback: true });
+        registerSnapshots(result, snapshot);
+        return result;
       };
       if (info.targetVal === 0 || info.targetVal === 1) res = prove(info.targetVal);
       else {
@@ -2888,9 +3015,9 @@
         }
       }
     } catch (e) { res = { ok: false, error: String(e.message || e) }; }
-    const elapsed = Date.now() - t0, proof = res.proof;
-    const proofHtml = p => prover.renderProofHtml(p, proofInputs.get(p.target.value)) +
-      `<details class="proof-debug"><summary>调试：旧版纯文字坐标证明（无图）</summary><pre>${escapeHtml(prover.renderProofText(p, proofInputs.get(p.target.value)))}</pre></details>`;
+    const elapsed = Date.now() - t0;
+    const forcedUnavailable = Array.isArray(res.forcedUnavailable) ? res.forcedUnavailable.slice()
+      : Array.isArray(res.proof?.selection?.forcedUnavailable) ? res.proof.selection.forcedUnavailable.slice() : [];
     const fitProofEquations = root => {
       root.querySelectorAll('.peq-body').forEach(el => {
         const box = el.closest('.peq');
@@ -2904,30 +3031,148 @@
       window.addEventListener('resize', () => document.querySelectorAll('.phtml').forEach(fitProofEquations));
       if (document.fonts?.ready) document.fonts.ready.then(() => document.querySelectorAll('.phtml').forEach(fitProofEquations));
     }
-    if (!res.ok) {
-      box.innerHTML = `<div class="proof-err">证明生成失败：${escapeHtml(res.error || '未知错误')}</div>` +
-        (proof ? proofHtml(proof) : '');
+    const failureAttempt = attempts.length ? attempts[0] : null;
+    const failureEnvelope = () => {
+      if (!failureAttempt) return null;
+      return {
+        debugSnapshot: {
+          N: failureAttempt.N,
+          board: { rows: failureAttempt.rows.slice() },
+          target: failureAttempt.target,
+          evidence: failureAttempt.evidence,
+          input: failureAttempt,
+          method: null,
+          methodIndex: null,
+          methodIdentity: null,
+          preferences: { ...preferences },
+          unmet: [],
+          ...(forcedUnavailable.length ? { forcedUnavailable: forcedUnavailable.slice() } : {}),
+          error: res.error || null,
+        },
+        proof: null,
+        proofText: null,
+      };
+    };
+    const renderFailure = errorText => {
+      const envelope = failureEnvelope();
+      const debugText = envelope ? JSON.stringify(envelope, null, 2) : '';
+      const debug = debugText ? proofUiDebugHtml(debugText) : '';
+      box.innerHTML = `<div class="proof-err">当前最小提示下没有找到可完整校验并展示的证法：${escapeHtml(errorText || '未知原因')}</div>` + debug;
+      if (debugText) proofUiBindDebug(box, debugText,
+        `proof-debug-N${failureAttempt.N}-cell${failureAttempt.target?.cell ?? 'x'}.json`, current);
       fitProofEquations(box);
       window.ProofEquationsUI?.enhance?.(box);
       return null;
+    };
+    if (!res.ok) return renderFailure(res.error || '未知原因');
+    const entries = [{ method: res.method || null, proof: res.proof, traits: res.traits }, ...(res.alternatives || [])];
+    const choices = [];
+    const seenIdentities = new Set();
+    for (const entry of entries) {
+      const proofObj = entry?.proof;
+      if (!proofObj || typeof proofObj !== 'object') continue;
+      const snapshot = snapshotsByProof.get(proofObj) || snapshotsByValue.get(proofObj.target?.value);
+      if (!snapshot) continue;
+      if (proofObj.N !== snapshot.N) continue;
+      if (!Array.isArray(proofObj.rows) || proofObj.rows.length !== snapshot.N ||
+          proofObj.rows.some((row, index) => row !== snapshot.rows[index])) continue;
+      if (!proofObj.target || !snapshot.target ||
+          proofObj.target.cell !== snapshot.target.cell || proofObj.target.value !== snapshot.target.value) continue;
+      const inputClueKeys = new Set((snapshot.evidence || []).filter(item => item && item.kind === 'clue')
+        .map(item => `${item.cell}:${item.value}`));
+      const proofClues = Array.isArray(proofObj.clues) ? proofObj.clues : [];
+      if (proofClues.some(item => !item || !inputClueKeys.has(`${item.cell}:${item.value}`))) continue;
+      let verified, html, text;
+      try {
+        verified = prover.verifyProof(proofObj);
+        if (!verified || verified.ok !== true) continue;
+        html = prover.renderProofHtml(proofObj, snapshot) || '';
+        text = prover.renderProofText(proofObj, snapshot) || '';
+      } catch (_) { continue; }
+      if (!html || !String(text).trim()) continue;
+      if (!html.includes('ptheorem') && !html.includes('data-proof-number')) continue;
+      const identity = proofUiIdentity(proofObj);
+      if (seenIdentities.has(identity)) continue;
+      seenIdentities.add(identity);
+      const method = entry.method || res.method || '证法';
+      const backendTraits = entry.traits || {};
+      const complexity = (() => { try { return prover.proofComplexity(proofObj); } catch (_) { return { steps: 0, branches: 0 }; } })();
+      const cardHost = document.createElement('template'); cardHost.innerHTML = html;
+      const cardCount = cardHost.content.querySelectorAll('.pstep:not(.poverview)').length || complexity.steps || 0;
+      const unmet = Array.isArray(proofObj.selection?.unmet) ? proofObj.selection.unmet.slice() : [];
+      const forced = Array.isArray(proofObj.selection?.forcedUnavailable) ? proofObj.selection.forcedUnavailable.slice() : forcedUnavailable;
+      const textFlags = proofUiTextFlags(text);
+      const isProjected = proofObj.selection?.presentation?.type === 'projected-wall-enumeration';
+      const isVisibleWallEnum = proofObj.wall === true && proofObj.root?.steps?.length === 1 &&
+        proofObj.root.steps[0]?.kind === 'derive' && proofObj.root.steps[0]?.rule?.type === 'wall-unit';
+      const hasTraits = entry.traits && typeof entry.traits === 'object';
+      const flags = hasTraits ? {
+        enumeration: backendTraits.enumeration === true,
+        cases: backendTraits.cases === true,
+        refutation: backendTraits.refutation === true,
+        implication: backendTraits.implication === true,
+        arithmetic: backendTraits.arithmetic === true,
+        attention: backendTraits.attention === true,
+      } : {
+        enumeration: isProjected || isVisibleWallEnum || /枚举/.test(method),
+        cases: complexity.branches > 0 || textFlags.cases,
+        refutation: proofObj.root?.direct === false || textFlags.refutation,
+        implication: textFlags.implication,
+        arithmetic: false, attention: false,
+      };
+      const meta = {
+        cards: cardCount,
+        branches: complexity.branches || 0,
+        ...flags,
+        classificationLabel: proofUiClassificationLabel(flags),
+        unmet,
+        forcedUnavailable: forced,
+      };
+      const identityKey = `${method}:${proofUiHash(identity)}`;
+      const debugEnvelope = {
+        debugSnapshot: {
+          N: snapshot.N,
+          board: { rows: snapshot.rows.slice() },
+          target: snapshot.target,
+          evidence: snapshot.evidence,
+          input: snapshot,
+          method,
+          methodIndex: choices.length,
+          methodIdentity: identityKey,
+          preferences: proofObj.selection?.preferences ? { ...proofObj.selection.preferences } : { ...preferences },
+          unmet: unmet.slice(),
+          ...(forced.length ? { forcedUnavailable: forced.slice() } : {}),
+        },
+        proof: proofObj,
+        proofText: text,
+      };
+      const debugText = JSON.stringify(debugEnvelope, null, 2);
+      choices.push({ method, proof: proofObj, snapshot, html, text, meta, identity: identityKey, debugText,
+        debugFileName: `proof-debug-N${snapshot.N}-cell${snapshot.target?.cell ?? 'x'}.json` });
     }
+    if (!choices.length) return renderFailure(res.error || '证法校验或完整渲染未通过');
     box.innerHTML = '<div class="proof-status"><span aria-live="polite"></span></div><div class="proof-content"></div>';
     const status = box.firstElementChild.firstElementChild, content = box.lastElementChild;
     const fallback = document.createElement('p'); fallback.className = 'proof-preference-fallback'; fallback.setAttribute('role', 'status'); content.before(fallback);
-    const render = (p, manual = false) => {
-      const { steps, branches } = prover.proofComplexity(p);
+    const forcedNote = document.createElement('p'); forcedNote.className = 'proof-choice-note'; forcedNote.setAttribute('role', 'status'); content.before(forcedNote);
+    const methodHost = document.createElement('div'); methodHost.className = 'proof-method-host'; content.before(methodHost);
+    const render = (choice, manual = false) => {
+      const p = choice.proof, meta = choice.meta;
+      let steps = 0, branches = meta.branches;
+      try { const complexity = prover.proofComplexity(p); steps = complexity.steps; branches = complexity.branches; } catch (_) {}
       const structureCalls = p.stats?.structureSatCalls;
       status.textContent = `✓ 已通过形式化校验 · 展开 ${steps} 步 · ${branches} 个显式证明分支 · SAT 预检 ${p.stats?.satCalls || 0} 次` +
         (structureCalls ? ` · 子结构 SAT ${structureCalls} 次` : '') + ` · 耗时 ${elapsed} ms`;
-      content.innerHTML = proofHtml(p);
+      content.innerHTML = choice.html + proofUiDebugHtml(choice.debugText);
+      proofUiBindDebug(content, choice.debugText, choice.debugFileName, current);
       fitProofEquations(content);
       window.ProofEquationsUI?.enhance?.(content);
-      const unmet = p.selection?.unmet || [];
+      const unmet = meta.unmet;
       fallback.hidden = !unmet.length;
       fallback.textContent = '';
       if (unmet.length) {
-        const prefix = manual ? '当前所选证法使用了偏好中尽量避免的：' : '本次搜索未找到完全符合偏好的证法，已回退使用：';
-        const names = unmet.map(key => ({ avoidRefutation: '反证法', avoidCases: '分类讨论', avoidImplications: '蕴含关系', avoidAttention: '观察负担较高的中间结论', avoidArithmetic: '加减推导' })[key]).join('、') + '。';
+        const prefix = manual ? '当前所选证法使用了偏好中尽量避免的：' : '当前偏好下没有完全符合的证法；已显示可用证法，未满足的偏好：';
+        const names = unmet.map(key => proofUiUnmetNames[key] || key).join('、') + '。';
         const idx = prefix.indexOf('偏好');
         fallback.append(prefix.slice(0, idx));
         const link = document.createElement('a');
@@ -2938,26 +3183,46 @@
         link.addEventListener('click', (e) => { e.preventDefault(); openProofPreferences(link); });
         fallback.append(link, prefix.slice(idx + 2) + names);
       }
-      return { proof: p, steps, branches };
+      forcedNote.hidden = !meta.forcedUnavailable.length;
+      forcedNote.textContent = '';
+      if (meta.forcedUnavailable.length) {
+        const names = meta.forcedUnavailable.map(key => proofUiUnmetNames[key] || key).join('、');
+        forcedNote.textContent = `当前强制类型暂缺（${names}）；以下为其它可校验的证法，供主动选择。持久偏好没有改动。`;
+      }
+      return { proof: p, steps, branches, choice };
     };
-    if (res.alternatives?.length) {
-      const choices = [res, ...res.alternatives];
-      const label = document.createElement('label'), select = document.createElement('select');
+    const selectedMeta = () => {
+      const choice = choices[select ? Number(select.value) : 0] || choices[0];
+      const line = methodHost.querySelector('.proof-choice-meta');
+      if (line) line.textContent = `方法：${choice.method} · ${proofUiMetaLabel(choice.meta)}`;
+      return choice;
+    };
+    let select = null;
+    if (choices.length > 1) {
+      const label = document.createElement('label'), selector = document.createElement('select');
       label.className = 'proof-method';
-      label.append('证法', select);
-      choices.forEach(({ method }, i) => { select.add(new Option(method + (i === 0 ? '（默认）' : ''), String(i))); });
-      select.addEventListener('change', () => { render(choices[Number(select.value)].proof, true); });
-      content.before(label);
-    }
-    if (!res.alternatives?.length && res.method) {
+      label.append('证法', selector);
+      choices.forEach((choice, i) => { selector.add(new Option(choice.method + (i === 0 ? '（默认）' : ''), String(i))); });
+      const meta = document.createElement('span'); meta.className = 'proof-choice-meta';
+      selector.addEventListener('change', () => {
+        if (!current()) return;
+        const choice = choices[Number(selector.value)];
+        if (!choice) return;
+        selectedMeta();
+        render(choice, true);
+      });
+      label.append(meta);
+      methodHost.replaceChildren(label);
+      select = selector;
+      selectedMeta();
+    } else if (choices.length === 1) {
       const method = document.createElement('div');
       method.className = 'proof-method';
-      method.textContent = '证法：' + res.method + (res.method === '局部雷位枚举' && prover.proofComplexity(proof).branches > 0 ? '（分类讨论）' : '');
-      content.before(method);
+      method.textContent = `证法：${choices[0].method} · ${proofUiMetaLabel(choices[0].meta)}`;
+      methodHost.replaceChildren(method);
     }
-    return render(proof);
+    return render(choices[0]);
   }
-
   let propertyInput=null,propertySeq=0;
   function propertyFigure(property,input) {
     const facts=window.HintProver.parseRows(input.N,input.rows,input.wall),clues=input.evidence.filter(e=>e.kind==='clue');
@@ -3037,7 +3302,7 @@
       try {
         rendered = await solveAndRenderProof(box, N, rows, info, current);
       } catch (e) {
-        if (current()) box.innerHTML = `<div class="proof-err">证明生成失败：${escapeHtml(e.message)}</div>`;
+        if (current()) box.innerHTML = `<div class="proof-err">生成证法时出错：${escapeHtml(e.message)}</div>`;
       } finally {
         stopProofBusy(seq);
       }

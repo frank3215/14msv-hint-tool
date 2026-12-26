@@ -1041,6 +1041,435 @@
     };
   }
 
+  // The raw certificate and its complete initial/final scheme enumeration stay
+  // intact.  The presentation below chooses a short structural classification
+  // from the readable flag-run relations already verified for the ops.  It
+  // never prints the 2^focus truth table as the main explanation: a single
+  // decisive variable must split the space into one legal branch and one
+  // contradiction branch, both readable step by step on the board.
+  function buildConstraints(analysis) {
+    const clueOrder = new Map(analysis.evidence.map((entry, index) =>
+      [entry.cell, index]));
+    const constraints = [];
+    analysis.ops.forEach((record, opIndex) => {
+      (record.conditions || []).forEach((condition, conditionIndex) => {
+        if (condition.kind !== 'relation' || !condition.relation ||
+            !condition.fact || !Array.isArray(condition.fact.cells))
+          return;
+        constraints.push({
+          clue: condition.clue,
+          relation: condition.relation,
+          fact: condition.fact,
+          type: condition.relation.type,
+          cells: condition.fact.cells.slice(),
+          opIndex,
+          conditionIndex,
+          order: clueOrder.has(condition.clue)
+            ? clueOrder.get(condition.clue) : 100 + opIndex,
+        });
+      });
+    });
+    constraints.sort((left, right) =>
+      left.order - right.order ||
+      left.opIndex - right.opIndex ||
+      left.conditionIndex - right.conditionIndex);
+    const seen = new Set();
+    return constraints.filter(constraint => {
+      const key = JSON.stringify([constraint.clue, constraint.type, constraint.fact]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  function constraintAllows(fact, mask) {
+    return relationAllowsMask(fact, mask);
+  }
+
+  function consistentConstraintMasks(constraint, values) {
+    const masks = [];
+    const count = 1 << constraint.cells.length;
+    for (let mask = 0; mask < count; mask++) {
+      if (!constraintAllows(constraint.fact, mask)) continue;
+      let ok = true;
+      for (let index = 0; index < constraint.cells.length; index++) {
+        const cell = constraint.cells[index];
+        if (!values.has(cell)) continue;
+        if (((mask >> index) & 1) !== values.get(cell)) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) masks.push(mask);
+    }
+    return masks;
+  }
+
+  function constraintCellIndex(constraint, cell) {
+    return constraint.cells.indexOf(cell);
+  }
+
+  function propagateConstraints(constraints, assumptionCell, assumptionValue) {
+    const values = new Map([[assumptionCell, assumptionValue]]);
+    const steps = [];
+    for (let round = 0; round < 16; round++) {
+      let changed = false;
+      for (let constraintIndex = 0;
+        constraintIndex < constraints.length; constraintIndex++) {
+        const constraint = constraints[constraintIndex];
+        const allowed = consistentConstraintMasks(constraint, values);
+        if (!allowed.length) {
+          // Prefer explaining the contradiction from the latest derived cell
+          // back into the assumption (or an earlier known cell).
+          const order = new Map([...values.keys()].map((cell, index) => [cell, index]));
+          let conflict = null, best = -Infinity;
+          for (const fromCell of constraint.cells) {
+            if (!values.has(fromCell)) continue;
+            const single = new Map([[fromCell, values.get(fromCell)]]);
+            const singleAllowed = consistentConstraintMasks(constraint, single);
+            if (!singleAllowed.length) continue;
+            for (const cell of constraint.cells) {
+              if (cell === fromCell || !values.has(cell)) continue;
+              const index = constraintCellIndex(constraint, cell);
+              const bits = new Set(singleAllowed.map(mask => (mask >> index) & 1));
+              if (bits.size !== 1) continue;
+              const forcedValue = [...bits][0];
+              if (forcedValue === values.get(cell)) continue;
+              const score = (order.get(fromCell) || 0) * 100 -
+                (order.get(cell) || 0) +
+                (cell === assumptionCell ? 1000 : 0);
+              if (score > best) {
+                best = score;
+                conflict = {
+                  constraintIndex,
+                  fromCell,
+                  fromValue: values.get(fromCell),
+                  cell,
+                  value: forcedValue,
+                  conflictCell: cell,
+                  conflictValue: values.get(cell),
+                };
+              }
+            }
+          }
+          if (!conflict) {
+            conflict = {
+              constraintIndex,
+              fromCell: null,
+              fromValue: null,
+              cell: null,
+              value: null,
+              conflictCell: null,
+              conflictValue: null,
+            };
+          }
+          return { values, steps, contradiction: conflict };
+        }
+        let forced = null;
+        if (constraint.type === 'flag-blocked-extension') {
+          // Follow the flag-run chain forward: side mine forces the other
+          // flank mine.  Avoid the reverse contrapositive here so the
+          // branch narration follows the actual short run chain.
+          const relation = constraint.relation;
+          if (values.get(relation.side) === 1 && !values.has(relation.other))
+            forced = { cell: relation.other, value: 1 };
+        } else {
+          for (const cell of constraint.cells) {
+            if (values.has(cell)) continue;
+            const index = constraintCellIndex(constraint, cell);
+            const bits = new Set(allowed.map(mask => (mask >> index) & 1));
+            if (bits.size === 1) {
+              forced = { cell, value: [...bits][0] };
+              break;
+            }
+          }
+        }
+        if (forced) {
+          const known = constraint.cells.filter(cell => values.has(cell))
+            .map(cell => [cell, values.get(cell)]);
+          steps.push({
+            constraintIndex,
+            cell: forced.cell,
+            value: forced.value,
+            known,
+          });
+          values.set(forced.cell, forced.value);
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+    return { values, steps, contradiction: null };
+  }
+
+  function allowedAssignments(constraints, focus, fixed, skipIndex = -1) {
+    const remaining = focus.filter(cell => !fixed.has(cell));
+    if (remaining.length > 8) return { remaining, assignments: [] };
+    const assignments = [];
+    for (let mask = 0; mask < (1 << remaining.length); mask++) {
+      const values = new Map(fixed);
+      remaining.forEach((cell, index) =>
+        values.set(cell, (mask >> index) & 1));
+      let ok = true;
+      for (let index = 0; index < constraints.length; index++) {
+        if (index === skipIndex) continue;
+        const constraint = constraints[index];
+        let projected = 0;
+        for (let bit = 0; bit < constraint.cells.length; bit++)
+          if (values.get(constraint.cells[bit])) projected |= 1 << bit;
+        if (!constraintAllows(constraint.fact, projected)) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) assignments.push({ mask, values });
+    }
+    return { remaining, assignments };
+  }
+
+  function findShortChain(constraints, focus, variable) {
+    if (focus.length > 6) return null;
+    const adjacency = new Map(focus.map(cell => [cell, []]));
+    constraints.forEach((constraint, constraintIndex) => {
+      for (let i = 0; i < constraint.cells.length; i++)
+        for (let j = 0; j < constraint.cells.length; j++) {
+          if (i === j) continue;
+          adjacency.get(constraint.cells[i]).push({
+            to: constraint.cells[j],
+            clue: constraint.clue,
+            constraintIndex,
+          });
+        }
+    });
+    const others = focus.filter(cell => cell !== variable);
+    const used = new Array(others.length).fill(false);
+    const order = [];
+    function edge(from, to) {
+      return adjacency.get(from).find(edge => edge.to === to) || null;
+    }
+    function visit() {
+      if (order.length === others.length) {
+        const sequence = [variable, ...order, variable];
+        const edges = [];
+        for (let index = 0; index + 1 < sequence.length; index++) {
+          const found = edge(sequence[index], sequence[index + 1]);
+          if (!found) return null;
+          edges.push({
+            from: sequence[index],
+            to: sequence[index + 1],
+            clue: found.clue,
+            constraintIndex: found.constraintIndex,
+          });
+        }
+        return { cells: sequence.slice(0, -1), edges };
+      }
+      for (let index = 0; index < others.length; index++) {
+        if (used[index]) continue;
+        const previous = order.length ? order[order.length - 1] : variable;
+        if (!edge(previous, others[index])) continue;
+        used[index] = true;
+        order.push(others[index]);
+        const found = visit();
+        if (found) return found;
+        order.pop();
+        used[index] = false;
+      }
+      return null;
+    }
+    return visit();
+  }
+
+  // General proposition (independent of any particular board): if a set of
+  // verified flag-run relations over focus cells admits a decisive variable
+  // (target first) such that one value propagates through a short implication
+  // chain to a contradiction and the other value leaves at least one legal
+  // assignment, then two branches (kept value / excluded value) cover every
+  // initial scheme without printing the 2^focus table.  The number of focus
+  // cells, clues, relations and legal residual assignments is variable; the
+  // only caps are the existing focus/model budget, a short-chain readability
+  // cap, and the three-card top-level layout.
+  function planShortBranches(analysis) {
+    // The branch-card layout below is exactly three top-level cards: shared
+    // facts, branch group, merged conclusion.  Only certificates whose
+    // analysis.cardCount matches that layout can render without changing the
+    // search gate's card-count contract; other op counts return null cleanly
+    // instead of emitting a mismatched card list.
+    if (analysis.cardCount !== 3) return null;
+    const focus = analysis.focus;
+    const focusIndex = new Map(focus.map((cell, index) => [cell, index]));
+    const constraints = buildConstraints(analysis);
+    if (!constraints.length) return null;
+    const readableTypes = new Set([
+      'flag-no-single', 'flag-blocked-extension', 'flag-flanks-same',
+    ]);
+    if (constraints.some(constraint =>
+      !readableTypes.has(constraint.relation.type))) return null;
+    if (constraints.some(constraint =>
+      constraint.cells.some(cell => !focusIndex.has(cell)))) return null;
+    const finalMasks = new Set(analysis.finalSchemes.map(scheme => scheme.mask));
+    const candidates = [
+      analysis.target.cell,
+      ...focus.filter(cell => cell !== analysis.target.cell),
+    ];
+    for (const variable of candidates) {
+      const propagated = [0, 1].map(value =>
+        propagateConstraints(constraints, variable, value));
+      const excludedIndex = propagated.findIndex(result => result.contradiction);
+      if (excludedIndex < 0) continue;
+      const keptIndex = 1 - excludedIndex;
+      if (propagated[keptIndex].contradiction) continue;
+      const kept = propagated[keptIndex];
+      const excluded = propagated[excludedIndex];
+      const keptValue = keptIndex, excludedValue = excludedIndex;
+      if (excluded.steps.length > 6) continue;
+      if (!excluded.contradiction ||
+          excluded.contradiction.cell === null ||
+          excluded.contradiction.conflictCell === null) continue;
+      const sharedConstraintIndex = excluded.steps.length
+        ? excluded.steps[0].constraintIndex
+        : excluded.contradiction.constraintIndex;
+      if (!Number.isInteger(sharedConstraintIndex) ||
+          sharedConstraintIndex < 0 ||
+          sharedConstraintIndex >= constraints.length) continue;
+      const { remaining, assignments } = allowedAssignments(
+        constraints, focus, kept.values);
+      if (assignments.length < 1) continue;
+      const keptMasks = new Set(assignments.map(item => {
+        let mask = 0;
+        for (let index = 0; index < focus.length; index++)
+          if (item.values.get(focus[index])) mask |= 1 << index;
+        return mask;
+      }));
+      if (keptMasks.size !== finalMasks.size ||
+          [...keptMasks].some(mask => !finalMasks.has(mask))) continue;
+      const activeConstraints = [];
+      for (let index = 0; index < constraints.length; index++) {
+        const without = allowedAssignments(
+          constraints, focus, kept.values, index);
+        const withoutMasks = new Set(without.assignments.map(item => item.mask));
+        const allMasks = new Set(assignments.map(item => item.mask));
+        if (withoutMasks.size !== allMasks.size ||
+            [...allMasks].some(mask => !withoutMasks.has(mask)))
+          activeConstraints.push(index);
+      }
+      const inactiveConstraints = constraints
+        .map((_, index) => index)
+        .filter(index => !activeConstraints.includes(index));
+      const coverage = analysis.initialSchemes.map(scheme => {
+        const variableBit = (scheme.mask >> focusIndex.get(variable)) & 1;
+        if (variableBit === excludedValue)
+          return {
+            initialNumber: scheme.number,
+            mask: scheme.mask,
+            branchValue: excludedValue,
+            status: 'excluded-chain',
+          };
+        if (finalMasks.has(scheme.mask))
+          return {
+            initialNumber: scheme.number,
+            mask: scheme.mask,
+            branchValue: keptValue,
+            status: 'kept',
+          };
+        const failedClues = constraints
+          .filter(constraint => {
+            let projected = 0;
+            for (let bit = 0; bit < constraint.cells.length; bit++) {
+              const cell = constraint.cells[bit];
+              if ((scheme.mask >> focusIndex.get(cell)) & 1)
+                projected |= 1 << bit;
+            }
+            return !constraintAllows(constraint.fact, projected);
+          })
+          .map(constraint => constraint.clue);
+        return {
+          initialNumber: scheme.number,
+          mask: scheme.mask,
+          branchValue: keptValue,
+          status: 'excluded-relation',
+          failedClues,
+        };
+      });
+      if (coverage.length !== analysis.initialSchemes.length ||
+          coverage.filter(item => item.status === 'kept').length !==
+            analysis.finalCount) continue;
+      if (coverage.some(item => item.status === 'excluded-relation' &&
+          !item.failedClues.length)) continue;
+      const keptBranch = {
+        value: keptValue,
+        status: 'kept',
+        assumptionCell: variable,
+        steps: kept.steps.map(step => ({
+          constraintIndex: step.constraintIndex,
+          cell: step.cell,
+          value: step.value,
+          known: step.known.map(item => item.slice()),
+        })),
+        forced: [...kept.values].filter(([cell]) => cell !== variable)
+          .map(([cell, value]) => ({ cell, value })),
+        activeConstraints: activeConstraints.slice(),
+        inactiveConstraints: inactiveConstraints.slice(),
+        remainingCells: remaining.slice(),
+        allowed: assignments.map(item => ({
+          mask: item.mask,
+          bits: remaining.map(cell => item.values.get(cell)),
+        })),
+      };
+      const excludedBranch = {
+        value: excludedValue,
+        status: 'excluded',
+        assumptionCell: variable,
+        steps: excluded.steps.map(step => ({
+          constraintIndex: step.constraintIndex,
+          cell: step.cell,
+          value: step.value,
+          known: step.known.map(item => item.slice()),
+        })),
+        derived: [...excluded.values].filter(([cell]) => cell !== variable)
+          .map(([cell, value]) => ({ cell, value })),
+        contradiction: { ...excluded.contradiction },
+      };
+      return {
+        variable,
+        targetCell: analysis.target.cell,
+        targetValue: analysis.target.value,
+        keptValue,
+        excludedValue,
+        sharedConstraintIndex,
+        branches: [keptBranch, excludedBranch],
+        chain: findShortChain(constraints, focus, variable),
+        coverage,
+      };
+    }
+    return null;
+  }
+
+  // The projected branch presentation is an explicit classification with an
+  // excluded contradiction branch and flag-run implication relations.  These
+  // traits are reported honestly in the View analysis and in selection.unmet
+  // when preferences request avoiding them; it is never labelled a direct
+  // proof or an empty-unmet result.
+  function presentationPreferenceTraits() {
+    return {
+      avoidCases: true,
+      avoidRefutation: true,
+      avoidImplications: true,
+      avoidArithmetic: false,
+      avoidAttention: false,
+    };
+  }
+
+  function presentationUnmet(proof, traits) {
+    const preferences = proof && proof.selection &&
+      proof.selection.preferences;
+    if (!preferences || typeof preferences !== 'object') return [];
+    const order = [
+      'avoidRefutation', 'avoidCases', 'avoidAttention',
+      'avoidImplications', 'avoidArithmetic',
+    ];
+    return order.filter(key => preferences[key] === true && traits[key] === true);
+  }
+
   function analyzeDetailed(proof, before, step, options) {
     const opts = normalizeOptions(options);
     if (!opts) return fail('invalid-options', '选项格式无效');
@@ -1146,6 +1575,19 @@
           clues: base.clues.map(clue => ({ ...clue })),
         },
     };
+    const preferenceTraits = presentationPreferenceTraits();
+    analysis.usesClassification = preferenceTraits.avoidCases;
+    analysis.usesRefutation = preferenceTraits.avoidRefutation;
+    analysis.usesImplications = preferenceTraits.avoidImplications;
+    analysis.preferenceTraits = { ...preferenceTraits };
+    analysis.unmet = presentationUnmet(proof, preferenceTraits);
+    if (proof && proof.selection && Array.isArray(proof.selection.unmet)) {
+      const merged = proof.selection.unmet.slice();
+      for (const key of analysis.unmet)
+        if (!merged.includes(key)) merged.push(key);
+      proof.selection.unmet = merged;
+    }
+    analysis.branchPlan = planShortBranches(analysis);
     return { ok: true, analysis };
   }
 
@@ -1293,49 +1735,159 @@
     return relationLabel(relation, api);
   }
 
-  function schemeTable(schemes, focus, api, labelOf = scheme => scheme.number) {
-    const baseCell = 'padding:2px 9px;text-align:center;';
-    const cellStyle = baseCell +
-      'border-bottom:1px solid rgba(255,255,255,.12)';
-    const headStyle = baseCell +
-      'border-bottom:1px solid rgba(255,255,255,.32);font-weight:700';
-    const header = [
-      `<th style="${headStyle}">方案</th>`,
-      ...focus.map(cell => `<th style="${headStyle}">${api.letter(cell)}</th>`),
-    ].join('  ');
-    const rows = [`<tr>${header}</tr>`];
-    for (const scheme of schemes) {
-      const cells = [
-        `<td style="${cellStyle}">${labelOf(scheme)}</td>`,
-        ...focus.map((cell, index) =>
-          `<td style="${cellStyle}">${((scheme.mask >> index) & 1) ? '雷' : '空'}</td>`),
-      ].join('  ');
-      rows.push(`<tr>${cells}</tr>`);
-    }
-    return '<table class="pwall-proj-table" style="border-collapse:collapse;' +
-      'font:600 14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;' +
-      `margin:2px 0 4px">\n${rows.join('\n')}\n</table>`;
-  }
-
-  function eliminationSummary(condition, api) {
-    if (condition.kind === 'premise')
-      return '与前面的事实不符';
-    const relation = condition.relation;
-    if (relation.type === 'flag-no-single') {
-      if (relation.fact.cells.length === 1)
-        return `${api.letter(relation.fact.cells[0])}为空`;
-      return `${api.letter(relation.fact.cells[0])}、` +
-        `${api.letter(relation.fact.cells[1])}都空`;
-    }
-    if (relation.type === 'flag-blocked-extension')
-      return `${api.letter(relation.side)}有雷而${api.letter(relation.other)}为空`;
-    if (relation.type === 'flag-flanks-same')
-      return `${api.letter(relation.left)}、${api.letter(relation.right)}一雷一空`;
-    return '不满足该条件';
-  }
-
   function numberList(numbers) {
     return numbers.join('、');
+  }
+
+  const PROJECTED_BRANCH_STYLE = `<style>
+.pwall-projected-enumeration .proof-branch { margin:8px 0; border:1px solid #2b2b2b; border-radius:6px; padding:6px 8px; background:#0d0d0d; }
+.pwall-projected-enumeration .proof-branch > summary.proof-branch-label { cursor:pointer; color:#ffd966; font-weight:700; margin-bottom:6px; }
+.pwall-projected-enumeration .proof-branch-card { display:flex; gap:10px; align-items:flex-start; flex-wrap:wrap; }
+.pwall-projected-enumeration .proof-branch-fig { flex:0 0 auto; }
+.pwall-projected-enumeration .proof-branch-body { flex:1 1 260px; min-width:180px; }
+.pwall-projected-enumeration .proof-branch-title { display:block; margin-bottom:4px; color:#ffd966; }
+.pwall-projected-enumeration .proof-branch .pfig .pc.assumed.bad { outline:2px solid #ff4d4d; outline-offset:-2px; }
+</style>`;
+
+  function relationBrief(relation, api) {
+    const clue = api.clue(relation.clue);
+    const letter = cell => api.letter(cell);
+    const reading = Array.isArray(relation.lengths)
+      ? `读数 ${relation.lengths.join('、')}：` : '';
+    if (relation.type === 'flag-no-single') {
+      const cells = relation.fact.cells;
+      const flag = letter(relation.flag);
+      if (cells.length === 1) {
+        const forced = relation.forced ?? cells[0];
+        return `${clue} ${reading}旗 ${flag} 一侧是${safeCellPhrase(relation.blockedOther, api)}；` +
+          `另一侧是 ${letter(forced)}，所以 ${letter(forced)} 必为雷`;
+      }
+      return `${clue} ${reading}旗 ${flag} 两侧 ${letter(cells[0])}、${letter(cells[1])} ` +
+        `至少一格是雷（否则旗 ${flag} 独自成 1 格雷段）`;
+    }
+    if (relation.type === 'flag-blocked-extension') {
+      const outer = relation.outer < 0
+        ? '是棋盘外' : ` ${letter(relation.outer)} 已翻开`;
+      return `${clue} ${reading}${letter(relation.side)} 外侧${outer}；` +
+        `${letter(relation.side)} 是雷会与旗 ${letter(relation.flag)} 连成 2 格雷段，` +
+        `只能经 ${letter(relation.other)} 延成 ${relation.targetLength}，所以 ` +
+        `${letter(relation.side)} 是雷时 ${letter(relation.other)} 也必须是雷`;
+    }
+    if (relation.type === 'flag-flanks-same') {
+      return `${clue} ${reading}旗 ${letter(relation.flag)} 两侧 ${letter(relation.left)}、` +
+        `${letter(relation.right)} 只能同雷同空（一雷一空会连成 2 格雷段）`;
+    }
+    return null;
+  }
+
+  function relationFactTitle(relation, api, focusOrder) {
+    const orderOf = cell => {
+      const index = focusOrder.indexOf(cell);
+      return index < 0 ? 1000 + cell : index;
+    };
+    const ordered = cells => cells.slice().sort((left, right) =>
+      orderOf(left) - orderOf(right));
+    const letter = cell => api.letter(cell);
+    if (relation.type === 'flag-no-single') {
+      const cells = ordered(relation.fact.cells);
+      if (cells.length === 1) return `${letter(cells[0])} 是雷`;
+      return `${cells.map(letter).join('、')} 至少一格是雷`;
+    }
+    if (relation.type === 'flag-blocked-extension')
+      return `${letter(relation.side)} 是雷时 ${letter(relation.other)} 也必须是雷`;
+    if (relation.type === 'flag-flanks-same')
+      return `${letter(relation.left)}、${letter(relation.right)} 同雷同空`;
+    return null;
+  }
+
+  function stepText(constraint, step, api) {
+    const relation = constraint.relation;
+    const clue = api.clue(constraint.clue);
+    const letter = cell => api.letter(cell);
+    const word = value => value ? '雷' : '空';
+    const lengths = Array.isArray(relation.lengths)
+      ? relation.lengths.join('、') : '';
+    const known = Array.isArray(step.known) && step.known.length
+      ? step.known[0] : null;
+    if (!step || !Number.isInteger(step.cell) ||
+        (step.value !== 0 && step.value !== 1)) return null;
+    if (relation.type === 'flag-no-single') {
+      const cells = relation.fact && Array.isArray(relation.fact.cells)
+        ? relation.fact.cells : [];
+      const flag = letter(relation.flag);
+      if (cells.length === 1) {
+        const forced = relation.forced !== undefined
+          ? relation.forced : cells[0];
+        if (step.cell !== forced || step.value !== 1) return null;
+        return `${clue} 的读数是 ${lengths}，没有长 1 的雷段。` +
+          `旗 ${flag} 一侧是 ${letter(forced)}，另一侧是 ` +
+          `${safeCellPhrase(relation.blockedOther, api)}；若 ` +
+          `${letter(forced)} 也空，旗 ${flag} 就独自成 1 格雷段，` +
+          `不符合读数，所以 ${letter(forced)} 必为雷`;
+      }
+      if (cells.length !== 2 || !known) return null;
+      const knownCell = known[0], knownValue = known[1];
+      if (!cells.includes(knownCell) || knownValue !== 0) return null;
+      const other = cells.find(cell => cell !== knownCell);
+      if (step.cell !== other || step.value !== 1) return null;
+      return `${clue} 的读数是 ${lengths}，没有长 1 的雷段。` +
+        `旗 ${flag} 环上两侧是 ${letter(cells[0])}、${letter(cells[1])}；` +
+        `已知 ${letter(knownCell)} 是空，若 ${letter(other)} 也空，` +
+        `旗 ${flag} 就独自成 1 格雷段，不符合读数，` +
+        `所以 ${letter(other)} 是雷`;
+    }
+    if (relation.type === 'flag-blocked-extension') {
+      const side = relation.side, other = relation.other;
+      if (!known || known[0] !== side || known[1] !== 1 ||
+          step.cell !== other || step.value !== 1) return null;
+      const outer = relation.outer;
+      const outerPhrase = outer < 0
+        ? `${letter(side)} 外侧是棋盘外（算空）`
+        : `${letter(side)} 外侧的 ${safeCellPhrase(outer, api)}`;
+      return `${clue} 的读数是 ${lengths}，没有长 2 的雷段。` +
+        `旗 ${letter(relation.flag)} 一侧是 ${letter(side)}，另一侧是 ` +
+        `${letter(other)}，${outerPhrase}；已知 ${letter(side)} 是雷，` +
+        `旗 ${letter(relation.flag)} 与 ${letter(side)} 就连成 2 格雷段，` +
+        `${letter(side)} 外侧已安全中断、停不住，只能经旗另一侧的 ` +
+        `${letter(other)} 继续延长到读数的长 ${relation.targetLength} ` +
+        `雷段，所以 ${letter(other)} 也是雷`;
+    }
+    if (relation.type === 'flag-flanks-same') {
+      const left = relation.left, right = relation.right;
+      if (!known || ![left, right].includes(known[0]) ||
+          (known[1] !== 0 && known[1] !== 1) ||
+          !Number.isInteger(relation.leftOuter) ||
+          !Number.isInteger(relation.rightOuter)) return null;
+      const knownCell = known[0], knownValue = known[1];
+      const other = knownCell === left ? right : left;
+      if (step.cell !== other || step.value !== knownValue) return null;
+      const outerPhrase = (cell, outer) => outer < 0
+        ? `${letter(cell)} 外侧是棋盘外（算空）`
+        : `${letter(cell)} 外侧的 ${safeCellPhrase(outer, api)}`;
+      return `${clue} 的读数是 ${lengths}。` +
+        `旗 ${letter(relation.flag)} 两侧是 ${letter(left)}、${letter(right)}，` +
+        `${outerPhrase(left, relation.leftOuter)}，` +
+        `${outerPhrase(right, relation.rightOuter)}。` +
+        `如果 ${letter(left)}、${letter(right)} 都空，` +
+        `旗 ${letter(relation.flag)} 独自成 1 格雷段；如果都雷，` +
+        `${letter(left)}–${letter(relation.flag)}–${letter(right)} ` +
+        `连成 3 格雷段；如果一雷一空，两端外侧已分别被安全格或棋盘外截断，` +
+        `就会形成 2 格雷段，而读数 ${lengths} 里没有 2。` +
+        `因此 ${letter(left)}、${letter(right)} 只能同雷同空；` +
+        `已知 ${letter(knownCell)} 是${word(knownValue)}，` +
+        `所以 ${letter(other)} 也是${word(knownValue)}`;
+    }
+    return null;
+  }
+
+  function branchCardHtml(item) {
+    return `<details class="proof-branch" open data-proof-branch="${item.index}" ` +
+      `data-branch-status="${item.status}">` +
+      `<summary class="proof-branch-label">${View.escHtml(item.summary)}</summary>` +
+      `<div class="proof-branch-card"><span class="proof-branch-fig" ` +
+      `data-branch-fig="${item.index}"></span>` +
+      `<div class="proof-branch-body"><b class="proof-branch-title">${item.card.title}</b><br>` +
+      `${item.card.text}</div></div></details>`;
   }
 
   function writerContext(base, analysis) {
@@ -1371,6 +1923,11 @@
     const result = analyze(proof, before, step, normalized);
     if (!result.ok) return null;
     const analysis = result.analysis;
+    const plan = analysis.branchPlan;
+    // Without a short two-branch structural classification, report honestly
+    // by returning no cards instead of falling back to the 2^focus table.
+    if (!plan || !Array.isArray(plan.branches) || plan.branches.length !== 2)
+      return null;
     const base = buildReadableBase(proof, before);
     if (!base) return null;
     const focus = analysis.focus;
@@ -1383,170 +1940,9 @@
     const cards = [];
     const focusEntries = new Map(
       analysis.focusScores.map(entry => [entry.cell, entry]));
-
-    // Card 1: why this focus + compact complete table of 2^focus schemes.
-    const firstCard = writer.card({
-      number,
-      before: beforeState,
-      conclusions: [],
-      css: 'pwall-projected-enumeration',
-      describe(api) {
-        const focusLetters = focus.map(cell => api.letter(cell)).join('、');
-        const targetLetter = api.letter(analysis.target.cell);
-        const title = `焦点 ${focusLetters} 共有 ` +
-          `${analysis.initialCount} 种雷空组合`;
-        const lines = [];
-        const targetEntry = focusEntries.get(analysis.target.cell);
-        const focusEntryList = focus.map(cell => focusEntries.get(cell));
-        const commonFlags = focusEntryList.reduce((common, entry) => {
-          if (common === null) return entry.flagNeighbors.slice();
-          return common.filter(flag => entry.flagNeighbors.includes(flag));
-        }, null) || [];
-        const targetClueText = targetEntry.sharedClues.length
-          ? `被${targetEntry.sharedClues.map(clue => api.clue(clue)).join('、')}看到`
-          : '';
-        const targetFlagText = targetEntry.flagNeighbors.length
-          ? `邻旗 ${targetEntry.flagNeighbors.map(flag => api.letter(flag)).join('、')}`
-          : '';
-        const targetRelation = [targetClueText, targetFlagText]
-          .filter(Boolean).join('并');
-        const otherParts = focus
-          .filter(cell => cell !== analysis.target.cell)
-          .map(cell => {
-            const entry = focusEntries.get(cell);
-            const clues = entry.sharedClues.map(clue => api.clue(clue)).join('、');
-            return clues
-              ? `${api.letter(cell)} 连${clues}`
-              : `${api.letter(cell)}`;
-          });
-        const commonFlagText = commonFlags
-          .map(flag => api.letter(flag)).join('、');
-        if (commonFlagText) {
-          const othersText = otherParts.length
-            ? `；${otherParts.join('，')}，也都邻旗 ${commonFlagText}` : '';
-          lines.push(`目标 ${targetLetter} ${targetRelation || '是待定格'}` +
-            `${othersText}。它们都受围绕旗 ${commonFlagText} 的雷段约束，` +
-            `所以把 ${focusLetters} 一起列出，就能看清目标 ${targetLetter} ` +
-            `是否总${analysis.target.value ? '为雷' : '为空'}。`);
-        } else {
-          const othersText = otherParts.length
-            ? `；${otherParts.join('，')}` : '';
-          lines.push(`目标 ${targetLetter} ${targetRelation || '是待定格'}` +
-            `${othersText}。这些格受相关雷段约束，把它们一起列出就能看清目标 ` +
-            `${targetLetter} 是否总${analysis.target.value ? '为雷' : '为空'}。`);
-        }
-        const sameShared = analysis.focusSelection.sameSharedNotSelected;
-        if (sameShared.length) {
-          const shown = sameShared.slice(0, 2).map(entry =>
-            `${api.letter(entry.cell)} 也被` +
-            `${entry.sharedClues.map(clue => api.clue(clue)).join('、')}看到，` +
-            `但不邻已知旗`).join('；');
-          lines.push(`${shown}，所以不列入${sameShared.length > 2 ? '等' : ''}。`);
-        }
-        if (analysis.focusSelection.flagAdjacentNotSelected.length ||
-            analysis.focusSelection.restNotSelectedCount) {
-          lines.push(`其余未知格不同时满足“被至少两条线索看到”和“邻已知旗”。`);
-        }
-        lines.push(`焦点格的全部雷空组合：`);
-        lines.push(schemeTable(analysis.initialSchemes, focus, api));
-        return { title, text: lines };
-      },
-    });
-    firstCard.opts.focusCells = new Set(focus);
-    firstCard.opts.insetClueBadges = true;
-    cards.push(firstCard);
-
-    // One card per certificate op: actual flag/length/end relations, grouped
-    // eliminations, and a compact table of the schemes left.
-    for (let opIndex = 0; opIndex < analysis.ops.length; opIndex++) {
-      const record = analysis.ops[opIndex];
-      const isLast = opIndex === analysis.ops.length - 1;
-      const remaining = analysis.initialSchemes
-        .filter(scheme => record.afterMasks.includes(scheme.mask));
-      const cardNumber = number + opIndex + 1;
-      const card = writer.card({
-        number: cardNumber,
-        before: beforeState,
-        conclusions: isLast ? analysis.conclusions.map(item =>
-          ({ cell: item.cell, val: item.val })) : [],
-        css: 'pwall-projected-enumeration',
-        describe(api) {
-          const title = isLast
-            ? factText({
-              kind: 'count',
-              cells: [analysis.target.cell],
-              lo: analysis.target.value,
-              hi: analysis.target.value,
-            }, api)
-            : factText(record.fact, api);
-          const lines = [];
-          if (record.premises.length) {
-            const premiseText = record.premises
-              .map(premise => factText(premise.fact, api)).join('；');
-            lines.push(`前面留下的 ${record.beforeMasks.length} 种已满足` +
-              ` ${premiseText}。`);
-          }
-          for (const relation of record.relations)
-            lines.push(relationText(relation, api));
-          for (let ci = 0; ci < record.conditions.length; ci++) {
-            const condition = record.conditions[ci];
-            const eliminated = record.eliminations.filter(item =>
-              item.conditionIndex === ci);
-            if (condition.kind === 'premise') {
-              if (eliminated.length) {
-                lines.push(`与前面的事实不符，排除第 ` +
-                  `${numberList(eliminated.map(item => item.initialNumber))} 种。`);
-              }
-              continue;
-            }
-            if (!eliminated.length) {
-              lines.push(`按${api.clue(condition.clue)}，没有排除新方案。`);
-              continue;
-            }
-            const numbers = numberList(eliminated.map(item =>
-              item.initialNumber));
-            lines.push(`按${api.clue(condition.clue)}，排除第 ${numbers} 种（` +
-              eliminationSummary(condition, api) + `）。`);
-          }
-          lines.push(`这些局部雷段的长度关系见${api.wiki('w-local-flag-runs', '旗两旁的雷段')}。`);
-          if (!isLast) {
-            lines.push(`剩下 ${remaining.length} 种：`);
-            lines.push(schemeTable(remaining, focus, api));
-            lines.push(`这 ${remaining.length} 种里，` +
-              `${factText(record.fact, api)}。`);
-          } else {
-            lines.push(`留下 ${analysis.finalCount} 种：`);
-            lines.push(schemeTable(analysis.finalSchemes, focus, api));
-            lines.push(`分别对应初始第 ` +
-              `${analysis.finalSchemes.map(scheme => scheme.initialNumber).join('、')} 种。`);
-            lines.push(`这 ${analysis.finalCount} 种里，目标 ` +
-              `${api.letter(analysis.target.cell)} 都是` +
-              `${analysis.target.value ? '雷' : '空'}，所以 ` +
-              `${api.letter(analysis.target.cell)} 必` +
-              `${analysis.target.value ? '为雷' : '为空'}。`);
-            lines.push(`它们只是焦点格上的局部方案，不是整盘完整解。`);
-            lines.push(`圆点只标在焦点 ${focus.map(cell => api.letter(cell)).join('、')} 上，表示对应方案在该格有雷` +
-              `（目标 ${api.letter(analysis.target.cell)} 已确定为${analysis.target.value ? '雷' : '空'}，直接显示）；` +
-              `焦点外未枚举的未知格没有画点，不能当作空格。`);
-          }
-          return { title, text: lines };
-        },
-      });
-      card.opts.focusCells = new Set(focus);
-      card.opts.insetClueBadges = true;
-      if (isLast) {
-        card.opts.scenarioOnly = true;
-        card.opts.scenarioMines = analysis.finalSchemes.map(scheme => scheme.mines.slice());
-        card.opts.scenarioDots = {
-          labels: analysis.finalSchemes.map((_, index) => `方案${index + 1}`),
-          caption: '',
-        };
-      }
-      cards.push(card);
-    }
-    const cardTextStyle = 'flex:1 1 800px;max-width:800px;min-width:0;';
-    for (const card of cards) card.textStyle = cardTextStyle;
-
+    const constraints = buildConstraints(analysis);
+    const sharedConstraint = constraints[plan.sharedConstraintIndex];
+    if (!sharedConstraint) return null;
     const htmlProof = {
       N: base.N,
       rows: base.rows.slice(),
@@ -1554,7 +1950,264 @@
       clues: base.clues.map(clue => ({ cell: clue.cell })),
       target: { cell: analysis.target.cell, value: analysis.target.value },
     };
-    const html = writer.html(htmlProof, cards);
+
+    // Card 1: shared board and facts.  Explain why one decisive cell (the
+    // target when possible) is enough and why the short flag-run chain
+    // determines the others; never print the complete focus truth table.
+    let firstCardUnsupported = false;
+    const firstCard = writer.card({
+      number,
+      before: beforeState,
+      conclusions: [],
+      css: 'pwall-projected-enumeration',
+      describe(api) {
+        const focusLetters = focus.map(cell => api.letter(cell)).join('、');
+        const variableLetter = api.letter(plan.variable);
+        const title = relationFactTitle(
+          sharedConstraint.relation, api, focus);
+        const sharedBrief = relationBrief(sharedConstraint.relation, api);
+        if (!title || !sharedBrief) {
+          firstCardUnsupported = true;
+          return { title: '', text: [] };
+        }
+        const lines = [];
+        const focusEntryList = focus.map(cell => focusEntries.get(cell));
+        const commonFlags = focusEntryList.reduce((common, entry) => {
+          if (common === null) return entry.flagNeighbors.slice();
+          return common.filter(flag => entry.flagNeighbors.includes(flag));
+        }, null) || [];
+        if (commonFlags.length) {
+          lines.push(`焦点 ${focusLetters} 都邻旗 ` +
+            `${commonFlags.map(flag => api.letter(flag)).join('、')}。`);
+        } else {
+          lines.push(`焦点 ${focusLetters} 是这一步要比较的未知格。`);
+        }
+        lines.push(`先用${sharedBrief}。`);
+        if (plan.chain) {
+          const edges = plan.chain.edges.map(edge =>
+            `${api.clue(edge.clue)} 连 ${api.letter(edge.from)}–` +
+            `${api.letter(edge.to)}`).join('，');
+          if (plan.variable === analysis.target.cell) {
+            lines.push(`目标 ${variableLetter} 连在短旗段链两端（${edges}）：` +
+              `先定 ${variableLetter}，再沿链检查这一支是否成立，不用一次猜 ${focusLetters}；` +
+              `下面只按 ${variableLetter} 是雷 / ${variableLetter} 是空两类讨论。`);
+          } else {
+            lines.push(`先看 ${variableLetter}（${edges}）：定下 ${variableLetter} ` +
+              `后沿链检查这一支是否成立，不用一次猜 ${focusLetters}；` +
+              `下面按 ${variableLetter} 的雷/空两类讨论。`);
+          }
+        } else {
+          lines.push(`下面只按 ${variableLetter} 是雷 / ${variableLetter} 是空两类讨论。`);
+        }
+        return { title, text: lines };
+      },
+    });
+    firstCard.opts.focusCells = new Set(focus);
+    firstCard.opts.insetClueBadges = true;
+    if (firstCardUnsupported) return null;
+    cards.push(firstCard);
+    const sharedLetters = new Map(firstCard.opts.letters);
+    const sharedClueBadges = new Map(firstCard.opts.clueBadges);
+    const sharedUseCells = new Set(firstCard.opts.useCells || []);
+
+    let branchTextUnsupported = false;
+    function buildBranchCard(branch, index) {
+      let cardUnsupported = false;
+      const card = writer.card({
+        number: 0,
+        before: beforeState,
+        conclusions: [],
+        css: 'proof-branch-inner',
+        describe(api) {
+          const letter = cell => api.letter(cell);
+          const word = value => value ? '雷' : '空';
+          const assumption = `${letter(plan.variable)} ` +
+            `${branch.value ? '是雷' : '是空'}`;
+          if (branch.status === 'kept') {
+            const remainingLetters = branch.remainingCells
+              .map(letter).join('、');
+            const target = analysis.target;
+            const targetLetter = letter(target.cell);
+            const targetSet = plan.variable === target.cell
+              ? branch.value === target.value
+              : branch.forced.some(item =>
+                item.cell === target.cell && item.value === target.value);
+            const title = targetSet
+              ? (remainingLetters
+                ? `${targetLetter} 是${word(target.value)}可以成立，` +
+                  `${remainingLetters} 无需再猜。`
+                : `${targetLetter} 是${word(target.value)}可以成立。`)
+              : (remainingLetters
+                ? `${assumption}可以成立，${remainingLetters} 无需再猜。`
+                : `${assumption}可以成立。`);
+            const body = targetSet
+              ? [`这一支已经把目标 ${targetLetter} 设为` +
+                  `${word(target.value)}，不必再判断其它焦点格；保留这一类。`]
+              : [`这一支已经设为${word(branch.value)}，` +
+                  `不必再判断其它焦点格；保留这一类。`];
+            return { title, text: body };
+          }
+          const chainSteps = branch.steps.map(step => {
+            const constraint = constraints[step.constraintIndex];
+            return stepText(constraint, step, api);
+          });
+          if (chainSteps.some(line => line === null)) cardUnsupported = true;
+          const conflict = branch.contradiction;
+          let conflictText = `与假设 ${assumption}矛盾。`;
+          if (conflict.constraintIndex !== undefined &&
+              conflict.constraintIndex !== null) {
+            const constraint = constraints[conflict.constraintIndex];
+            const conflictStep = {
+              cell: conflict.cell,
+              value: conflict.value,
+              known: conflict.fromCell !== null &&
+                conflict.fromCell !== undefined
+                ? [[conflict.fromCell, conflict.fromValue]] : [],
+            };
+            const core = stepText(constraint, conflictStep, api);
+            if (core === null) cardUnsupported = true;
+            if (conflict.conflictCell === plan.variable)
+              conflictText = `${core}，与假设 ${assumption}矛盾。`;
+            else if (conflict.conflictCell !== null &&
+                conflict.conflictCell !== undefined)
+              conflictText = `${core}，与已推出的 ` +
+                `${letter(conflict.conflictCell)} 是${word(conflict.conflictValue)}矛盾。`;
+            else conflictText = `${core}，与假设 ${assumption}矛盾。`;
+          }
+          const shortChain = branch.steps.map(step => {
+            const constraint = constraints[step.constraintIndex];
+            return `${api.clue(constraint.clue)} 得 ${letter(step.cell)} 是${word(step.value)}`;
+          });
+          if (conflict.constraintIndex !== undefined &&
+              conflict.constraintIndex !== null) {
+            const constraint = constraints[conflict.constraintIndex];
+            shortChain.push(`${api.clue(constraint.clue)} 又得 ` +
+              `${letter(conflict.cell)} 是${word(conflict.value)}`);
+          }
+          const title = `${letter(plan.variable)} ` +
+            `${branch.value ? '是雷' : '是空'}行不通：${shortChain.join('，')}`;
+          if (cardUnsupported) return { title: '', text: [] };
+          return {
+            title: title + '。',
+            text: [
+              `假设 ${assumption}：`,
+              ...chainSteps.map(line => line + '；'),
+              conflictText,
+              '排除这一支。',
+            ],
+          };
+        },
+      });
+      if (cardUnsupported) return null;
+      const figureState = beforeState.slice();
+      const values = new Map([[plan.variable, branch.value]]);
+      const derived = branch.status === 'kept'
+        ? branch.forced : branch.derived;
+      for (const item of derived) values.set(item.cell, item.value);
+      for (const [cell, value] of values)
+        figureState[cell] = value ? MINE : SAFE;
+      const letters = new Map(card.opts.letters);
+      letters.set(analysis.target.cell, 'A');
+      const fig = View.renderFigure(htmlProof, figureState, {
+        ...card.opts,
+        letters,
+        targetCell: analysis.target.cell,
+        assumedCells: [plan.variable],
+        newCells: new Set(derived.map(item => item.cell)),
+        badCells: new Set(branch.status === 'excluded' &&
+          branch.contradiction.conflictCell !== null &&
+          branch.contradiction.conflictCell !== undefined
+          ? [branch.contradiction.conflictCell] : []),
+        insetClueBadges: true,
+        focusCells: new Set(),
+      });
+      const summaryLetter = letters.get(plan.variable) || 'A';
+      const summary = `分支${index === 0 ? '一' : '二'}：假设 ` +
+        `${summaryLetter} ${branch.value ? '是雷' : '是空'}。`;
+      return { index: index + 1, card, fig, summary, status: branch.status };
+    }
+
+    const branchItems = [];
+    const secondCard = writer.card({
+      number: number + 1,
+      before: beforeState,
+      conclusions: [],
+      css: 'pwall-projected-enumeration',
+      describe(api) {
+        const variableLetter = api.letter(plan.variable);
+        const kept = plan.branches[0], excluded = plan.branches[1];
+        const title = `${variableLetter} ${excluded.value ? '是雷' : '是空'}` +
+          `行不通，只剩 ${variableLetter} ${kept.value ? '是雷' : '是空'}`;
+        const items = plan.branches.map((branch, index) =>
+          buildBranchCard(branch, index));
+        if (items.some(item => !item)) {
+          branchTextUnsupported = true;
+          return { title: '', text: [] };
+        }
+        branchItems.push(...items);
+        const branchHtml = items.map(item => branchCardHtml(item)).join('');
+        return {
+          title,
+          text: [`按 ${variableLetter} 的雷/空分两支讨论：`, branchHtml],
+        };
+      },
+    });
+    if (branchTextUnsupported) return null;
+    secondCard.opts.focusCells = new Set(focus);
+    secondCard.opts.insetClueBadges = true;
+    secondCard.opts.letters = new Map(sharedLetters);
+    secondCard.opts.clueBadges = new Map(sharedClueBadges);
+    secondCard.opts.useCells = new Set(sharedUseCells);
+    cards.push(secondCard);
+
+    const conclusions = analysis.conclusions.map(item =>
+      ({ cell: item.cell, val: item.val }));
+    const thirdCard = writer.card({
+      number: number + 2,
+      before: beforeState,
+      conclusions,
+      css: 'pwall-projected-enumeration',
+      describe(api) {
+        const letter = cell => api.letter(cell);
+        const named = cells => cells.map(letter).join('、');
+        const mines = conclusions.filter(item => item.val === MINE)
+          .map(item => item.cell);
+        const safes = conclusions.filter(item => item.val === SAFE)
+          .map(item => item.cell);
+        const titleParts = [];
+        if (mines.length)
+          titleParts.push(`${named(mines)}${mines.length === 1 ? '是雷' : '都是雷'}`);
+        if (safes.length)
+          titleParts.push(`${named(safes)}${safes.length === 1 ? '是空' : '都是空'}`);
+        const title = titleParts.join('；');
+        const focusLetters = focus.map(letter).join('、');
+        const kept = plan.branches[0], excluded = plan.branches[1];
+        const variableLetter = letter(plan.variable);
+        const lines = [
+          `两类都检查完：${variableLetter} ${excluded.value ? '是雷' : '是空'}` +
+            `会推出矛盾，${variableLetter} ${kept.value ? '是雷' : '是空'}这一支保留；` +
+            `两类覆盖全部可能。`,
+          `所有合法情况里 ${title}。所以 ${title}。`,
+          `这里只讨论焦点 ${focusLetters} 的局部情况，不是整盘完整解；` +
+            `焦点外的未知格没有当作空格。`,
+        ];
+        return { title, text: lines };
+      },
+    });
+    thirdCard.opts.focusCells = new Set(focus);
+    thirdCard.opts.insetClueBadges = true;
+    cards.push(thirdCard);
+
+    const cardTextStyle = 'flex:1 1 800px;max-width:800px;min-width:0;';
+    for (const card of cards) card.textStyle = cardTextStyle;
+
+    let html = PROJECTED_BRANCH_STYLE + writer.html(htmlProof, cards);
+    for (const item of branchItems) {
+      const placeholder = `<span class="proof-branch-fig" ` +
+        `data-branch-fig="${item.index}"></span>`;
+      html = html.replace(placeholder,
+        `<div class="proof-branch-fig">${item.fig}</div>`);
+    }
     const text = writer.text(cards);
     return {
       production: true,
@@ -1570,6 +2223,14 @@
       html,
       text,
       cardCount: cards.length,
+      unmet: analysis.unmet.slice(),
+      usesClassification: analysis.usesClassification,
+      usesRefutation: analysis.usesRefutation,
+      usesImplications: analysis.usesImplications,
+      selection: proof && proof.selection ? {
+        preferences: cloneData(proof.selection.preferences || {}),
+        unmet: analysis.unmet.slice(),
+      } : null,
     };
   }
 

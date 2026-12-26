@@ -88,40 +88,722 @@
     return dependencies;
   }
 
-  const WALL_PREFERENCE_UNMET_MESSAGE = '当前偏好下暂无满足要求的证明';
-  function wallPreferenceUnmetResult() {
+  // Avoidance preferences are soft ordering/annotation signals only. A valid,
+  // completely readable certificate is never discarded because a preference is
+  // unmet; its selection.unmet records the exact trade-off for the reader.
+  //
+  // General proposition (independent of any particular board): for any board
+  // size N, any minimal evidence set and target value, when a publicly verified
+  // proof's rendered presentation uses conditional, case-split or
+  // exclusion/refutation reasoning, the preference layer derives those traits
+  // from the actual certificate rules and presentation and keeps the candidate
+  // selectable. N, clue count, rule family and target value are variable; no
+  // level, coordinate or fixed-scheme matching is used.
+  const PRESENTATION_CONDITION = /(?:若(?!干)|如果|假如|假设|假定|不妨|设[^，。；\n]{0,24}(?:是雷|为雷|为空|是空))/u;
+  const PRESENTATION_REFUTATION = /(?:矛盾|冲突|不成立|不可能|行不通|放不下|容不下|凑不够|排除|违背|违反|无解|不能成立)/u;
+  const PRESENTATION_CASES = /(?:分类|分支|情况|排法|方案|第\s*[0-9一二三四五六七八九十]+\s*(?:种|类|处)|逐一|枚举|两(?:种|类)|三(?:种|类)|四(?:种|类))/u;
+  const PRESENTATION_CLASSIFICATION_HINT = /(?:假设|分类讨论|两类|两种情况|分支|情况[一二三四1-4]|第[一二三四1-4]类|(?:^|[。；\s])设[^。；\n]{0,24}(?:是雷|为雷|为空|是空)|第\s*\d+\s*种(?:保留|行不通)|行不通)/u;
+  const PRESENTATION_ARITHMETIC = /(?:联立|代入两式|连续(?:扣减|作差)|加权(?:计数|组合))/u;
+  const PRESENTATION_ARITHMETIC_EXPR = /(?:[0-9零一二三四五六七八九十]+\s*[−+×÷]\s*[0-9零一二三四五六七八九十]+|=\s*[^。\n]{0,24}[−+×÷]\s*[0-9零一二三四五六七八九十])/u;
+  // Operator/rule style families mirrored with scan_proof_audit so public
+  // preference traits and audit style flags stay truthful for the same
+  // certificate, independent of the requested preference set.
+  const STYLE_ARITHMETIC_OPERATORS = new Set([
+    'linear-bound', 'weighted-count', 'weighted-overlap', 'weighted-parity',
+    'weighted-clue-unit', 'liar-count-chain', 'liar-pair-quota',
+  ]);
+  const STYLE_ATTENTION_OPERATORS = new Set([
+    'count.side-coverage', 'triple-deficit-cover', 'triple-clique-exclusion',
+    'triple-local-relay', 'triple-pack-exclusion', 'triple-forward-exclusion',
+    'domino-chain-saturation', 'domino-path-shield-safe',
+    'domino-ladder-edge-safe', 'domino-local-network-fill',
+  ]);
+  function operatorStyleFlags(step, rule) {
+    const name = step.op || rule?.type || step.kind || '';
+    const arithmetic = STYLE_ARITHMETIC_OPERATORS.has(name) ||
+      name.startsWith('linear-') || name.startsWith('weighted-') ||
+      (name === 'source-cover' && rule && Array.isArray(rule.replacements) &&
+        rule.replacements.some(item => !item || !item.comparison)) ||
+      (name === 'bool.count-combination' && step.args &&
+        Array.isArray(step.args.signs) && step.args.signs.length > 2);
+    const attention = STYLE_ATTENTION_OPERATORS.has(name) ||
+      /^bool\.outside-|^count\.outside-|^implication\.outside-/.test(name) ||
+      (name === 'triple-clique-exclusion' && rule && Array.isArray(rule.regions) &&
+        rule.regions.some(region => region && region.add && region.add.length)) ||
+      (name === 'intersection' && step.presentation &&
+        step.presentation.type !== 'shared-capacity') ||
+      ((name === 'linear-bound' || rule?.type === 'linear-bound') &&
+        ((rule?.terms && rule.terms.length > 4) ||
+         (step.bound?.terms && step.bound.terms.length > 4)));
+    return { arithmetic, attention };
+  }
+
+  // The renderer is the single source for what a presentation actually says.
+  // Load it lazily so proof_search keeps its existing dependency direction
+  // (proof_render already requires proof_search) and browser callers can use
+  // the global script loaded after this file without a load-time cycle.
+  function loadProofRenderer() {
+    try {
+      if (typeof module === 'object' && module.exports && typeof require === 'function')
+        return require('./proof_render.js');
+    } catch (_) {}
+    try {
+      const global = typeof self !== 'undefined' ? self :
+        (typeof globalThis !== 'undefined' ? globalThis : null);
+      const renderer = global && global.HintProofRender;
+      return renderer && typeof renderer.renderProofText === 'function' ? renderer : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function presentationTextFlags(text) {
+    const plain = String(text || '').replace(/<[^>]*>/g, '')
+      .replace(/^\s*定理[^\n]*\n?/u, '').replace(/^\s*证明[^\n]*\n?/u, '');
+    const arithmetic = plain.split(/[。；\n]+/u).some(clause => {
+      const normalized = clause.replace(
+        /\d+\s*×\s*\d+\s*(?:的)?(?=方块|格组|区域|棋盘|小盘|盘面)/gu, '几何')
+        .replace(/任意\s*\d+\s*×\s*\d+\s*(?=至多|至少|不能)/gu, '任意方块');
+      return PRESENTATION_ARITHMETIC.test(normalized) ||
+        PRESENTATION_ARITHMETIC_EXPR.test(normalized);
+    });
     return {
-      ok: false,
-      error: WALL_PREFERENCE_UNMET_MESSAGE,
-      code: 'proof-preference-unmet',
-      unmet: ['avoidImplications'],
-      alternatives: [],
+      implication: PRESENTATION_CONDITION.test(plain),
+      refutation: PRESENTATION_REFUTATION.test(plain),
+      cases: PRESENTATION_CASES.test(plain) || PRESENTATION_CLASSIFICATION_HINT.test(plain),
+      arithmetic,
     };
   }
-  function enforceWallImplicationPreference(result, options, input) {
-    if (!options || !options.preferences ||
-        options.preferences.avoidImplications !== true) return result;
-    if (!result || result.ok !== true || !result.proof) return result;
-    const hadAlternatives = Array.isArray(result.alternatives);
-    const candidates = [
-      { method: result.method, proof: result.proof },
-      ...(hadAlternatives ? result.alternatives : []),
-    ].filter(item => item && item.proof && typeof item.proof === 'object');
-    const clean = candidates.filter(item => {
-      if (proofWallImplicationDependencies(item.proof).length === 0) return true;
-      if (!isProjectedWallEnumerationPresentation(item.proof)) return false;
-      return Boolean(completeWallProjectedEnumeration(item.proof, input));
+
+  // Browser-safe lazy access to the existing view/inspect modules. Node uses
+  // require(); the browser uses the globals loaded by index.html. No Node-only
+  // audit module is imported here.
+  const presentationViewCache = new Map();
+  function presentationView(file, globalName) {
+    if (presentationViewCache.has(file)) return presentationViewCache.get(file);
+    let mod = null;
+    try {
+      if (typeof module === 'object' && module.exports && typeof require === 'function')
+        mod = require('./' + file);
+    } catch (_) {}
+    if (!mod) {
+      try {
+        const global = typeof self !== 'undefined' ? self :
+          (typeof globalThis !== 'undefined' ? globalThis : null);
+        if (global && globalName) mod = global[globalName] || null;
+      } catch (_) {}
+    }
+    if (mod) presentationViewCache.set(file, mod);
+    return mod;
+  }
+
+  function analyzePresentationText(proofText) {
+    const plain = String(proofText || '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<[^>]*>/g, '')
+      .split('\n')
+      .filter(line => !/^\s*定理[：:]/.test(line))
+      .join('\n');
+    const clauses = plain.split(/[。；\n]+/u).map(part => part.trim()).filter(Boolean);
+    const result = { refutation: [], cases: [], arithmetic: [], enumeration: false };
+    let conditionalContext = 0;
+    for (const clause of clauses) {
+      if (/反证|反设/u.test(clause)) result.refutation.push(clause);
+      const hasCondition = /(?:如果|若|假如|假设|假定|不妨|先看[^，。]{0,60}是否|令[^，。]{0,40}(?:为空|为雷)|设[^，。]{0,40}(?:为空|为雷))/u.test(clause);
+      if (hasCondition) conditionalContext = Math.max(conditionalContext, 2);
+      const hasImpossibility = /(?:矛盾|冲突|不成立|不可能|放不下|容纳不下|装不下|无解|违反|不能成立|无法配对|找不到(?:搭档|雷|出口)|不连通|补不满|凑不满)/u.test(clause);
+      const branchLanguage = /(?:分支|这种情况|该情况|前者|后者|这一支)/u.test(clause);
+      if (hasImpossibility && (conditionalContext > 0 || branchLanguage)) result.refutation.push(clause);
+      if (/(?:分类讨论|按[^，。]{0,24}分类|逐格核对路径|(?:分(?:成)?)?(?:两|三|四|多|若干)种(?:情况|分支))/u.test(clause)) {
+        result.cases.push(clause);
+      }
+      const arithmeticClause = clause.replace(
+        /\d+\s*×\s*\d+\s*(?:的)?(?=方块|格组|区域|棋盘|小盘|盘面)/gu, '几何')
+        .replace(/任意\s*\d+\s*×\s*\d+\s*(?=至多|至少|不能)/gu, '任意方块');
+      if (/(?:联立|代入两式|连续(?:扣减|作差)|加权(?:计数|组合))/u.test(arithmeticClause) ||
+          /[0-9零一二三四五六七八九十]+\s*[−+×÷]\s*[0-9零一二三四五六七八九十]+/u.test(arithmeticClause) ||
+          /=\s*[^。\n]{0,24}[−+×÷]\s*[0-9零一二三四五六七八九十]/u.test(arithmeticClause)) {
+        result.arithmetic.push(clause);
+      }
+      if (/(?:枚举|逐个尝试|逐一尝试|所有可行布局|所有组合)/u.test(clause)) result.enumeration = true;
+      conditionalContext = Math.max(0, conditionalContext - 1);
+    }
+    return result;
+  }
+
+  function presentationRecordStructuralStyles(record) {
+    const traceEntry = record && record.traceEntry || {};
+    const step = record && record.step || traceEntry.step || {};
+    const rule = record && record.rule || step.rule || null;
+    const name = record && record.name || step.op || (rule && rule.type) || step.kind || 'unknown';
+    const caseTypes = ['cases', 'clue-layout-cases', 'cell-count-cases', 'clue-exclusive-counts'];
+    const caseOps = ['cases', 'count.local-layout', 'bool.one-mine-layouts'];
+    const enumTypes = ['clue-layout-cases', 'cell-count-cases', 'clue-exclusive-counts'];
+    const enumOps = ['count.local-layout', 'bool.one-mine-layouts'];
+    const cases = caseTypes.includes(rule && rule.type) || caseOps.includes(step.op) ||
+      caseOps.includes(name) ||
+      Boolean(rule && Array.isArray(rule.cases) && rule.cases.length) ||
+      Boolean(rule && Array.isArray(rule.layouts) && rule.layouts.length);
+    const layoutCases = rule && rule.type === 'cases' &&
+      ((rule.split && rule.split.type === 'layout') ||
+       (Array.isArray(rule.layouts) && rule.layouts.length));
+    const enumeration = enumTypes.includes(rule && rule.type) || layoutCases ||
+      enumOps.includes(step.op) || enumOps.includes(name);
+    const refutation = name === 'refute' || name === 'cases' ||
+      (rule && (rule.type === 'refute' || rule.type === 'cases' || rule.type === 'count-refutation'));
+    return { cases, refutation, enumeration };
+  }
+
+  function presentationStyleRecords(proof, trace) {
+    const nodes = [], entries = [];
+    let order = 0;
+    function addNode(node, parentId, relation) {
+      const info = { id: nodes.length, trace: node || {}, parentId, relation, entries: [], childNodeIds: [] };
+      nodes.push(info);
+      for (const entry of Array.isArray(node && node.steps) ? node.steps : []) {
+        const entryInfo = { order: order++, nodeId: info.id, entry, childNodeIds: [] };
+        const step = entry && entry.step ? entry.step : {};
+        const childRelation = step.kind === 'lemma' ? 'lemma-refutation' : 'case-or-refutation';
+        for (const child of Array.isArray(entry && entry.children) ? entry.children : []) {
+          if (child && child.trace) entryInfo.childNodeIds.push(addNode(child.trace, info.id, childRelation));
+        }
+        info.entries.push(entryInfo);
+        entries.push(entryInfo);
+      }
+      for (const child of Array.isArray(node && node.children) ? node.children : []) {
+        if (child && child.trace) info.childNodeIds.push(addNode(child.trace, info.id, 'case-split'));
+      }
+      return info.id;
+    }
+    addNode(trace || {}, null, 'root');
+    const root = nodes[0];
+    if (!root) return [];
+    const selected = new Set(), activeNodes = new Set([0]);
+    function activateNode(id) {
+      if (activeNodes.has(id)) return;
+      activeNodes.add(id);
+      const node = nodes[id];
+      if (!node) return;
+      for (const entry of node.entries) activateEntry(entry);
+      for (const childId of node.childNodeIds) activateNode(childId);
+    }
+    function activateEntry(entry) {
+      if (selected.has(entry)) return;
+      selected.add(entry);
+      for (const childId of entry.childNodeIds) activateNode(childId);
+    }
+    const direct = proof.mode === 'direct' || (proof.version !== 2 && proof.root && proof.root.direct === true);
+    if (direct) {
+      let used = [];
+      try {
+        used = Array.isArray(trace && trace.steps)
+          ? Certificate.directGoalSteps(trace, proof.target) : [];
+      } catch (_) { used = []; }
+      const byTraceEntry = new Map(root.entries.map(entry => [entry.entry, entry]));
+      for (const traceEntry of used) {
+        const entry = byTraceEntry.get(traceEntry);
+        if (entry) activateEntry(entry);
+      }
+      if (!selected.size) for (const entry of root.entries) activateEntry(entry);
+    } else {
+      for (const entry of root.entries) activateEntry(entry);
+    }
+    for (const childId of root.childNodeIds) activateNode(childId);
+    const factKey = ref => !ref || ref.id === undefined ? null :
+      JSON.stringify([ref.kind || 'prop', ref.scope === undefined ? null : ref.scope, ref.id]);
+    const producers = new Map();
+    for (const entry of entries) {
+      const facts = Array.isArray(entry.entry.facts) ? entry.entry.facts : [];
+      for (const fact of facts) {
+        const key = factKey(fact);
+        if (!key) continue;
+        if (!producers.has(key)) producers.set(key, []);
+        producers.get(key).push(entry);
+      }
+    }
+    let changed = true;
+    while (changed) {
+      changed = false;
+      const wanted = new Set();
+      for (const nodeId of activeNodes) {
+        const node = nodes[nodeId];
+        for (const ref of Array.isArray(node.trace.imports) ? node.trace.imports : []) {
+          const key = factKey(ref);
+          if (key) wanted.add(key);
+        }
+      }
+      for (const entry of selected) {
+        const refs = Array.isArray(entry.entry.refs) ? entry.entry.refs : [];
+        for (const ref of refs) {
+          const key = factKey(ref);
+          if (key) wanted.add(key);
+        }
+      }
+      for (const key of wanted) {
+        for (const producer of producers.get(key) || []) {
+          if (!selected.has(producer)) { activateEntry(producer); changed = true; }
+        }
+      }
+    }
+    return [...selected].sort((a, b) => a.order - b.order).map(entryInfo => {
+      const traceEntry = entryInfo.entry || {};
+      const step = traceEntry.step && typeof traceEntry.step === 'object' ? traceEntry.step : {};
+      const rule = step.rule && typeof step.rule === 'object' ? step.rule : null;
+      const name = step.op || (rule && rule.type) || step.kind || 'unknown';
+      return { name, step, rule, traceEntry };
     });
-    if (!clean.length) return wallPreferenceUnmetResult();
-    const chosen = clean[0];
-    const alternatives = clean.slice(1);
+  }
+
+  // Shared with scan_proof_audit: the verified readable/total/capacity/
+  // difference views exempt a record from operator arithmetic/attention in
+  // exactly the same order and with the same before/trace coverage. The
+  // implication check is performed before these exemptions by callers.
+  function inspectPresentationRecordExemptions(proof, trace, input, records) {
+    const AlgebraView = presentationView('proof_algebra_view.js', 'HintProofAlgebraView');
+    const WeightedDifference = presentationView('proof_weighted_difference_view.js', 'HintProofWeightedDifferenceView');
+    const Wall2SimpleView = presentationView('proof_wall2_simple_view.js', 'HintProofWall2SimpleView');
+    const LocalClueRules = presentationView('local_clue_rules.js', 'HintLocalClueRules');
+    const LocalClueView = presentationView('proof_local_clue_view.js', 'HintProofLocalClueView');
+    const ChainView = presentationView('proof_unique_intersection_chain_view.js', 'HintProofUniqueIntersectionChainView');
+    const LiarSourceChainView = presentationView('proof_liar_source_chain_view.js', 'HintProofLiarSourceChainView');
+    const WeightedGroupBoundsView = presentationView('proof_weighted_group_bounds_view.js', 'HintProofWeightedGroupBoundsView');
+    const SnakeSeparatorChainView = presentationView('proof_snake_separator_chain_view.js', 'HintProofSnakeSeparatorChainView');
+    const ClueOverlapUnitView = presentationView('proof_clue_overlap_unit_view.js', 'HintProofClueOverlapUnitView');
+    const CrossDisjointGroupsView = presentationView('proof_cross_disjoint_groups_view.js', 'HintProofCrossDisjointGroupsView');
+    const ConnGateSingleView = presentationView('proof_conn_gate_single_view.js', 'HintConnGateSingleView');
+    const ColorDifferenceView = presentationView('proof_color_difference_view.js', 'HintProofColorDifferenceView');
+    const NZeroPairsView = presentationView('proof_n_zero_pairs_view.js', 'HintProofNZeroPairsView');
+    const ConnReachGroupView = presentationView('proof_conn_reach_group_view.js', 'HintProofConnReachGroupView');
+    const OutsideNeighborCoverView = presentationView('proof_outside_neighbor_cover_view.js', 'HintProofOutsideNeighborCoverView');
+    const DominoPartnerExclusionView = presentationView('proof_domino_partner_exclusion_view.js', 'HintProofDominoPartnerExclusionView');
+    const DominoKnownMineContactView = presentationView('proof_domino_known_mine_contact_view.js', 'HintProofDominoKnownMineContactView');
+    const DominoPartnerExistenceView = presentationView('proof_domino_partner_existence_view.js', 'HintProofDominoPartnerExistenceView');
+    const WeightedSideComparisonView = presentationView('proof_weighted_side_comparison_view.js', 'HintProofWeightedSideComparisonView');
+    const CancellationZeroFillView = presentationView('proof_cancellation_zero_fill_view.js', 'HintProofCancellationZeroFillView');
+    const DominoPartnerExclusionChainView = presentationView('proof_domino_partner_exclusion_chain_view.js', 'HintProofDominoPartnerExclusionChainView');
+    const PArcSaturationView = presentationView('proof_p_arc_saturation_view.js', 'HintProofPArcSaturationView');
+    const BalanceSourceChainView = presentationView('proof_balance_source_chain_view.js', 'HintProofBalanceSourceChainView');
+    const BalanceDifferenceFillView = presentationView('proof_balance_difference_fill_view.js', 'HintProofBalanceDifferenceFillView');
+    const BalanceEqualLineFloorView = presentationView('proof_balance_equal_line_floor_view.js', 'HintProofBalanceEqualLineFloorView');
+    const BalanceParityView = presentationView('proof_balance_parity_view.js', 'HintProofBalanceParityView');
+    const BalanceLineFillView = presentationView('proof_balance_line_fill_view.js', 'HintProofBalanceLineFillView');
+    const BalanceCountView = presentationView('proof_balance_count_view.js', 'HintProofBalanceCountView');
+    const ConnCapacityPartitionView = presentationView('proof_conn_capacity_partition_view.js', 'HintConnCapacityPartitionView');
+    const CrossCountView = presentationView('proof_cross_count_view.js', 'HintProofCrossCountView');
+    const XOverlapTightView = presentationView('proof_x_overlap_tight_view.js', 'HintProofXOverlapTightView');
+    const PSegmentGroupsView = presentationView('proof_p_segment_groups_view.js', 'HintProofPSegmentGroupsView');
+    const ConnectedRegionBoundsView = presentationView('proof_connected_region_bounds_view.js', 'HintProofConnectedRegionBoundsView');
+    const ConnectedSmallRegionView = presentationView('proof_connected_small_region_view.js', 'HintProofConnectedSmallRegionView');
+    const EyeVisibleRelationView = presentationView('proof_eye_visible_relation_view.js', 'HintProofEyeVisibleRelationView');
+    const CountRelayView = presentationView('proof_count_relay_view.js', 'HintProofCountRelayView');
+    const MineNeighborCoverChainView = presentationView('proof_mine_neighbor_cover_chain_view.js', 'HintProofMineNeighborCoverChainView');
+    const NoMineNeighborView = presentationView('proof_no_mine_neighbor_view.js', 'HintProofNoMineNeighborView');
+    const capacityRecords = new Set(records.filter(record => {
+      if (!AlgebraView || typeof AlgebraView.inspectWeightedCapacity !== 'function') return false;
+      try { return Boolean(AlgebraView.inspectWeightedCapacity(proof, record.traceEntry.before, record.step)); }
+      catch (_) { return false; }
+    }));
+    const differenceRecords = new Set(records.filter(record => {
+      if (!WeightedDifference || typeof WeightedDifference.inspect !== 'function') return false;
+      try { return Boolean(WeightedDifference.inspect(proof, record.traceEntry.before, record.step)); }
+      catch (_) { return false; }
+    }));
+    const totalCapacityRecords = new Set(records.filter(record => {
+      if (record.rule?.type !== 'total-triple-capacity' || !record.traceEntry?.before) return false;
+      try {
+        return Boolean(AlgebraView && AlgebraView.inspectSimpleTotalCapacity &&
+          AlgebraView.inspectSimpleTotalCapacity(proof, record.step,
+            Array.from(record.traceEntry.before), { ...proof }));
+      } catch (_) { return false; }
+    }));
+    const readableRecords = new Set();
+    if (LocalClueRules && LocalClueRules.isLocalProof(proof)) {
+      try {
+        const shown = LocalClueView.render(proof, input);
+        const covered = shown?.model?.steps?.map(item => item.entry.index);
+        if (shown?.cards.length === trace.steps.length && records.length === trace.steps.length &&
+            covered?.length === trace.steps.length && covered.every((index, i) => index === trace.steps[i].index))
+          records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+    }
+    if (proof.version === 2 && proof.mode === 'direct' && proof.root?.direct === true &&
+        trace.steps.length === 1 && records.length === 1 && records[0].traceEntry?.index === 0) {
+      try {
+        const shown = ChainView.renderChain(proof, trace, { input });
+        const cards = Array.isArray(shown?.cards) ? shown.cards : [];
+        const covered = cards.flatMap(card => Array.isArray(card.recordIndices) ? card.recordIndices : []);
+        const items = Array.isArray(shown?.items) ? shown.items : [];
+        if (cards.length === 1 &&
+            Array.isArray(shown.recordIndices) && shown.recordIndices.length === 1 && shown.recordIndices[0] === 0 &&
+            covered.length === 1 && covered[0] === 0 &&
+            items.length === 1 && items[0]?.entry?.index === 0 &&
+            Array.isArray(items[0].entries) && items[0].entries.length === 1 &&
+            items[0].entries[0]?.index === 0 && items[0].card === cards[0] &&
+            shown.analysis?.cardCount === 1 && shown.analysis?.inputBound === true)
+          readableRecords.add(records[0]);
+      } catch (_) {}
+    }
+    if (proof.liar === true && proof.mode === 'direct') {
+      try {
+        const shown = LiarSourceChainView.render(proof, trace);
+        const covered = shown?.cards.flatMap(card => card.recordIndices);
+        if (shown?.cards.length && covered.length === trace.steps.length &&
+            covered.every((index, i) => index === trace.steps[i].index))
+          records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+    }
+    if (proof.mode === 'direct' && proof.multi === true) {
+      try {
+        const shown = WeightedGroupBoundsView.render(proof, trace);
+        const covered = shown?.cards.flatMap(card => card.recordIndices || []);
+        if (shown?.cards.length && records.length === trace.steps.length &&
+            covered.length === trace.steps.length &&
+            covered.every((index, i) => index === trace.steps[i].index))
+          records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+    }
+    if (proof.mode === 'direct') {
+      try {
+        const shown = SnakeSeparatorChainView.render(proof, trace);
+        const covered = shown?.cards.flatMap(card => card.recordIndices || []);
+        if (shown?.cards.length && records.length === trace.steps.length &&
+            covered.length === trace.steps.length &&
+            covered.every((index, i) => index === trace.steps[i].index))
+          records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+      for (const view of [PSegmentGroupsView, ConnectedRegionBoundsView, ConnectedSmallRegionView,
+        EyeVisibleRelationView, CountRelayView, MineNeighborCoverChainView, NoMineNeighborView]) {
+        if (!view || typeof view.render !== 'function') continue;
+        try {
+          const shown = view.render(proof, trace);
+          if (shown?.cards.length) records.forEach(record => readableRecords.add(record));
+        } catch (_) {}
+      }
+    }
+    if (proof.version === 1 && proof.mode === 'direct' &&
+        proof.root?.steps?.length === 1 && trace.steps.length === 1 &&
+        records.length === 1 && records[0].name === 'clue-overlap-unit') {
+      try {
+        const shown = ClueOverlapUnitView.render(proof, trace);
+        if (shown?.cards.length === 1) readableRecords.add(records[0]);
+      } catch (_) {}
+    }
+    if (proof.version === 1 && proof.mode === 'direct' && proof.cross === true &&
+        proof.root?.steps?.length === 1 && trace.steps.length === 1 &&
+        records.length === 1 && records[0].name === 'x-network') {
+      try {
+        const shown = CrossDisjointGroupsView.render(proof, trace);
+        const cards = Array.isArray(shown?.cards) ? shown.cards : [];
+        const covered = cards.flatMap(card => Array.isArray(card.recordIndices) ? card.recordIndices : []);
+        if (cards.length >= 2 && Array.isArray(shown?.pages) &&
+            cards.length === shown.pages.length + 1 &&
+            shown.analysis?.proof === proof &&
+            shown.items?.length === 1 && shown.items[0]?.entry?.index === 0 &&
+            covered.length === cards.length && covered.every(index => index === 0))
+          readableRecords.add(records[0]);
+      } catch (_) {}
+    }
+    if (proof.version === 1 && proof.mode === 'direct' &&
+        records.length === 1 && records[0].name === 'conn-gate-quota') {
+      try {
+        const shown = ConnGateSingleView.render(proof, trace);
+        if (shown?.cards.length) readableRecords.add(records[0]);
+      } catch (_) {}
+    }
+    if (proof.mode === 'direct' && proof.cancellation === true) {
+      try {
+        const shown = ColorDifferenceView.renderChain(proof, trace);
+        if (shown?.cards.length) records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+      try {
+        const shown = NZeroPairsView.render(proof, trace);
+        if (shown?.cards.length) records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+    }
+    const readableViews = [ConnReachGroupView, OutsideNeighborCoverView,
+      DominoPartnerExclusionView, DominoKnownMineContactView, DominoPartnerExistenceView].filter(Boolean);
+    if (Wall2SimpleView && trace.steps.length === records.length && trace.steps.length > 0 &&
+        trace.steps.every(entry => Wall2SimpleView.handles(entry?.step?.op))) {
+      try {
+        const shown = Wall2SimpleView.render(proof, trace);
+        const items = Array.isArray(shown?.items) ? shown.items : [];
+        const cards = Array.isArray(shown?.cards) ? shown.cards : [];
+        if (items.length === trace.steps.length && cards.length === trace.steps.length &&
+            items.every((item, index) => item?.analysis &&
+              item.analysis.op === trace.steps[index].step.op &&
+              item.card === cards[index]))
+          records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+    }
+    for (const record of records) {
+      for (const view of readableViews) {
+        if (!view.handles(record.name)) continue;
+        try { if (view.inspect(proof, record.traceEntry)) readableRecords.add(record); } catch (_) {}
+      }
+      if (WeightedSideComparisonView && WeightedSideComparisonView.handles(record.name)) {
+        try { if (WeightedSideComparisonView.inspect(proof, [record.traceEntry])) readableRecords.add(record); } catch (_) {}
+      }
+    }
+    if (proof.mode === 'direct' && proof.cancellation === true && records.length === 3 &&
+        records[0].name === 'n.color-balance' && records[1].name === 'n.difference-upper-bound' && records[2].name === 'remainder') {
+      try {
+        const shown = CancellationZeroFillView.render(proof, records.map(record => record.traceEntry));
+        if (shown?.cards.length === 3) records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+    }
+    if (proof.mode === 'direct' && proof.domino === true) {
+      try {
+        const shown = DominoPartnerExclusionChainView.render(proof, trace);
+        if (shown?.cards.length) records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+    }
+    if (proof.mode === 'direct' && proof.p === true) {
+      try {
+        const shown = PArcSaturationView.render(proof, trace);
+        if (shown?.cards.length) records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+    }
+    if (proof.mode === 'direct' && proof.balance === true &&
+        records.every(record => !record.traceEntry.children?.length)) {
+      let shown = null;
+      try {
+        shown = BalanceSourceChainView.render(proof, trace);
+        const covered = shown?.cards.flatMap(card => card.recordIndices);
+        if (shown?.cards.length && covered.length === trace.steps.length &&
+            covered.every((index, i) => index === trace.steps[i].index))
+          records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+      if (!shown?.cards.length) {
+        try {
+          const entries = records.map(record => record.traceEntry);
+          const legacy = BalanceDifferenceFillView.render(proof, trace) ||
+            BalanceEqualLineFloorView.render(proof, trace) ||
+            BalanceParityView.render(proof, trace) ||
+            BalanceLineFillView.render(proof, entries) ||
+            BalanceCountView.render(proof, entries);
+          if (legacy?.cards.length) records.forEach(record => readableRecords.add(record));
+        } catch (_) {}
+      }
+    }
+    if (proof.mode === 'direct' && proof.conn === true &&
+        records.map(record => record.name).join('|') === 'source|remainder|remainder|count.conn-separator|count-fill') {
+      try {
+        const shown = ConnCapacityPartitionView.render(proof, records.map(record => record.traceEntry));
+        if (shown?.cards.length === 3) records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+    }
+    if (proof.mode === 'direct' && proof.cross === true) {
+      try {
+        const shown = CrossCountView.renderChain(proof, trace);
+        if (shown?.cards.length) records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+      try {
+        const shown = XOverlapTightView.render(proof, trace);
+        if (shown?.cards.length && shown.info.sources.every(source => source.value === 1))
+          records.forEach(record => readableRecords.add(record));
+      } catch (_) {}
+    }
+    return { readableRecords, totalCapacityRecords, capacityRecords, differenceRecords };
+  }
+
+  function inspectPresentationStyleForProof(proof, trace, input) {
+    const flags = { enumeration: false, cases: false, refutation: false,
+      implication: false, arithmetic: false, attention: false };
+    if (!proof || !trace) return flags;
+    let text = '';
+    const renderer = loadProofRenderer();
+    if (renderer && typeof renderer.renderProofText === 'function') {
+      try { text = renderer.renderProofText(proof, input) || ''; } catch (_) { text = ''; }
+    }
+    const textAnalysis = analyzePresentationText(text);
+    if (textAnalysis.refutation.length) flags.refutation = true;
+    if (textAnalysis.cases.length) flags.cases = true;
+    if (textAnalysis.arithmetic.length) flags.arithmetic = true;
+    if (textAnalysis.enumeration) flags.enumeration = true;
+    const records = presentationStyleRecords(proof, trace);
+    const exemptions = inspectPresentationRecordExemptions(proof, trace, input, records);
+    const implicationOps = new Set(['bool.anchored-cover', 'bool.cover',
+      'bool.count-implication', 'bool.apply', 'bool.transitive']);
+    const hiddenEnumerationOps = new Set(['x-network', 'n-network-cancel',
+      'bool.one-mine-layouts', 'count.local-layout', 'clue-exclusive-counts']);
+    for (const record of records) {
+      const { name, step, rule, traceEntry } = record;
+      const structural = presentationRecordStructuralStyles(record);
+      if (structural.cases) flags.cases = true;
+      if (structural.refutation) flags.refutation = true;
+      if (structural.enumeration) flags.enumeration = true;
+      if (step.kind === 'lemma') {
+        flags.cases = true;
+        flags.refutation = true;
+      }
+      const wallRelations = step.kind === 'derive' &&
+        (name === 'wall-chain' || name === 'wall-unit') && traceEntry.before
+        ? wallStepImplicationDependencies(proof, traceEntry.before, step) : [];
+      const claimsImplication = Array.isArray(step.claims) && step.claims.some(claim =>
+        claim && claim.prop && claim.prop.theory === 'implication');
+      if (implicationOps.has(name) || name.startsWith('implication.') ||
+          claimsImplication || wallRelations.length > 0) flags.implication = true;
+      // Exemption order mirrors scan_proof_audit after its implication check.
+      if (exemptions.readableRecords.has(record)) continue;
+      if (exemptions.totalCapacityRecords.has(record)) continue;
+      if (exemptions.capacityRecords.has(record)) continue;
+      if (exemptions.differenceRecords.has(record)) continue;
+      if (name === 'domino-local-network-fill') {
+        if (rule && Number.isInteger(rule.focus)) continue;
+        flags.arithmetic = true;
+        flags.attention = true;
+        continue;
+      }
+      if (hiddenEnumerationOps.has(name)) continue;
+      const opStyle = operatorStyleFlags(step, rule);
+      if (opStyle.attention) flags.attention = true;
+      if (opStyle.arithmetic) flags.arithmetic = true;
+    }
+    return flags;
+  }
+
+  // Local-arrangement cards (two-op [W] wall-chain relays) expose their real
+  // presentation traits from the actual card/spec records: window/branch
+  // alternatives give cases, excluded boards give refutation, and only an
+  // intermediate implication card gives implication. Branch assumptions in
+  // C/M are classification, not implication.
+  function inspectLocalArrangementPresentation(proof) {
+    if (!proof || typeof proof !== 'object' || proof.wall !== true ||
+        proof.mode !== 'direct' || proof.root?.steps?.length !== 1) return null;
+    const rule = proof.root.steps[0]?.rule;
+    if (!rule || rule.type !== 'wall-chain' || !Array.isArray(rule.ops) || rule.ops.length !== 2)
+      return null;
+    const facts = proof.facts;
+    if (!facts || typeof facts.length !== 'number') return null;
+    const state = Array.isArray(facts) ? facts.slice() : Array.from(facts);
+    const renderer = loadProofRenderer();
+    if (!renderer || typeof renderer.inspectWallArrangementPresentation !== 'function') return null;
+    try { return renderer.inspectWallArrangementPresentation(proof, state); }
+    catch (_) { return null; }
+  }
+
+  function analysisPresentationFlags(analysis) {
+    const flags = { enumeration: false, cases: false, refutation: false, implication: false };
+    if (!analysis || typeof analysis !== 'object') return flags;
+    const list = Array.isArray(analysis.flags) ? analysis.flags.map(String) : [];
+    const joined = list.join(' ');
+    if (analysis.hasImplications === true ||
+        (Array.isArray(analysis.implications) && analysis.implications.length) ||
+        /implication/i.test(joined)) flags.implication = true;
+    if (analysis.hasRefutation === true || analysis.usesRefutation === true ||
+        analysis.refutation === true || /refut|exclu|contradict/i.test(joined)) flags.refutation = true;
+    if (analysis.hasCases === true || analysis.usesCases === true ||
+        analysis.cases === true || /case|branch/i.test(joined)) flags.cases = true;
+    if (analysis.enumeration === true || analysis.mode === 'projected-enumeration' ||
+        analysis.mode === 'compact-window-min-gap') flags.enumeration = true;
+    if (typeof analysis.classification === 'string' &&
+        /small-enumeration/i.test(analysis.classification)) flags.enumeration = true;
+    const branchPlan = analysis.branchPlan;
+    if (branchPlan && typeof branchPlan === 'object') {
+      const branches = Array.isArray(branchPlan.branches) ? branchPlan.branches : [];
+      if (branches.length > 1) flags.cases = true;
+      if (branches.some(branch => branch && (
+        branch.status === 'excluded' || branch.contradiction ||
+        /exclu|refut/i.test(String(branch.status || ''))))) flags.refutation = true;
+      if (Array.isArray(branchPlan.coverage) && branchPlan.coverage.some(item =>
+        item && /exclu|refut/i.test(String(item.status || '')))) flags.refutation = true;
+    }
+    if (Array.isArray(analysis.unmet)) {
+      if (analysis.unmet.includes('avoidImplications')) flags.implication = true;
+      if (analysis.unmet.includes('avoidCases')) flags.cases = true;
+      if (analysis.unmet.includes('avoidRefutation')) flags.refutation = true;
+    }
+    for (const [key, value] of Object.entries(analysis)) {
+      if (key === 'classification') continue;
+      if (typeof value !== 'boolean' && typeof value !== 'string' && !Array.isArray(value)) continue;
+      const text = Array.isArray(value) ? value.map(String).join(' ') : String(value);
+      if (/refut|exclu/i.test(key) && (value === true || /refut|exclu/i.test(text))) flags.refutation = true;
+      if (/case|branch/i.test(key) && (value === true || /case|branch/i.test(text))) flags.cases = true;
+      if (/implication/i.test(key) && (value === true || /implication/i.test(text))) flags.implication = true;
+      if (/enumeration|enumerates/i.test(key) && value === true) flags.enumeration = true;
+    }
+    return flags;
+  }
+
+  function mergePresentationFlags(...parts) {
+    const result = { enumeration: false, cases: false, refutation: false, implication: false };
+    for (const part of parts) {
+      if (!part) continue;
+      for (const key of Object.keys(result)) if (part[key] === true) result[key] = true;
+    }
+    return result;
+  }
+
+  function presentationClassification(flags) {
+    const parts = [];
+    if (flags.enumeration) parts.push('enumeration');
+    if (flags.cases) parts.push('cases');
+    if (flags.refutation) parts.push('refutation');
+    if (flags.implication) parts.push('implication');
+    return parts.length ? parts.join('+') : 'direct';
+  }
+
+  function preferenceKeyList(requested) {
+    const keys = ['avoidRefutation', 'avoidCases', 'avoidAttention'];
+    if (typeof requested?.avoidImplications === 'boolean') keys.push('avoidImplications');
+    if (typeof requested?.avoidArithmetic === 'boolean') keys.push('avoidArithmetic');
+    return keys;
+  }
+
+  function unmetFromPresentation(flags, requested) {
+    if (!requested) return [];
+    return preferenceKeyList(requested).filter(key => {
+      if (requested[key] !== true) return false;
+      if (key === 'avoidRefutation') return flags.refutation === true;
+      if (key === 'avoidCases') return flags.cases === true;
+      if (key === 'avoidImplications') return flags.implication === true;
+      if (key === 'avoidArithmetic') return flags.arithmetic === true;
+      if (key === 'avoidAttention') return flags.attention === true;
+      return false;
+    });
+  }
+
+  function publicPresentationTraits(flags, proof, forcedUnavailable = [], methodLabel = '') {
+    const enumeration = flags.enumeration === true || /枚举/.test(String(methodLabel || ''));
+    const combined = { ...flags, enumeration };
     return {
-      ...result,
-      ok: true,
-      proof: chosen.proof,
-      ...(chosen.method !== undefined ? { method: chosen.method } : {}),
-      ...(hadAlternatives ? { alternatives } : {}),
+      enumeration,
+      cases: flags.cases === true,
+      refutation: flags.refutation === true,
+      implication: flags.implication === true,
+      arithmetic: flags.arithmetic === true,
+      attention: flags.attention === true,
+      classification: presentationClassification(combined),
+      unmet: Array.isArray(proof?.selection?.unmet) ? proof.selection.unmet.slice() : [],
+      ...(forcedUnavailable.length ? { forcedUnavailable: forcedUnavailable.slice() } : {}),
     };
+  }
+
+  function canonicalProofIdentity(proof) {
+    if (!proof || typeof proof !== 'object') return '';
+    const clean = (value, key) => {
+      if (Array.isArray(value)) return value.map(item => clean(item));
+      if (!value || typeof value !== 'object') return value;
+      const out = {};
+      for (const name of Object.keys(value).sort()) {
+        if (name === 'stats' || name === 'verified' || name === 'verifyErrors') continue;
+        if (key === 'selection' && name !== 'presentation') continue;
+        out[name] = clean(value[name], name);
+      }
+      return out;
+    };
+    const out = {};
+    for (const name of Object.keys(proof).sort()) {
+      if (name === 'stats' || name === 'verified' || name === 'verifyErrors') continue;
+      if (name === 'selection') {
+        const selection = proof.selection;
+        if (selection && typeof selection === 'object' && selection.presentation !== undefined)
+          out.selection = { presentation: clean(selection.presentation, 'presentation') };
+        continue;
+      }
+      out[name] = clean(proof[name], name);
+    }
+    return JSON.stringify(out);
   }
 
   // Normalize explicit selection preferences. forceEnumeration and
@@ -315,6 +997,103 @@
     return shown;
   }
 
+  function visibleWallEnumerationProof(proof, input) {
+    if (!proof || typeof proof !== 'object' || proof.wall !== true) return false;
+    if (isProjectedWallEnumerationPresentation(proof)) {
+      try { return Boolean(completeWallProjectedEnumeration(proof, input)); }
+      catch (_) { return false; }
+    }
+    const steps = proof.root?.steps;
+    if (proof.mode === 'direct' && Array.isArray(steps) && steps.length === 1 &&
+        steps[0]?.kind === 'derive' && steps[0].rule?.type === 'wall-unit') {
+      try {
+        return Boolean(WallEnumeration &&
+          WallEnumeration.inspect(proof, Int8Array.from(proof.facts || []), steps[0]));
+      } catch (_) { return false; }
+    }
+    return false;
+  }
+
+  // Traits describe the actual human-readable presentation, not merely
+  // proof.root.direct. Complete W enumerations keep their small-enumeration
+  // classification; projected case explanations and conditional wall-chain
+  // cards expose classification/refutation/implication explicitly.
+  function presentationForProof(proof, input, shown) {
+    const flags = { enumeration: false, cases: false, refutation: false,
+      implication: false, arithmetic: false };
+    if (!proof || typeof proof !== 'object') return flags;
+    const local = inspectLocalArrangementPresentation(proof);
+    if (local) return {
+      enumeration: local.enumeration === true,
+      cases: local.cases === true,
+      refutation: local.refutation === true,
+      implication: local.implication === true,
+      arithmetic: false,
+      attention: false,
+    };
+    const projected = isProjectedWallEnumerationPresentation(proof);
+    let display = shown || null;
+    if (projected && !display) {
+      try { display = completeWallProjectedEnumeration(proof, input); }
+      catch (_) { display = null; }
+    }
+    let dependencies = [];
+    try { dependencies = proofWallImplicationDependencies(proof); } catch (_) {}
+    if (dependencies.length) flags.implication = true;
+    if (display?.analysis) {
+      const analysisFlags = analysisPresentationFlags(display.analysis);
+      if (analysisFlags.enumeration) flags.enumeration = true;
+      if (analysisFlags.cases) flags.cases = true;
+      if (analysisFlags.refutation) flags.refutation = true;
+      if (analysisFlags.implication) flags.implication = true;
+    }
+    if (projected && display) {
+      flags.enumeration = true;
+      flags.cases = true;
+      const analysisTraits = display.analysis?.preferenceTraits;
+      if (display.analysis?.usesClassification === true ||
+          analysisTraits?.avoidCases === true) flags.cases = true;
+      if (display.analysis?.usesRefutation === true ||
+          analysisTraits?.avoidRefutation === true) flags.refutation = true;
+      if (display.analysis?.usesImplications === true ||
+          analysisTraits?.avoidImplications === true) flags.implication = true;
+    }
+    const visible = visibleWallEnumerationProof(proof, input);
+    if (visible) flags.enumeration = true;
+    if (proof.wall !== true) return flags;
+    let text = display?.text || '';
+    if (!text) {
+      const renderer = loadProofRenderer();
+      if (renderer && typeof renderer.renderProofText === 'function') {
+        try { text = renderer.renderProofText(proof, input) || ''; }
+        catch (_) { text = ''; }
+      }
+    }
+    if (!text) return flags;
+    const textFlags = presentationTextFlags(text);
+    if (textFlags.arithmetic) flags.arithmetic = true;
+    if (projected) {
+      if (textFlags.cases) flags.cases = true;
+      if (textFlags.refutation) flags.refutation = true;
+      if (textFlags.implication) flags.implication = true;
+    } else if (visible) {
+      // Old compact small enumerations stay clean; an explicit presentation
+      // with hypothesis/classification branches is marked honestly.
+      const analysisFlags = analysisPresentationFlags(display?.analysis);
+      const branchRepresentation = PRESENTATION_CLASSIFICATION_HINT.test(String(text));
+      if (branchRepresentation || analysisFlags.cases || analysisFlags.refutation) {
+        if (textFlags.cases || branchRepresentation || analysisFlags.cases) flags.cases = true;
+        if (textFlags.refutation || analysisFlags.refutation) flags.refutation = true;
+        if (textFlags.implication || analysisFlags.implication) flags.implication = true;
+      }
+    } else {
+      if (textFlags.cases) flags.cases = true;
+      if (textFlags.refutation) flags.refutation = true;
+      if (textFlags.implication) flags.implication = true;
+    }
+    return flags;
+  }
+
   function encodeAtMost(s, lits, k) {
     const m = lits.length;
     if (k < 0) return false;
@@ -479,17 +1258,49 @@
   }
 
   // ---------- main proof search ----------
+  const FORCE_REF_UNAVAILABLE_ERROR =
+    '强制反证：本次搜索未找到可校验的反证证明。可关闭“强制使用反证法”后尝试其他证法。';
+  function isActualDirectProof(proof) {
+    if (!proof || typeof proof !== 'object') return false;
+    return proof.mode === 'direct' ? proof.root?.direct !== false :
+      (proof.version !== 2 && proof.root?.direct === true);
+  }
+  function finalizeEarlyDirectForced(result, options) {
+    if (!result || result.ok !== true || !result.proof) return result;
+    const requested = normalizePreferences(options?.preferences || null);
+    if (!requested?.forceRefutation || !isActualDirectProof(result.proof)) return result;
+    if (options?.allowForcedFallback !== true) return { ok: false, error: FORCE_REF_UNAVAILABLE_ERROR };
+    const forced = [];
+    for (const list of [result.forcedUnavailable, result.proof.selection?.forcedUnavailable]) {
+      if (!Array.isArray(list)) continue;
+      for (const key of list) if (!forced.includes(key)) forced.push(key);
+    }
+    if (!forced.includes('forceRefutation')) forced.push('forceRefutation');
+    result.forcedUnavailable = forced.slice();
+    if (result.proof.selection && typeof result.proof.selection === 'object') {
+      result.proof.selection.forcedUnavailable = forced.slice();
+    } else {
+      result.proof.selection = { preferences: requested, unmet: [], forcedUnavailable: forced.slice() };
+    }
+    if (result.traits && typeof result.traits === 'object') result.traits.forcedUnavailable = forced.slice();
+    return result;
+  }
   function proveHint(input, options={}) {
-    if (Local && Local.isLocalInput(input)) return proveLocalRuleHint(input, options);
-    const localRules=['p','e','snake'].filter(key=>input[key]===true||
-      (input.evidence||[]).some(ev=>ev.kind===key||ev[key]===true));
     let result;
-    if(localRules.length)result=proveUnifiedHint(input,{...options,avoidRefutation:true,maxDepth:0});
+    if (Local && Local.isLocalInput(input)) result=proveLocalRuleHint(input, options);
+    else {
+      const localRules=['p','e','snake'].filter(key=>input[key]===true||
+        (input.evidence||[]).some(ev=>ev.kind===key||ev[key]===true));
+      if(localRules.length)result=proveUnifiedHint(input,{...options,avoidRefutation:true,maxDepth:0});
     else if((input.evidence||[]).some(ev=>ev.kind==='balance'))
       result=proveUnifiedHint(input,{...options,avoidRefutation:true,maxDepth:0});
     else if(options.atomicOnly)result=proveUnifiedHint(input,options);
-    else result=searchProof(input, false, options.alternatives === true, options.preferences || null);
-    return enforceWallImplicationPreference(result, options, input);
+    else {
+      result=searchProof(input, false, options.alternatives === true, options.preferences || null,
+        options.allowForcedFallback === true);
+    }
+    }
+    return finalizeEarlyDirectForced(result, options);
   }
 
   function proveLocalRuleHint(input, options = {}) {
@@ -600,6 +1411,57 @@
 
   // Autoplay has already checked satisfiability and found exactly one forced cell.
   // Thus any direct deduction from these facts must conclude that cell.
+  // The human writer explains total-triple-capacity only through disjoint
+  // leaf triple groups whose one-empty requirements consume all remaining
+  // empty cells.  Keep that same readability guard in default selection so
+  // an unsupported capacity/clique certificate is not chosen ahead of other
+  // readable candidates; preference truth stays with the audit.
+  function readableTotalTripleCapacity(ctx, st, rule) {
+    if (!ctx || ctx.triple !== true || !Number.isInteger(ctx.total) ||
+        !Number.isInteger(ctx.N) || ctx.N < 1 || !st || st.length !== ctx.N * ctx.N ||
+        !rule || rule.type !== 'total-triple-capacity' || !Array.isArray(rule.caps) ||
+        !rule.caps.length) return false;
+    const target = rule.target;
+    if (!target || target.value !== 1 || !Number.isInteger(target.cell) ||
+        target.cell < 0 || target.cell >= st.length || st[target.cell] !== -1) return false;
+    let known = 0, unknown = 0;
+    for (let cell = 0; cell < st.length; cell++) {
+      if (st[cell] === 1) known++;
+      else if (st[cell] === -1) unknown++;
+    }
+    const remainingMines = ctx.total - known, remainingEmpties = unknown - remainingMines;
+    if (remainingMines < 0 || remainingEmpties < 0) return false;
+    const used = new Set();
+    let sumCount = 0, groups = 0;
+    for (let index = 0; index < rule.caps.length; index++) {
+      const cap = rule.caps[index];
+      if (!cap || cap.kind !== 'bound' || !cap.bound || !cap.rule) return false;
+      if (cap.rule.type === 'sum') {
+        if (++sumCount > 1 || index !== rule.caps.length - 1) return false;
+        continue;
+      }
+      if (cap.rule.type !== 'source' || !Array.isArray(cap.rule.from) ||
+          cap.rule.from.length !== 1 || !cap.rule.from[0] ||
+          cap.rule.from[0].kind !== 'triple' || !Array.isArray(cap.rule.from[0].cells) ||
+          cap.rule.from[0].cells.length !== 3) return false;
+      const block = cap.rule.from[0].cells.slice();
+      if (new Set(block).size !== 3 ||
+          block.some(cell => !Number.isInteger(cell) || cell < 0 || cell >= st.length) ||
+          block.some(cell => st[cell] === 0)) return false;
+      const read = Count.read({ kind: 'triple', cells: block }, ctx, st, new Map());
+      if (!read || read.side !== 'max' || cap.bound.side !== 'max' ||
+          read.value !== cap.bound.value || read.cells.length !== cap.bound.cells.length ||
+          read.cells.some((cell, i) => cell !== cap.bound.cells[i])) return false;
+      const cells = read.cells;
+      if (!cells.length || cells.some(cell => st[cell] !== -1) ||
+          read.value !== cells.length - 1 || cells.some(cell => used.has(cell))) return false;
+      cells.forEach(cell => used.add(cell));
+      if (block.filter(cell => st[cell] === 1).length + cells.length !== 3) return false;
+      groups++;
+    }
+    return groups > 0 && !used.has(target.cell) && groups === remainingEmpties;
+  }
+
   function hasOneStepProof(input) {
     if (Local && Local.isLocalInput(input)) {
       const result = proveHint(input, { atomicOnly: true });
@@ -615,7 +1477,8 @@
     return result.oneStep;
   }
 
-  function searchProof(input, oneStepOnly, alternatives = false, proofPreferences = null) {
+  function searchProof(input, oneStepOnly, alternatives = false, proofPreferences = null,
+                        allowForcedFallback = false) {
     const comparedPreferences = proofPreferences == null ? IMPLICIT_HUMAN_PREFERENCES : proofPreferences;
     const preferenceKeys = ['avoidRefutation', 'avoidCases', 'avoidAttention'];
     if(typeof comparedPreferences?.avoidImplications==='boolean')preferenceKeys.push('avoidImplications');
@@ -623,7 +1486,7 @@
     const requested = normalizePreferences(proofPreferences);
     if (requested?.forceRefutation) requested.avoidRefutation = false;
     const preferenceSnapshot = requested || comparedPreferences;
-    const strictWallPreference = requested?.avoidImplications === true;
+    let forcedUnavailable = [];
     const tStart = Date.now();
     const N = input.N, n = N * N;
     const rows = Array.isArray(input.rows) ? input.rows.slice() : String(input.rows).trim().split(/\r?\n/);
@@ -671,10 +1534,13 @@
     const adj = buildAdj(N);
     const ctx = { N, n, rows, clues, adj, multi, liar, wall, cancellation, coloring, cross, reach: crossReach, total, quad, triple, conn, outside, domino, facts, target };
     ctx.excludeMisc=requested?.excludeMisc===true;
-    const displayCosts=new WeakMap(),argumentCosts=new WeakMap(),displayTraits=new WeakMap();
+    const displayCosts=new WeakMap(),argumentCosts=new WeakMap(),displayTraits=new WeakMap(),methodTraitCache=new WeakMap();
+    const nodeVerified=new WeakMap(),traceStyleCache=new WeakMap();
     function argumentCost(node){
       if(!argumentCosts.has(node)){
-        const checked=verifyProof({...ctx,facts:Array.from(facts),version:node.finish?2:1,mode:node.direct?'direct':'refutation',root:node});
+        const proofForCheck={...ctx,facts:Array.from(facts),version:node.finish?2:1,mode:node.direct?'direct':'refutation',root:node};
+        const checked=verifyProof(proofForCheck);
+        if(checked.ok)nodeVerified.set(node,{proof:proofForCheck,trace:checked.trace});
         const style={arithmetic:false,implication:false,wallImplication:false};
         function walk(trace){
           for(const e of trace?.steps||[]){
@@ -692,7 +1558,7 @@
               // 单次总量扣减是特例，不在此标记；focus 步只取一颗锚点，按单次定格处理。
               style.arithmetic=true;
             }
-            if(preferenceSnapshot.avoidImplications&&e.step.kind==='derive'&&
+            if(e.step.kind==='derive'&&
                 (e.step.rule?.type==='wall-chain'||e.step.rule?.type==='wall-unit')&&
                 wallStepImplicationDependencies(ctx,e.before,e.step).length){
               style.implication=true;
@@ -714,6 +1580,114 @@
       if(!cached.has(key))cached.set(key,Certificate.nodeComplexity({...context,
         mode:node.direct?'direct':'refutation'},state,node,inline,display));
       displayCosts.set(node,cached);return cached.get(key);
+    }
+    const wallTextTraits = new WeakMap();
+    function proofForTraits(node) {
+      return {
+        version: node.finish ? 2 : 1,
+        ...(node.finish ? { mode: node.direct ? 'direct' : 'refutation' } :
+          node.direct ? { mode: 'direct' } : {}),
+        N, rows: rows.map(row => String(row)), facts: Array.from(facts),
+        clues: clues.map(clue => ({ cell: clue.cell, value: clue.value,
+          ...(cross ? { cross: true, reach: clue.reach || crossReach } : {}) })),
+        conn, outside, quad, triple, multi, domino, ...(liar ? { liar } : {}),
+        ...(wall ? { wall } : {}),
+        ...(cancellation ? { cancellation: true, coloring } : {}),
+        ...(cross ? { cross: true, reach: crossReach } : {}), total,
+        target: { cell: target.cell, value: target.value }, root: node,
+      };
+    }
+    function wallNodePresentationFlags(node) {
+      // Presentation traits describe the certificate's actual readable
+      // presentation regardless of whether the caller supplied preferences.
+      // Only selection.unmet (and implicit sorting through preferenceSnapshot)
+      // depends on the requested preference set.
+      if (!wall) return null;
+      if (wallTextTraits.has(node)) return wallTextTraits.get(node);
+      const flags = { enumeration: false, cases: false, refutation: false,
+        implication: false, arithmetic: false };
+      let proof = null;
+      try { proof = proofForTraits(node); } catch (_) { proof = null; }
+      const local = proof ? inspectLocalArrangementPresentation(proof) : null;
+      if (local) {
+        flags.enumeration = local.enumeration === true;
+        flags.cases = local.cases === true;
+        flags.refutation = local.refutation === true;
+        flags.implication = local.implication === true;
+        flags.arithmetic = false;
+        flags.localArrangement = true;
+        wallTextTraits.set(node, flags);
+        return flags;
+      }
+      const visible = Boolean(proof && visibleWallEnumerationProof(proof, null));
+      if (visible) flags.enumeration = true;
+      const renderer = loadProofRenderer();
+      let text = '';
+      if (proof && renderer && typeof renderer.renderProofText === 'function') {
+        try {
+          const input = {
+            N, rows: rows.slice(),
+            evidence: clues.map(clue => ({ kind: 'clue', cell: clue.cell, value: clue.value })),
+            ...(multi ? { multi: true } : {}), ...(liar ? { liar: true } : {}),
+            ...(wall ? { wall: true } : {}),
+            ...(cancellation ? { cancellation: true, coloring } : {}),
+            ...(cross ? { cross: true, reach: crossReach } : {}),
+            ...(domino ? { domino: true } : {}), ...(quad ? { quad: true } : {}),
+            ...(triple ? { triple: true } : {}), ...(conn ? { conn: true } : {}),
+            ...(outside ? { outside: true } : {}), ...(total != null ? { total } : {}),
+            target: { cell: target.cell, value: target.value },
+          };
+          text = renderer.renderProofText(proof, input) || '';
+        } catch (_) { text = ''; }
+      }
+      if (text) {
+        const textFlags = presentationTextFlags(text);
+        if (textFlags.arithmetic) flags.arithmetic = true;
+        if (visible) {
+          // Compact small enumerations keep their existing clean classification.
+          // Only an explicit hypothesis/classification presentation is marked
+          // as case/refutation/implication trade-off.
+          if (PRESENTATION_CLASSIFICATION_HINT.test(text)) {
+            if (textFlags.cases || PRESENTATION_CLASSIFICATION_HINT.test(text)) flags.cases = true;
+            if (textFlags.refutation) flags.refutation = true;
+            if (textFlags.implication) flags.implication = true;
+          }
+        } else {
+          if (textFlags.cases) flags.cases = true;
+          if (textFlags.refutation) flags.refutation = true;
+          if (textFlags.implication) flags.implication = true;
+        }
+      }
+      wallTextTraits.set(node, flags);
+      return flags;
+    }
+    function presentationInputForTraits() {
+      return {
+        N, rows: rows.map(row => String(row)),
+        evidence: clues.map(clue => ({ kind: 'clue', cell: clue.cell, value: clue.value,
+          ...(clue.cross ? { cross: true, reach: clue.reach || crossReach } : {}) })),
+        ...(multi ? { multi: true } : {}), ...(liar ? { liar: true } : {}),
+        ...(wall ? { wall: true } : {}),
+        ...(cancellation ? { cancellation: true, coloring } : {}),
+        ...(cross ? { cross: true, reach: crossReach } : {}),
+        ...(domino ? { domino: true } : {}), ...(quad ? { quad: true } : {}),
+        ...(triple ? { triple: true } : {}), ...(conn ? { conn: true } : {}),
+        ...(outside ? { outside: true } : {}), ...(total != null ? { total } : {}),
+        target: { cell: target.cell, value: target.value },
+      };
+    }
+    function traceStyleForNode(node) {
+      if (traceStyleCache.has(node)) return traceStyleCache.get(node);
+      const verified = nodeVerified.get(node);
+      let style = null;
+      if (verified) {
+        try {
+          style = inspectPresentationStyleForProof(verified.proof, verified.trace,
+            presentationInputForTraits());
+        } catch (_) { style = null; }
+      }
+      traceStyleCache.set(node, style);
+      return style;
     }
     const pruned=new WeakMap();
     let unifiedResult;
@@ -758,7 +1732,13 @@
       ['weightedQuota', multi && !liar && ((st, goal) => Linear.proveWeightedQuota(ctx, st, goal))],
       ['clueCombination', !liar && !wall && ((st, goal, limit) => multi
         ? Linear.proveClueCombination(ctx, st, goal, limit) : Operators.proveClueCombination(ctx, st, goal))],
-      ['count', !multi && !liar && ((st, goal) => Count.prove(ctx, st, goal))],
+      ['count', !multi && !liar && ((st, goal) => {
+        const counted=Count.prove(ctx,st,goal);
+        const totalCapacity=counted?.direct&&counted.steps?.length===1&&
+          counted.steps[0].rule?.type==='total-triple-capacity';
+        if(counted&&(!totalCapacity||readableTotalTripleCapacity(ctx,st,counted.steps[0].rule)))return counted;
+        return Operators.proveTotalTripleCapacity(ctx,st,goal);
+      })],
       ['countExchange', triple && !specialClues && ((st, goal) => Count.proveCountComparisonCover(ctx, st, goal) || Count.proveCountExchange(ctx, st, goal))],
       ['sharedCapacity', triple && !specialClues && ((st, goal) => Count.proveSharedCapacity(ctx, st, goal))],
       ['overlapCases', triple && !specialClues && ((st, goal) => Cases.proveOverlapCases(ctx, st, goal, false, [], caseServices))],
@@ -1371,8 +2351,12 @@
               },
             };
             const shown = completeWallProjectedEnumeration(proof, input);
-            if (shown)
-              return { ok: true, proof, method: '雷段投影枚举', alternatives: [] };
+            if (shown) {
+              const flags = presentationForProof(proof, input, shown);
+              if (requested) proof.selection.unmet = unmetFromPresentation(flags, requested);
+              return { ok: true, proof, method: '雷段投影枚举', alternatives: [],
+                traits: publicPresentationTraits(flags, proof, [], '雷段投影枚举') };
+            }
           }
         }
       } catch (_) {
@@ -1414,12 +2398,20 @@
         if (!proof.verified) continue;
         const analysis = completeWallEnumerationView(proof, before, step);
         if (!analysis) continue;
-        forced = { proof, method: proofMethod(node), analysis };
+        const flags = presentationForProof(proof, input, null);
+        if (requested && proof.selection)
+          proof.selection.unmet = unmetFromPresentation(flags, requested);
+        forced = { proof, method: proofMethod(node), analysis, flags };
         break;
       }
-      if (!forced) return { ok: false,
-        error: '当前提示尚不支持该证法：没有可完整展示的少量[W]枚举方案。请关闭“强制枚举证明（[W]）”后尝试其它证法。' };
-      return { ok: true, proof: forced.proof, method: forced.method, alternatives: [] };
+      if (!forced) {
+        if (!allowForcedFallback) return { ok: false,
+          error: '当前提示尚不支持该证法：没有可完整展示的少量[W]枚举方案。请关闭“强制枚举证明（[W]）”后尝试其它证法。' };
+        forcedUnavailable = ['forceEnumeration'];
+      } else {
+        return { ok: true, proof: forced.proof, method: forced.method, alternatives: [],
+          traits: publicPresentationTraits(forced.flags, forced.proof, [], forced.method) };
+      }
     }
 
     // Count the visible empty positions before legacy proof search. This
@@ -1726,6 +2718,7 @@
     }
 
     function methodTraits(node) {
+      if (methodTraitCache.has(node)) return methodTraitCache.get(node);
       let lemmas = 0, refutation = !node.direct, attention = false, excludesPath=false;
       // A layout table still splits on possibilities even when it fits on one card.
       const enumerates=nd=>(nd.steps||[]).some(s=>
@@ -1741,7 +2734,7 @@
           // Splitting the goal itself only restates its refutation; it cannot
           // satisfy a preference for a proof without refutation.
           if(r?.type==='cases'&&r.split?.type==='cell'&&r.split.cell===target.cell)refutation=true;
-          if(r?.type==='cell-count-cases'&&r.shared?.[0]===target.cell)refutation=true;
+          if(r?.type==='cell-count-cases')refutation=true;
           // 杂项性质「四邻覆盖斜角」属于高观察负担的中间结论，由 avoidAttention 偏好尽量避开。
           if (s.op === 'count.side-coverage') attention = true;
           if (r?.type === 'triple-deficit-cover' || r?.type === 'intersection' && s.presentation?.type !== 'shared-capacity' ||
@@ -1755,10 +2748,43 @@
         s.rule?.type==='implication-cap'||s.children?.some(usesImplications)||s.rule?.cases?.some(c=>c.node&&usesImplications(c.node))||
         [s.proof,s.subproof,s.rule?.proof].some(p=>p&&usesImplications(p)));
       const effort=argumentCost(node),style=displayTraits.get(node);
-      const traits={avoidArithmetic:style?.arithmetic,avoidRefutation:refutation,avoidCases:cost.branches>lemmas||enumerates(node),avoidAttention:attention,
-        avoidImplications:preferenceSnapshot.avoidImplications&&(style?.implication||style?.['slot-cover']||usesImplications(node))};
-      return {node,unmet:preferenceKeys.filter(k=>preferenceSnapshot[k]&&traits[k]),cost,effort,excludesPath,
-        wallImplication:preferenceSnapshot.avoidImplications===true&&style?.wallImplication===true};
+      const presentationFlags = wallNodePresentationFlags(node);
+      const localPresentation = presentationFlags?.localArrangement === true;
+      const traceStyle = localPresentation || wall ? null : traceStyleForNode(node);
+      const flags = {
+        enumeration: localPresentation || !traceStyle
+          ? Boolean(presentationFlags?.enumeration)
+          : Boolean(traceStyle.enumeration || presentationFlags?.enumeration),
+        cases: localPresentation
+          ? Boolean(presentationFlags?.cases)
+          : traceStyle
+            ? Boolean(cost.branches > lemmas || enumerates(node) || traceStyle.cases || presentationFlags?.cases)
+            : Boolean(cost.branches > lemmas || enumerates(node) || presentationFlags?.cases),
+        refutation: localPresentation
+          ? Boolean(presentationFlags?.refutation)
+          : Boolean(refutation || presentationFlags?.refutation || traceStyle?.refutation),
+        implication: localPresentation
+          ? Boolean(presentationFlags?.implication)
+          : Boolean(style?.implication || style?.['slot-cover'] ||
+            usesImplications(node) || presentationFlags?.implication || traceStyle?.implication),
+        arithmetic: localPresentation
+          ? Boolean(presentationFlags?.arithmetic)
+          : traceStyle
+            ? Boolean(traceStyle.arithmetic)
+            : Boolean(style?.arithmetic || presentationFlags?.arithmetic),
+        attention: localPresentation
+          ? Boolean(attention)
+          : traceStyle
+            ? Boolean(traceStyle.attention)
+            : Boolean(attention),
+      };
+      const traits={avoidArithmetic:flags.arithmetic,avoidRefutation:flags.refutation,avoidCases:flags.cases,
+        avoidAttention:flags.attention,avoidImplications:flags.implication};
+      const result = {node,unmet:preferenceKeys.filter(k=>preferenceSnapshot[k]&&traits[k]),cost,effort,excludesPath,
+        wallImplication:Boolean(style?.wallImplication),
+        presentation:{...flags,classification:presentationClassification(flags)}};
+      methodTraitCache.set(node,result);
+      return result;
     }
     function compareMethods(a,b){
       return a.unmet.length-b.unmet.length||Number(a.unmet.includes('avoidCases'))-Number(b.unmet.includes('avoidCases'))||
@@ -1795,18 +2821,26 @@
       if (requested?.forceRefutation && !pool.some(node => node && !node.direct)) {
         pool.push(proveNode(facts, rootAssume));
       }
-      const choices = [...new Set(pool.filter(Boolean))].map(pruneCandidate).filter(node => !requested?.forceRefutation || !node.direct &&
-        node.assume?.cell === target.cell && node.assume.val === rootAssume.val).map(node => ({ node, ...methodTraits(node) }))
-        .sort(compareMethods);
-      const selectable = strictWallPreference
-        ? choices.filter(choice => !choice.wallImplication) : choices;
+      const choices = [...new Set(pool.filter(Boolean))].map(pruneCandidate).filter(Boolean)
+        .map(node => ({ node, ...methodTraits(node) })).sort(compareMethods);
+      let eligible = choices;
+      if (requested?.forceRefutation) {
+        const refutations = choices.filter(choice => !choice.node.direct &&
+          choice.node.assume?.cell === target.cell && choice.node.assume.val === rootAssume.val);
+        if (refutations.length) eligible = refutations;
+        else if (allowForcedFallback) {
+          forcedUnavailable = ['forceRefutation'];
+          eligible = choices;
+        } else return { ok: false,
+          error: FORCE_REF_UNAVAILABLE_ERROR };
+      }
       let selected = false;
-      for (const choice of selectable) {
+      for (const choice of eligible) {
         if (!certify(choice.node, 1).verified) continue;
         root = choice.node; selected = true; break;
       }
-      if (strictWallPreference && !selected) return wallPreferenceUnmetResult();
-      if (requested?.forceRefutation && !selected) return unifiedFallback('强制反证：本次搜索未找到可校验的反证证明。可关闭“强制使用反证法”后尝试其他证法。');
+      if (requested?.forceRefutation && !selected) return { ok: false,
+        error: FORCE_REF_UNAVAILABLE_ERROR };
       if (alternatives) considered.push(...pool.filter(Boolean));
     }
     function certify(node, nodes) {
@@ -1825,7 +2859,8 @@
         ...(cross ? { cross: true, reach: crossReach } : {}), total,
         target: { cell: target.cell, value: target.value },
         root: node,
-        ...(requested ? { selection: { preferences: requested, unmet: methodTraits(node).unmet } } : {}),
+        ...(requested ? { selection: { preferences: requested, unmet: methodTraits(node).unmet,
+          ...(forcedUnavailable.length ? { forcedUnavailable: forcedUnavailable.slice() } : {}) } } : {}),
         stats: { nodes, lemmas, satCalls, ...(structureSatCalls ? {structureSatCalls} : {}), ms: Date.now() - tStart },
       };
       const v = verifyProof(proof);
@@ -1847,7 +2882,10 @@
       if(result.node&&certify(result.node,1).verified){
         const a=methodTraits(result.node),b=methodTraits(root);
         const rank=compareMethods(a,b);
-        if(rank<0||preferQuadDirect&&result.node.direct||
+        const forceRefUnified=requested?.forceRefutation&&result.node&&!result.node.direct&&
+          (a.unmet.length<b.unmet.length||
+            (a.unmet.length===b.unmet.length&&!(a.unmet.includes('avoidCases')&&!b.unmet.includes('avoidCases'))));
+        if(rank<0||forceRefUnified||preferQuadDirect&&result.node.direct||
           (preferConnDirect||preferDominoDirect)&&result.node.direct&&!a.cost.branches){considered.push(root);root=result.node;}else considered.push(result.node);
       }
     }
@@ -1858,6 +2896,7 @@
     if (!alternatives) return { ok: true, proof };
 
     const method = proofMethod(root), choices = [], seen = new Set([method]);
+    const seenProofs = new Set([canonicalProofIdentity(proof)]);
     // For W, keep one representative per reasoning family, not per generic
     // translated name. Keep the existing default labels; name a second axis
     // only if both would otherwise appear with the same label.
@@ -1871,10 +2910,12 @@
       return [label,''];
     }
     const seenStyles=wall?new Set([wallStyle(root)[0]]):null;
+    const forceRefFallback = requested?.forceRefutation === true &&
+      forcedUnavailable.includes('forceRefutation');
     function offer(node) {
       node = pruneCandidate(node);
       if (!node || node === root || (!wall && choices.length>=(seen.has('局部雷位枚举')?4:3))) return;
-      if (requested?.forceRefutation && node.direct) return;
+      if (requested?.forceRefutation && !forceRefFallback && node.direct) return;
       let label = proofMethod(node);
       if(label==='单格雷空分类'&&(seen.has(label)||target.value===SAFE)&&node.steps.at(-1)?.rule.type==='cell-count-cases') {
         const pivot=node.steps.at(-1).rule.shared[0];label+=`（${Math.floor(pivot/N)+1},${pivot%N+1}）`;
@@ -1888,11 +2929,13 @@
       if(seen.has(label))return;
       const candidate = certify(node, 1);
       if (!candidate.verified) return;
-      if (strictWallPreference && proofWallImplicationDependencies(candidate).length) return;
+      const identity = canonicalProofIdentity(candidate);
+      if (seenProofs.has(identity)) return;
+      seenProofs.add(identity);
       const cost = nodeComplexity(ctx, facts, node, true, true);
       const shortRefutation = !node.direct && !cost.branches && cost.steps <= Math.max(6, nodeComplexity(ctx, facts, root, true, true).steps);
-      if (requested && candidate.selection.unmet.length > proof.selection.unmet.length && !['小线索枚举与无三连占位','局部雷位枚举'].includes(label)) return;
-      choices.push({ method: label, proof: candidate });
+      choices.push({ method: label, proof: candidate,
+        traits: publicPresentationTraits(methodTraits(node).presentation, candidate, forcedUnavailable, label) });
       seen.add(label);
       if(wall)seenStyles.add(key);
     }
@@ -1931,7 +2974,10 @@
       if (choices.length >= 2 || Date.now() >= extraDeadline) break;
       if (!seen.has(label)) offer(tryTactic(name, arg));
     }
-    return { ok: true, proof, method, alternatives: choices };
+    return { ok: true, proof, method,
+      traits: publicPresentationTraits(methodTraits(root).presentation, proof, forcedUnavailable, method),
+      alternatives: choices,
+      ...(forcedUnavailable.length ? { forcedUnavailable: forcedUnavailable.slice() } : {}) };
 
     function proofMethod(node) {
       if(node.steps.some(s=>s.rule?.type==='cases'&&s.rule.split?.type==='layout'))return '局部雷位枚举';
@@ -1958,7 +3004,7 @@
       if(node.steps.some(s=>s.rule?.type==='clue-difference-capacity'))return '线索作差';
       if(node.steps.some(s=>s.rule?.type==='clue-exclusive-counts'))return '独有区雷数枚举';
       if(node.steps.some(s=>['triple-partition-pack','exact-group-cover'].includes(s.rule?.type)))return '分组全雷覆盖';
-      if(node.steps.some(s=>s.rule?.type==='total-triple-capacity'))return '总雷数容量扣减';
+      if(node.steps.some(s=>s.rule?.type==='total-triple-capacity'))return '总雷数与无三连';
       if(node.steps.some(s=>s.rule?.type==='clue-layout-cases'))return '局部雷位枚举';
       if(node.steps.some(s=>s.presentation?.type==='balanced-capacity'))return '区域容量合并';
       if(node.steps.some(s=>s.presentation?.type==='shared-demand-conclusion'))return '共有区域补雷';
@@ -2009,5 +3055,8 @@
   }
 
   return { proveHint, hasOneStepProof, proveUnifiedHint, wallStepImplicationDependencies,
-    isProjectedWallEnumerationPresentation, completeWallProjectedEnumeration };
+    isProjectedWallEnumerationPresentation, completeWallProjectedEnumeration,
+    presentationForProof, presentationTextFlags, inspectLocalArrangementPresentation,
+    inspectPresentationRecordExemptions, presentationRecordStructuralStyles,
+    inspectPresentationStyleForProof };
 });

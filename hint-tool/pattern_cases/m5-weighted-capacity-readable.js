@@ -49,6 +49,57 @@ function renderBoth(proof){
   return {html,text,card:cards[0]};
 }
 
+const PREFERENCE_ORDER=['avoidRefutation','avoidCases','avoidArithmetic','avoidImplications','avoidAttention'];
+const STYLE_FIELDS=['enumeration','cases','refutation','implication','arithmetic','attention'];
+function unmetFromTraits(traits,preferences){
+  const used=new Set();
+  if(traits.refutation)used.add('avoidRefutation');
+  if(traits.cases)used.add('avoidCases');
+  if(traits.arithmetic)used.add('avoidArithmetic');
+  if(traits.implication)used.add('avoidImplications');
+  if(traits.attention)used.add('avoidAttention');
+  return PREFERENCE_ORDER.filter(key=>used.has(key)&&(!preferences||preferences[key]===true));
+}
+function assertTruthfulCandidates(input,result,label){
+  const entries=[{method:result.method,proof:result.proof,traits:result.traits},
+    ...(result.alternatives||[]).map(entry=>({method:entry.method,proof:entry.proof,traits:entry.traits}))];
+  const preferences=result.proof.selection.preferences;
+  for(const [index,entry] of entries.entries()){
+    const tag=label+' candidate '+index+' '+(entry.method||'');
+    assert(entry.traits, tag+': public traits required');
+    assert.equal(P.verifyProof(structuredClone(entry.proof)).ok,true,tag+': public replay');
+    assert.deepEqual(entry.proof.selection.preferences,preferences,tag+': requested preferences');
+    assert(Array.isArray(entry.proof.selection.unmet),tag+': selection.unmet array');
+    const audit=Audit.auditProof(structuredClone(input),{ok:true,proof:structuredClone(entry.proof)});
+    assert.equal(audit.verified,true,tag+': audit replay');
+    assert(!audit.flags.includes('selection-unmet-mismatch'),tag+': no selection-unmet-mismatch');
+    assert.deepEqual([...audit.unmet].sort(),unmetFromTraits(entry.traits,null).sort(),
+      tag+': audit unmet mirrors public traits');
+    for(const field of STYLE_FIELDS){
+      assert.equal(audit.flags.includes('human-presentation-'+field),entry.traits[field]===true,
+        tag+': human style flag '+field);
+    }
+    const nonDirect=Boolean(entry.traits.enumeration||entry.traits.cases||entry.traits.refutation);
+    assert.equal(audit.flags.includes('human-presentation-not-direct'),nonDirect,tag+': human not-direct');
+    assert.equal(audit.flags.includes('human-presentation-direct'),!nonDirect,tag+': human direct');
+    if(audit.flags.includes('certificate-mode-direct'))
+      assert.equal(audit.flags.includes('mode-direct'),!nonDirect,tag+': mode-direct follows human directness');
+    assert.deepEqual([...entry.proof.selection.unmet].sort(),unmetFromTraits(entry.traits,preferences).sort(),
+      tag+': selection.unmet is request-filtered actual trait truth');
+    const text=P.renderProofText(structuredClone(entry.proof),structuredClone(input));
+    const html=P.renderProofHtml(structuredClone(entry.proof),structuredClone(input));
+    assert(text.length>0&&html.length>0,tag+': public text/html render');
+  }
+  const chosen=result.proof.selection.unmet;
+  for(const alternative of result.alternatives||[]){
+    const other=alternative.proof.selection.unmet;
+    assert(chosen.length<other.length||(chosen.length===other.length&&
+      (!chosen.includes('avoidCases')||other.includes('avoidCases'))),
+      label+': chosen proof must not have worse requested preference ordering than offered alternatives');
+  }
+  return entries;
+}
+
 function readable(b){
   const found=findProduction(b),{proof,input,result}=found;
   assert.equal(proof.root.steps.length,1);
@@ -68,21 +119,31 @@ function readable(b){
 }
 
 function assertArithmetic(b,expectedRule){
-  const {input,result,proof}=findProduction(b);
-  if(expectedRule)assert(proof.root.steps.some(s=>expectedRule(s)));
+  const {input,result}=findProduction(b);
+  const entries=assertTruthfulCandidates(input,result,'general weighted arithmetic');
+  const found=expectedRule
+    ? entries.find(entry=>entry.proof.root.steps.some(s=>expectedRule(s)))
+    : entries.find(entry=>entry.traits.arithmetic===true);
+  assert(found,'生产 offered 候选应含所需的一般加权算术证明');
+  const proof=found.proof;
+  assert.equal(proof.mode,'direct');
+  assert.equal(proof.selection.preferences.avoidArithmetic,true);
+  assert(proof.selection.unmet.includes('avoidArithmetic'),'一般加权候选应如实记录 avoidArithmetic');
+  assert.equal(found.traits.arithmetic,true);
   const before=proof.facts.slice();
   for(const step of proof.root.steps){
     assert.equal(Algebra.inspectWeightedCapacity(proof,before,step),null,'一般加权关系不能混入容量适配');
     for(const x of step.conclusions||[])before[x.cell]=x.val;
   }
   assert(!P.renderProofHtml(proof).includes('pweighted-capacity'));
-  const audit=Audit.auditProof(input,result);
+  const audit=Audit.auditProof(input,{ok:true,proof:structuredClone(proof)});
   assert.equal(audit.classification,'arithmetic',audit.reason);
   assert(audit.flags.some(f=>f.startsWith('arithmetic-operator:')));
   assert(audit.flags.includes('definite-reject'));
-  assert(audit.flags.includes('selection-unmet-mismatch'),'一般加权证明仍保留与选择偏好的差异');
+  assert(audit.flags.includes('human-presentation-arithmetic'));
+  assert(!audit.flags.includes('selection-unmet-mismatch'),'truthful public/audit/selection must agree without mismatch');
   assert(!audit.flags.includes('weighted-capacity-direct'));
-  return P.renderProofText(proof);
+  return P.renderProofText(structuredClone(proof),structuredClone(input));
 }
 
 function find(){

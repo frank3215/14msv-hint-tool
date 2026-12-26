@@ -204,11 +204,11 @@ function assertRelation(fixture, board, proof, trace, expected) {
   assert.equal(proof.clues.length, board.clues.length);
   assert.equal(proof.total, null);
   assert(!trace.steps.some(entry =>
-    entry.step.premises.some(ref => ref.kind === 'total')),
+    entry.premises.some(premise => premise.ref.kind === 'total')),
   fixture.id + ': 行差链不得引用总雷数');
   if (!board.clues.length)
     assert(!trace.steps.some(entry =>
-      entry.step.premises.some(ref => ref.kind === 'clue')),
+      entry.premises.some(premise => premise.ref.kind === 'clue')),
     fixture.id + ': 没有授权线索时不得引用数字线索');
 }
 
@@ -255,19 +255,28 @@ function find(fixture, ctx, initial, target) {
   assert.equal(trace.steps.length, fixture.expectedOps.length);
   assert.deepEqual(trace.steps.map(entry => rawOp(entry.step)), fixture.expectedOps);
   assert.equal(trace.steps.reduce((sum, entry) => sum + entry.children.length, 0), 0);
-  assert.equal(trace.steps.every(entry => entry.step.kind === 'operator'), true);
+  assert(trace.steps.every((entry, index) =>
+    entry.step.kind === 'operator' ||
+    (entry.step.kind === 'derive' && entry.step.rule?.type === 'count-fill' &&
+      index === trace.steps.length - 1)),
+  fixture.id + ': 只允许算子步骤与最后一步 count-fill 派生');
   assert.deepEqual(Certificate.directGoalSteps(trace, proof.target).map(entry => entry.index),
     trace.steps.map((_, index) => index), '全部原子步骤都必须进入目标证明');
   assert.deepEqual(trace.assumptions, []);
   assert.deepEqual(trace.imports, []);
   for (const entry of trace.steps) {
-    assert(!entry.step.premises.some(ref => ref.kind === 'total'));
-    for (const ref of entry.step.premises.filter(ref => ref.kind === 'clue')) {
+    assert(!entry.premises.some(premise => premise.ref.kind === 'total'),
+      fixture.id + ': 不得引用总雷数');
+    for (const premise of entry.premises.filter(premise => premise.ref.kind === 'clue')) {
+      const ref = premise.ref;
       assert(board.evidence.some(item => item.kind === 'clue' && item.cell === ref.cell &&
         (ref.value === undefined || item.value === ref.value)), '引用了未授权线索');
     }
-    for (const claim of entry.step.claims)
+    for (const claim of entry.step.claims || [])
       checkClaimsOnModels(claim.prop, math.models);
+    for (const item of entry.step.conclusions || [])
+      assert(math.models.every(model => model.cells[item.cell] === item.val),
+        fixture.id + ': 填格结论与授权前提的全部模型不符');
   }
   assertRelation(fixture, board, proof, trace, expected);
 
@@ -309,7 +318,13 @@ function find(fixture, ctx, initial, target) {
   assert(text.includes(rendered.text), '公共 Text 应包含完整 View 文本');
   assert(html.includes(rendered.cards[0].title) && html.includes(rendered.cards[0].text),
     '公共 Html 应包含完整 View 图卡');
-  assert.equal(rendered.analysis.pattern, 'line-parity-fill');
+  const expectedPattern = fixture.expectedOps.includes('n.difference-lower-bound')
+    ? 'line-lower-fill'
+    : fixture.expectedOps.includes('n.difference-upper-bound')
+      ? 'line-upper-fill'
+      : fixture.expectedOps.includes('group-parity.combine') ? 'line-parity-fill' : null;
+  assert.equal(rendered.analysis.pattern, expectedPattern,
+    fixture.id + ': 完整链应使用对应的可读来源族');
   assert.equal(rendered.cards.length, fixture.cardTitles.length);
   assert.deepEqual(rendered.cards.map(card => plain(card.title)), fixture.cardTitles);
   const bRule = text.indexOf('[B]要求每行、每列都有同样多的雷');
@@ -363,6 +378,8 @@ function find(fixture, ctx, initial, target) {
   assert(!/[?？]\s*$/.test(plain(rendered.cards.at(-1).title)));
   for (const snippet of fixture.textIncludes || [])
     assert(text.includes(snippet), '公共 Text 缺少：' + snippet);
+  for (const snippet of fixture.textExcludes || [])
+    assert(!text.includes(snippet), '公共 Text 不应包含：' + snippet);
   const artifacts = writeArtifacts(fixture, found, checked, text, html, rendered);
   fixture.lastResult = { searchMs, mathModels: math.models.length,
     mutatedModels: mutatedMath.models.length, artifacts };
