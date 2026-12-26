@@ -953,12 +953,270 @@
     return { analysis: info, writer, cards, html, text };
   }
 
+  // Readable two-step ordinary-V remainder profile: one clue-difference lower
+  // bound (a shared group seen by a lower clue and a larger unknown group seen
+  // by a higher clue), then a second clue whose unknown neighbors include that
+  // group and whose whole remaining allowance is exactly the derived lower
+  // bound, so the target cannot be a mine. Every group size, clue cell and
+  // reading is read from the replayed trace; no coordinate or level is matched.
+  function analyzeClueRemainderSafe(proof, trace) {
+    try { return analyzeClueRemainderSafeUnsafe(proof, trace); }
+    catch (_) { return null; }
+  }
+
+  function analyzeClueRemainderSafeUnsafe(proof, trace) {
+    if (!plain(proof) || proof.version !== 1 || proof.mode !== 'direct' ||
+        !plain(proof.root) || proof.root.direct !== true || proof.root.assume !== null ||
+        !Array.isArray(proof.root.steps) || proof.root.steps.length !== 2 ||
+        !Number.isInteger(proof.N) || proof.N < 1 ||
+        hasNonOrdinaryV(proof) || hasChangedClueReading(proof) ||
+        !Core.validRows(proof.N, proof.rows, false) ||
+        !Core.validTarget(proof.target, proof.N * proof.N) ||
+        proof.target.value !== SAFE ||
+        !Array.isArray(proof.clues) || proof.clues.length < 3)
+      return null;
+    const N = proof.N, n = N * N;
+    const initial = Array.from(Core.parseRows(N, proof.rows, false));
+    if (initial[proof.target.cell] !== UNK) return null;
+    if (!same(Array.from(proof.facts || []), initial) ||
+        Core.clueEvidenceError(N, proof.rows, initial, proof.clues,
+          false, false, false, false, false) !== null)
+      return null;
+    const traceBefore = vector(trace?.before, n);
+    const traceAssumed = vector(trace?.assumed, n);
+    const traceAfter = vector(trace?.after, n);
+    if (!trace || trace.version !== 1 || trace.scope !== 'root' ||
+        trace.status !== 'proved' || !same(trace.target, proof.target) ||
+        !same(trace.imports, []) || !same(trace.assumptions, []) ||
+        !same(trace.finish, { type: 'goal' }) ||
+        !Array.isArray(trace.steps) || trace.steps.length !== 2 ||
+        !same(traceBefore, initial) || !same(traceAssumed, initial) || !traceAfter)
+      return null;
+    const expectedInitial = initial.slice();
+    let expected = initial.slice();
+    for (let index = 0; index < 2; index++) {
+      const entry = trace.steps[index], step = entry?.step;
+      const before = vector(entry?.before, n), after = vector(entry?.after, n);
+      if (!entry || entry.index !== index || entry.version !== 1 ||
+          entry.scope !== 'root' || !Array.isArray(entry.children) || entry.children.length ||
+          !step || !same(step, proof.root.steps[index]) ||
+          !same(before, expected) || !after ||
+          !Array.isArray(entry.facts) || !entry.facts.length)
+        return null;
+      expected = after;
+    }
+    if (!same(expected, traceAfter) || expected[proof.target.cell] !== proof.target.value ||
+        !same(initial, expectedInitial))
+      return null;
+
+    const adj = Core.buildAdj(N), clues = new Map(proof.clues.map(clue => [clue.cell, clue]));
+    const steps = proof.root.steps, entries = trace.steps;
+    const step1 = steps[0], step2 = steps[1];
+    if (step1?.kind !== 'bound' || !boundStep(step1, 'min', step1?.bound?.value) ||
+        step1.rule?.type !== 'remainder' || !Array.isArray(step1.rule.from) || step1.rule.from.length !== 2 ||
+        (step1.conclusions !== undefined &&
+          (!Array.isArray(step1.conclusions) || step1.conclusions.length)))
+      return null;
+    const [baseRef, partRef] = step1.rule.from;
+    if (baseRef?.kind !== 'clue' || baseRef.side !== 'min' ||
+        partRef?.kind !== 'clue' || partRef.side !== 'max' ||
+        baseRef.cell === partRef.cell || !clues.has(baseRef.cell) || !clues.has(partRef.cell))
+      return null;
+    const baseClue = clueState(initial, clues.get(baseRef.cell), adj);
+    const partClue = clueState(initial, clues.get(partRef.cell), adj);
+    if (!baseClue || !partClue || !baseClue.unknown.length || !partClue.unknown.length) return null;
+    const E = baseClue.unknown.filter(cell => !partClue.unknown.includes(cell))
+      .sort((a, b) => a - b);
+    const d = baseClue.need - partClue.need;
+    if (!E.length || d <= 0 || step1.bound.value !== d ||
+        !sameCells(step1.bound.cells, E))
+      return null;
+    const baseFact = { cells: baseClue.unknown.slice(), side: 'min', value: baseClue.need };
+    const partFact = { cells: partClue.unknown.slice(), side: 'max', value: partClue.need };
+    if (!entries[0].facts.some(fact => fact?.kind === 'bound' && fact.id === step1.id &&
+        fact.scope === 'root' && same(fact.content, step1.bound)))
+      return null;
+    if (!Array.isArray(entries[0].premises) || entries[0].premises.length !== 2 ||
+        !same(entries[0].premises[0]?.ref, baseRef) ||
+        !same(entries[0].premises[0]?.fact, baseFact) ||
+        !same(entries[0].premises[1]?.ref, partRef) ||
+        !same(entries[0].premises[1]?.fact, partFact))
+      return null;
+
+    if (step2?.kind !== 'bound' || !boundStep(step2, 'max', 0) ||
+        step2.rule?.type !== 'remainder' || !Array.isArray(step2.rule.from) ||
+        step2.rule.from.length !== 2 || !Array.isArray(step2.conclusions) ||
+        step2.conclusions.length !== 1 ||
+        step2.conclusions[0]?.cell !== proof.target.cell ||
+        step2.conclusions[0]?.val !== SAFE)
+      return null;
+    const restRefs = step2.rule.from;
+    const clueIndex = restRefs.findIndex(ref => ref?.kind === 'clue' && ref.side === 'max');
+    const boundIndex = restRefs.findIndex(ref => ref?.kind === 'bound' && ref.id === step1.id);
+    if (clueIndex < 0 || boundIndex < 0 || clueIndex === boundIndex) return null;
+    const restRef = restRefs[clueIndex];
+    if (!clues.has(restRef.cell) || restRef.cell === baseRef.cell || restRef.cell === partRef.cell)
+      return null;
+    const restClue = clueState(initial, clues.get(restRef.cell), adj);
+    if (!restClue || !restClue.unknown.length || restClue.need !== d ||
+        !restClue.unknown.includes(proof.target.cell) ||
+        E.includes(proof.target.cell) || !E.every(cell => restClue.unknown.includes(cell)))
+      return null;
+    const restFact = { cells: restClue.unknown.slice(), side: 'max', value: restClue.need };
+    if (!Array.isArray(entries[1].premises) || entries[1].premises.length !== 2 ||
+        !same(entries[1].premises[clueIndex]?.ref, restRef) ||
+        !same(entries[1].premises[clueIndex]?.fact, restFact) ||
+        !same(entries[1].premises[boundIndex]?.ref, { kind: 'bound', id: step1.id }) ||
+        !same(entries[1].premises[boundIndex]?.fact, step1.bound))
+      return null;
+    if (!entries[1].facts.some(fact => fact?.kind === 'bound' && fact.id === step2.id &&
+        fact.scope === 'root' && same(fact.content, step2.bound)))
+      return null;
+    const finalState = initial.slice();
+    finalState[proof.target.cell] = SAFE;
+    if (!same(Array.from(entries[1].after), finalState) ||
+        !Array.isArray(entries[0].reads) || !Array.isArray(entries[1].reads))
+      return null;
+
+    const shared = baseClue.unknown.filter(cell => partClue.unknown.includes(cell))
+      .sort((a, b) => a - b);
+    const partExtra = partClue.unknown.filter(cell => !baseClue.unknown.includes(cell))
+      .sort((a, b) => a - b);
+    const baseFlags = baseClue.flags.slice().sort((a, b) => a - b);
+    const partFlags = partClue.flags.slice().sort((a, b) => a - b);
+    const restFlags = restClue.flags.slice().sort((a, b) => a - b);
+    return {
+      kind: 'clue-remainder-safe', N, n, initial, expected: finalState, adj,
+      target: proof.target, clues: proof.clues, entries, steps,
+      base: { index: 0, step: step1, ref: baseRef, clue: clues.get(baseRef.cell),
+        state: baseClue, cells: baseClue.unknown.slice(), need: baseClue.need,
+        flags: baseFlags, clueValue: clues.get(baseRef.cell).value },
+      part: { index: 0, step: step1, ref: partRef, clue: clues.get(partRef.cell),
+        state: partClue, cells: partClue.unknown.slice(), need: partClue.need,
+        flags: partFlags, clueValue: clues.get(partRef.cell).value },
+      E, shared, partExtra, d,
+      rest: { index: 1, step: step2, ref: restRef, clue: clues.get(restRef.cell),
+        state: restClue, cells: restClue.unknown.slice(), need: restClue.need,
+        flags: restFlags, clueValue: clues.get(restRef.cell).value },
+    };
+  }
+
+  function renderClueRemainderSafe(proof, info, options = {}) {
+    const writer = options.writer || View.createProofWriter({
+      N: info.N, clues: info.clues, target: info.target,
+    });
+    const flagPhrase = flags => flags.length === 0 ? '旁边没有已知旗'
+      : flags.length === 1 ? '旁边有一面已知旗' : `旁边有 ${flags.length} 面已知旗`;
+    const regionRef = (api, cells) => cells.length === 1 ? api.cell(cells[0]) : api.group(cells);
+    const reserved1 = [{ cells: info.E.slice(), color: 'shared' }];
+    if (info.shared.length > 1)
+      reserved1.push({ cells: info.shared.slice(), color: 'blue' });
+    const before = info.initial.slice();
+    const card1 = writer.card({
+      number: 1, before, conclusions: [], reserved: reserved1,
+      describe: api => {
+        const eToken = regionRef(api, info.E);
+        const sToken = info.shared.length ? regionRef(api, info.shared) : null;
+        const baseClue = api.clue(info.base.clue.cell);
+        const partClue = api.clue(info.part.clue.cell);
+        const lines = [];
+        if (!info.partExtra.length) {
+          lines.push(`${partClue}读数为 ${info.part.clueValue}，${flagPhrase(info.part.flags)}，` +
+            `未翻开的邻格正好是${sToken}，恰有 ${info.part.need} 颗雷。`);
+          lines.push(`${baseClue}读数为 ${info.base.clueValue}，${flagPhrase(info.base.flags)}，` +
+            `未翻开的邻格正好是${sToken}和${eToken}，合起来恰有 ${info.base.need} 颗雷。`);
+          if (info.base.flags.length === info.part.flags.length) {
+            const lead = info.base.flags.length === 0
+              ? '两条线索旁边都没有已知旗'
+              : sameCells(info.base.flags, info.part.flags)
+                ? '两条线索看到同样的已知旗'
+                : '两条线索看到同样多的已知旗';
+            lines.push(`${lead}；它们共同看到的${sToken}是同一组格子，里面的雷当然相同。` +
+              `${baseClue}的读数比${partClue}多 ${info.base.clueValue - info.part.clueValue}，` +
+              `${baseClue}还多看${eToken}，` +
+              `所以多出的这 ${info.d} 颗雷只能落在${eToken}，${eToken}至少有 ${info.d} 颗雷。`);
+          } else {
+            lines.push(`两条线索共同看到的${sToken}是同一组格子，里面的雷当然相同；` +
+              `扣掉各自旁边的已知旗后，` +
+              `${baseClue}的未知邻格比${partClue}多需要 ${info.d} 颗雷，而${baseClue}还多看${eToken}，` +
+              `所以${eToken}至少有 ${info.d} 颗雷。`);
+          }
+        } else if (info.shared.length) {
+          lines.push(`两条线索共同看到的${sToken}是同一组格子，里面的雷当然相同。` +
+            `${partClue}读数为 ${info.part.clueValue}，${flagPhrase(info.part.flags)}，` +
+            `未翻开的邻格一共恰有 ${info.part.need} 颗雷；${sToken}全在它的邻格里，` +
+            `所以${sToken}至多有 ${info.part.need} 颗雷。`);
+          lines.push(`${baseClue}读数为 ${info.base.clueValue}，${flagPhrase(info.base.flags)}，` +
+            `未翻开的邻格正好是${sToken}和${eToken}，合起来恰有 ${info.base.need} 颗雷；` +
+            `${sToken}最多只能放 ${info.part.need} 颗，所以${eToken}至少还要有 ${info.d} 颗雷。`);
+        } else {
+          lines.push(`${partClue}读数为 ${info.part.clueValue}，${flagPhrase(info.part.flags)}，` +
+            `未翻开的邻格恰有 ${info.part.need} 颗雷。`);
+          lines.push(`${baseClue}读数为 ${info.base.clueValue}，${flagPhrase(info.base.flags)}，` +
+            `未翻开的邻格${eToken}恰有 ${info.base.need} 颗雷，且与${partClue}的未知邻格不重叠，` +
+            `所以${eToken}至少有 ${info.d} 颗雷。`);
+        }
+        const title = info.E.length === 1
+          ? `${api.cell(info.E[0])}是雷`
+          : api.count({ cells: info.E.slice(), side: 'min', value: info.d });
+        return { title, text: lines };
+      },
+    });
+    card1.before = before.slice();
+    setWriter(info, card1, [0], ['remainder'], []);
+
+    const reserved2 = [{ cells: info.E.slice(), color: 'shared' }];
+    const conclusions = [{ cell: info.target.cell, val: SAFE }];
+    const card2 = writer.card({
+      number: 2, before: before.slice(), conclusions, reserved: reserved2,
+      describe: api => {
+        const eToken = regionRef(api, info.E);
+        const targetToken = api.cell(info.target.cell);
+        const restClue = api.clue(info.rest.clue.cell);
+        return {
+          title: `${targetToken}为空`,
+          text: [
+            `${restClue}读数为 ${info.rest.clueValue}，${flagPhrase(info.rest.flags)}，` +
+              `未翻开的邻格中恰有 ${info.rest.need} 颗雷。`,
+            `上一张卡已经说明${eToken}里至少有 ${info.d} 颗雷；` +
+              `${restClue}未翻开的邻格中恰有 ${info.rest.need} 颗雷，` +
+              `所以其余未翻开的邻格里不能再有雷，${targetToken}为空。`,
+          ],
+        };
+      },
+    });
+    card2.before = before.slice();
+    setWriter(info, card2, [1], ['remainder', 'count.fill'], conclusions);
+
+    const cards = [card1, card2];
+    if (!same(Array.from(card1.after), info.initial) ||
+        !same(Array.from(card2.after), info.expected) ||
+        card2.opts.letters.get(info.target.cell) !== 'A')
+      return null;
+    for (const card of cards) {
+      const plainText = stripHtml(card.title) + '\n' + stripHtml(card.text);
+      if (BANNED.test(plainText) || PLAIN_FORMULA.test(plainText) ||
+          /雷位|占去|上界/.test(plainText) ||
+          /[?？]\s*$/.test(stripHtml(card.title)))
+        return null;
+    }
+    const html = writer.html(proof, cards, options.assumedCells || []);
+    const text = writer.text(cards);
+    if (BANNED.test(text) || PLAIN_FORMULA.test(text) ||
+        /雷位|占去|上界/.test(stripHtml(text)) ||
+        BANNED.test(stripHtml(html)) || PLAIN_FORMULA.test(stripHtml(html)) ||
+        /雷位|占去|上界/.test(stripHtml(html)))
+      return null;
+    return { analysis: info, writer, cards, html, text };
+  }
+
   function analyze(proof, trace, options = {}) {
-    const info = analyzeRelay(proof, trace) || analyzeMineFill(proof, trace);
+    const info = analyzeRelay(proof, trace) || analyzeMineFill(proof, trace) ||
+      analyzeClueRemainderSafe(proof, trace);
     if (!info) return null;
     if (options && own(options, 'input') && options.input !== undefined)
       validateInputBinding(proof, options.input,
-        { allowRules: info.kind !== 'mine-fill' });
+        { allowRules: info.kind !== 'mine-fill' && info.kind !== 'clue-remainder-safe' });
     return info;
   }
 
@@ -967,7 +1225,9 @@
     if (!info) return null;
     return info.kind === 'mine-fill'
       ? renderMineFill(proof, info, options)
-      : renderRelay(proof, info, options);
+      : info.kind === 'clue-remainder-safe'
+        ? renderClueRemainderSafe(proof, info, options)
+        : renderRelay(proof, info, options);
   }
 
   return Object.freeze({

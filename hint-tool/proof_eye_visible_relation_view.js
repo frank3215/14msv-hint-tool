@@ -35,6 +35,10 @@
     Relation.OP_DIFFERENCE,
     Relation.OP_LENGTH_LOWER,
     Relation.OP_PREFIX_SAFE,
+    Relation.OP_UPPER,
+    Relation.OP_PREFIX_POSITIVE,
+    Relation.OP_UPPER_FROM_POSITIVE,
+    Relation.OP_LOWER_READING,
     EyePrefix.OP_PREFIX_SAFE,
     EyeExtreme.OP_END_MINE,
   ]);
@@ -258,6 +262,18 @@
     } else if (op === Relation.OP_PREFIX_SAFE) {
       checked = Relation.inspectLengthPrefix(ctx, snapshot, request);
       kind = 'prefix';
+    } else if (op === Relation.OP_UPPER) {
+      checked = Relation.inspectLengthUpper(ctx, snapshot, request);
+      kind = 'upper';
+    } else if (op === Relation.OP_PREFIX_POSITIVE) {
+      checked = Relation.inspectLengthPrefixPositive(ctx, snapshot, request);
+      kind = 'positive';
+    } else if (op === Relation.OP_UPPER_FROM_POSITIVE) {
+      checked = Relation.inspectLengthUpperFromPositive(ctx, snapshot, request);
+      kind = 'transfer';
+    } else if (op === Relation.OP_LOWER_READING) {
+      checked = Relation.inspectLengthLowerFromReading(ctx, snapshot, request);
+      kind = 'lower-reading';
     } else if (op === EyePrefix.OP_PREFIX_SAFE) {
       checked = EyePrefix.check(ctx, snapshot, request);
       kind = 'eye-prefix';
@@ -563,6 +579,284 @@
     return markCard(rendered, entry, [entry]);
   }
 
+  function readingUpperText(api, proof, analysis) {
+    const clue = analysis.clue;
+    const direction = analysis.direction;
+    const rays = Eye.rays(proof.N, clue.cell);
+    const total = clue.value - 1;
+    const zeros = [], seen = [];
+    for (let i = 0; i < 4; i++) {
+      if (i === direction) continue;
+      const low = analysis.lowerBounds[i];
+      if (low > 0) seen.push(`${DIRECTION[i]}方紧接数字的 ${low} 格已知为空`);
+      else if (rays[i].length === 0) zeros.push('向' + DIRECTION[i]);
+    }
+    let line = `${api.clue(clue.cell)}的读数是 ${clue.value}，包含线索格自己 1 格，所以四条射线上总共只能再看见 ${total} 格。`;
+    if (zeros.length) line += `${zeros.join('、')}没有格子；`;
+    if (seen.length) line += `${seen.join('；')}；`;
+    const otherLower = analysis.lowerBounds.reduce((sum, value, i) =>
+      i === direction ? sum : sum + value, 0);
+    const bound = analysis.maxValue ?? analysis.claimed.value;
+    if (otherLower > 0)
+      line += `其他方向已经至少看见 ${otherLower} 格，所以向${DIRECTION[direction]}最多只能看见 ${bound} 格。`;
+    else
+      line += `所以向${DIRECTION[direction]}最多只能看见 ${bound} 格。`;
+    return line;
+  }
+
+  function combinedUpperPositiveCard(proof, positiveInfo, upperInfos, options, writer) {
+    const analysis = positiveInfo.inspected.checks;
+    const upper = upperInfos[0]?.inspected?.checks || null;
+    const prefixOrder = analysis.ray.slice(0, analysis.maxValue + 1);
+    const nonSafeSet = new Set(analysis.nonSafe);
+    const rendered = writer.card({
+      number: options.number,
+      before: positiveInfo.inspected.before,
+      conclusions: [],
+      css: 'peye-visible-length-card',
+      reserved: [{ cells: analysis.prefixCells.slice(), color: 'blue' }],
+      describe: api => {
+        const names = prefixOrder.map(cell => nonSafeSet.has(cell) ? api.letter(cell) :
+          (proof.clues.some(item => item.cell === cell) ? api.clue(cell) : '已知空格'));
+        const nonSafeNames = prefixOrder.filter(cell => nonSafeSet.has(cell))
+          .map(cell => api.letter(cell));
+        const knownSafeNames = prefixOrder.filter(cell => !nonSafeSet.has(cell))
+          .map(cell => proof.clues.some(item => item.cell === cell) ? api.clue(cell) : '已知空格');
+        const region = api.group(analysis.prefixCells);
+        const clueName = api.clue(analysis.clue.cell);
+        const dirPhrase = '向' + DIRECTION[analysis.direction];
+        const title = nonSafeNames.length === 1 ? `${nonSafeNames[0]}是雷` :
+          `${nonSafeNames.join('、')} 中至少有一颗雷`;
+        const lines = ['[E] 数字格自己算 1 格；沿上、左、下、右只数遇到第一颗雷之前的连续空格。'];
+        if (upper) lines.push(readingUpperText(api, proof, {
+          ...upper, maxValue: analysis.maxValue,
+        }));
+        else lines.push(`${clueName}的读数是 ${analysis.clue.value}，包含线索格自己 1 格；${dirPhrase}最多只能看见 ${analysis.maxValue} 格。`);
+        let line = `${dirPhrase}这条射线最前面的 ${prefixOrder.length} 格是${region}（${names.join('、')}）；最多看见 ${analysis.maxValue} 格，说明视线不能越过这 ${prefixOrder.length} 格。`;
+        if (knownSafeNames.length)
+          line += `其中${knownSafeNames.join('、')}是已知安全格，不是雷，所以 ${nonSafeNames.join('、')} 中至少有一颗雷。`;
+        else line += `所以 ${nonSafeNames.join('、')} 中至少有一颗雷。`;
+        lines.push(line);
+        lines.push(`这条规律见${api.wiki('e-visible-length-prefix-positive', '最多看见的格数与前面的雷')}。`);
+        return { title, text: lines };
+      },
+    });
+    if (!same(rendered.after, positiveInfo.inspected.after))
+      fail('正格组图卡的盘面状态与重放不一致');
+    return markCard(rendered, positiveInfo.entry,
+      [positiveInfo.entry, ...upperInfos.map(item => item.entry)]);
+  }
+
+  function standaloneUpperCard(proof, entry, info, options, writer) {
+    const analysis = info.checks;
+    const rendered = writer.card({
+      number: options.number,
+      before: info.before,
+      conclusions: [],
+      css: 'peye-visible-length-card',
+      describe: api => {
+        const clueName = api.clue(analysis.clue.cell);
+        const lines = ['[E] 数字格自己算 1 格；沿上、左、下、右只数遇到第一颗雷之前的连续空格。',
+          readingUpperText(api, proof, analysis)];
+        lines.push(`这条规律见${api.wiki('e-visible-length-reading-bounds', '读数与其他方向的可见格数')}。`);
+        return {
+          title: `${clueName}向${DIRECTION[analysis.direction]}最多只能看见 ${analysis.claimed.value} 格`,
+          text: lines,
+        };
+      },
+    });
+    if (!same(rendered.after, info.after)) fail('单线索上界图卡的盘面状态与重放不一致');
+    return markCard(rendered, entry, [entry]);
+  }
+
+  function standalonePositiveCard(proof, entry, info, options, writer) {
+    const analysis = info.checks;
+    const rendered = writer.card({
+      number: options.number,
+      before: info.before,
+      conclusions: [],
+      css: 'peye-visible-length-card',
+      reserved: [{ cells: analysis.prefixCells.slice(), color: 'blue' }],
+      describe: api => {
+        const nonSafeSet = new Set(analysis.nonSafe);
+        const prefixOrder = analysis.ray.slice(0, analysis.maxValue + 1);
+        const names = prefixOrder.map(cell => nonSafeSet.has(cell) ? api.letter(cell) :
+          (proof.clues.some(item => item.cell === cell) ? api.clue(cell) : '已知空格'));
+        const nonSafeNames = prefixOrder.filter(cell => nonSafeSet.has(cell))
+          .map(cell => api.letter(cell));
+        const knownSafeNames = prefixOrder.filter(cell => !nonSafeSet.has(cell))
+          .map(cell => proof.clues.some(item => item.cell === cell) ? api.clue(cell) : '已知空格');
+        const region = api.group(analysis.prefixCells);
+        const dirPhrase = '向' + DIRECTION[analysis.direction];
+        const title = nonSafeNames.length === 1 ? `${nonSafeNames[0]}是雷` :
+          `${nonSafeNames.join('、')} 中至少有一颗雷`;
+        let line = `${dirPhrase}这条射线最前面的 ${prefixOrder.length} 格是${region}（${names.join('、')}）；最多看见 ${analysis.maxValue} 格，说明视线不能越过这 ${prefixOrder.length} 格。`;
+        if (knownSafeNames.length)
+          line += `其中${knownSafeNames.join('、')}是已知安全格，不是雷，所以 ${nonSafeNames.join('、')} 中至少有一颗雷。`;
+        else line += `所以 ${nonSafeNames.join('、')} 中至少有一颗雷。`;
+        return { title, text: [line,
+          `这条规律见${api.wiki('e-visible-length-prefix-positive', '最多看见的格数与前面的雷')}。`] };
+      },
+    });
+    if (!same(rendered.after, info.after)) fail('前缀正格组图卡的盘面状态与重放不一致');
+    return markCard(rendered, entry, [entry]);
+  }
+
+  function transferCard(proof, entry, info, options, writer) {
+    const analysis = info.checks;
+    const rendered = writer.card({
+      number: options.number,
+      before: info.before,
+      conclusions: [],
+      css: 'peye-visible-length-card',
+      reserved: [{ cells: analysis.count.cells.slice(), color: 'blue' }],
+      describe: api => {
+        const clueName = api.clue(analysis.clue.cell);
+        const dirPhrase = '向' + DIRECTION[analysis.direction];
+        const nonSafeSet = new Set(analysis.nonSafe);
+        const countNames = analysis.count.cells.map(cell => nonSafeSet.has(cell) ? api.letter(cell) :
+          (proof.clues.some(item => item.cell === cell) ? api.clue(cell) : '已知空格'));
+        const knownSafeNames = analysis.count.cells.filter(cell => !nonSafeSet.has(cell))
+          .map(cell => proof.clues.some(item => item.cell === cell) ? api.clue(cell) : '已知空格');
+        const nonSafeNames = analysis.nonSafe.slice().sort((a, b) => a - b)
+          .map(cell => api.letter(cell));
+        const region = api.group(analysis.count.cells);
+        const prefixOrder = analysis.ray.slice(0, analysis.s);
+        const prefixNames = prefixOrder.map(cell => nonSafeSet.has(cell) ? api.letter(cell) :
+          (proof.clues.some(item => item.cell === cell) ? api.clue(cell) : '已知空格'));
+        const lines = [];
+        if (knownSafeNames.length)
+          lines.push(`前面已经说明${region}（${countNames.join('、')}）中至少有一颗雷；其中${knownSafeNames.join('、')}是已知安全格，不是雷，所以 ${nonSafeNames.join('、')} 中至少有一颗雷。`);
+        else lines.push(`前面已经说明${region}（${nonSafeNames.join('、')}）中至少有一颗雷。`);
+        if (analysis.s === 1) {
+          const first = prefixNames[0];
+          lines.push(`${clueName}${dirPhrase}这条射线紧接的第一格是 ${first}；${first}是雷，视线停在它之前，看不见格子。因此${clueName}${dirPhrase}的可见长度最多是 0 格。`);
+        } else {
+          lines.push(`${clueName}${dirPhrase}这条射线最前面的 ${analysis.s} 格是 ${prefixNames.join('、')}；视线遇到第一颗雷就停下，所以最多只能看见靠前的 ${analysis.claimed.value} 格，后面的格都看不见。因此${clueName}${dirPhrase}的可见长度最多是 ${analysis.claimed.value} 格。`);
+        }
+        lines.push(`这条规律见${api.wiki('e-visible-length-prefix-positive', '最多看见的格数与前面的雷')}。`);
+        return {
+          title: `${clueName}${dirPhrase}最多只能看见 ${analysis.claimed.value} 格`,
+          text: lines,
+        };
+      },
+    });
+    if (!same(rendered.after, info.after)) fail('正格组转上界图卡的盘面状态与重放不一致');
+    return markCard(rendered, entry, [entry]);
+  }
+
+  function lowerReadingBoundParts(api, analysis) {
+    const parts = [];
+    for (let i = 0; i < 4; i++) {
+      if (i === analysis.direction) continue;
+      const upper = analysis.upperBounds[i];
+      const board = analysis.boardBounds[i];
+      const premiseUpper = analysis.premiseUpper[i];
+      const dirName = DIRECTION[i];
+      if (premiseUpper !== null && premiseUpper <= board.upper) {
+        parts.push(`${dirName}方最多看见 ${upper} 格（前面已经推出）`);
+      } else if (board.stop !== null) {
+        parts.push(board.upper === 0
+          ? `${dirName}方紧接数字就是已知雷，最多看见 0 格`
+          : `${dirName}方到已知雷之前只有 ${board.upper} 格，最多看见 ${board.upper} 格`);
+      } else if (board.upper === 0) {
+        parts.push(`${dirName}方没有格子，看不见`);
+      } else {
+        parts.push(`${dirName}方到盘边只有 ${board.upper} 格，最多看见 ${board.upper} 格`);
+      }
+    }
+    return parts;
+  }
+
+  function lowerReadingLines(api, proof, analysis, stateBefore) {
+    const clueName = api.clue(analysis.clue.cell);
+    const direction = analysis.direction;
+    const dirName = DIRECTION[direction];
+    const dirPhrase = '向' + dirName;
+    const minValue = analysis.claimed.value;
+    const rayCells = analysis.ray;
+    const prefixOrder = rayCells.slice(0, minValue);
+    const prefixNames = prefixOrder.map(cell => api.letter(cell));
+    const knownSafeNames = prefixOrder.filter(cell => stateBefore[cell] === 0)
+      .map(cell => api.letter(cell));
+    const lines = ['[E] 数字格自己算 1 格；沿上、左、下、右只数遇到第一颗雷之前的连续空格。'];
+    lines.push(`${clueName}的读数是 ${analysis.clue.value}，包含线索格自己 1 格，所以四条射线上一共看见 ${analysis.clue.value - 1} 格。`);
+    const parts = lowerReadingBoundParts(api, analysis);
+    const sumOther = analysis.upperBounds.reduce((sum, value, i) =>
+      i === direction ? sum : sum + value, 0);
+    lines.push(`${parts.join('；')}。这三条射线最多占 ${sumOther} 格，剩下的至少 ${minValue} 格只能落在${dirName}射线上，所以${clueName}${dirPhrase}至少看见 ${minValue} 格。`);
+    const region = api.group(rayCells);
+    let prefixLine = `${clueName}${dirPhrase}的${region}射线从近到远最前面 ${prefixOrder.length} 格是 ${prefixNames.join('、')}`;
+    if (knownSafeNames.length) prefixLine += `（其中 ${knownSafeNames.join('、')} 是原盘已知空格）`;
+    if (rayCells.length > prefixOrder.length) prefixLine += `，再往后才是第 ${prefixOrder.length + 1} 格`;
+    prefixLine += `；${clueName}${dirPhrase}至少看见 ${minValue} 格，所以最前面的 ${prefixNames.join('、')} 这${prefixOrder.length === 1 ? '一格' : '几格'}都必须位于第一颗雷之前，因而都是空。`;
+    if (prefixOrder.includes(proof.target.cell))
+      prefixLine += `目标 ${api.letter(proof.target.cell)} 就在这${prefixOrder.length === 1 ? '一格' : '几格'}中，所以 ${api.letter(proof.target.cell)} 为空。`;
+    lines.push(prefixLine);
+    lines.push(`这条规律见${api.wiki('e-visible-length-reading-bounds', '读数与其他方向的可见格数')}。`);
+    return lines;
+  }
+
+  function combinedLowerReadingCard(proof, prefixInfo, lowerInfos, options, writer) {
+    const conclusions = prefixInfo.entry.step.claims.map(claim => ({ ...claim.prop.body }));
+    const targetCells = conclusions.map(item => item.cell).sort((a, b) => a - b);
+    const reserved = lowerInfos.map((item, index) => ({
+      cells: item.inspected.checks.ray.slice(),
+      color: ['orange', 'violet', 'gold', 'mint'][index] || 'orange',
+    }));
+    const rendered = writer.card({
+      number: options.number,
+      before: prefixInfo.inspected.before,
+      conclusions,
+      css: 'peye-visible-length-card',
+      reserved,
+      describe: api => {
+        for (const item of lowerInfos) {
+          const analysis = item.inspected.checks;
+          for (const cell of analysis.ray.slice(0, analysis.claimed.value)) api.letter(cell);
+        }
+        const lines = [];
+        for (let index = 0; index < lowerInfos.length; index++) {
+          const item = lowerInfos[index];
+          const built = lowerReadingLines(api, proof, item.inspected.checks, item.inspected.before);
+          lines.push(...(index === 0 ? built : built.slice(1)));
+        }
+        const targetName = targetCells.includes(proof.target.cell)
+          ? api.letter(proof.target.cell)
+          : (targetCells.length === 1 ? api.letter(targetCells[0]) : api.group(targetCells));
+        const title = targetCells.includes(proof.target.cell)
+          ? `${targetName}为空`
+          : (targetCells.length === 1 ? `${targetName}为空` : `${targetName}全为空`);
+        return { title, text: lines };
+      },
+    });
+    if (!same(rendered.after, prefixInfo.inspected.after))
+      fail('读数下界与安全前缀图卡的盘面状态与重放不一致');
+    return markCard(rendered, prefixInfo.entry,
+      [...lowerInfos.map(item => item.entry), prefixInfo.entry]);
+  }
+
+  function standaloneLowerReadingCard(proof, entry, info, options, writer) {
+    const analysis = info.checks;
+    const rendered = writer.card({
+      number: options.number,
+      before: info.before,
+      conclusions: [],
+      css: 'peye-visible-length-card',
+      reserved: [{ cells: analysis.ray.slice(), color: 'orange' }],
+      describe: api => {
+        for (const cell of analysis.ray.slice(0, analysis.claimed.value)) api.letter(cell);
+        const lines = lowerReadingLines(api, proof, analysis, info.before);
+        return {
+          title: `${api.clue(analysis.clue.cell)}向${DIRECTION[analysis.direction]}至少看见 ${analysis.claimed.value} 格`,
+          text: lines,
+        };
+      },
+    });
+    if (!same(rendered.after, info.after)) fail('单线索下界图卡的盘面状态与重放不一致');
+    return markCard(rendered, entry, [entry]);
+  }
+
   function render(proof, traceOrEntries, options = {}) {
     const { entries } = completeChain(proof, traceOrEntries);
     const writer = options.writer || View.createProofWriter(proof);
@@ -579,9 +873,21 @@
     }
     const consumedLength = new Set();
     for (const item of prepared) {
-      if (item.inspected.kind !== 'length') continue;
+      if (item.inspected.kind !== 'length' && item.inspected.kind !== 'lower-reading') continue;
       if ((item.entry.facts || []).some(ref =>
         prefixRefs.has(refKey(ref)))) consumedLength.add(item);
+    }
+    const positiveRefs = new Set();
+    for (const item of prepared) {
+      if (item.inspected.kind !== 'positive') continue;
+      for (const premise of item.entry.premises || [])
+        if (premise?.ref) positiveRefs.add(refKey(premise.ref));
+    }
+    const consumedUpper = new Set();
+    for (const item of prepared) {
+      if (item.inspected.kind !== 'upper') continue;
+      if ((item.entry.facts || []).some(ref =>
+        positiveRefs.has(refKey(ref)))) consumedUpper.add(item);
     }
     const items = [], cards = [];
     const shownEntries = new Set();
@@ -598,13 +904,70 @@
         number++;
         continue;
       }
+      if (inspected.kind === 'upper') {
+        if (consumedUpper.has(item)) continue;
+        const card = standaloneUpperCard(
+          proof, entry, inspected, { ...options, number }, writer);
+        items.push({ kind: 'upper', entries: [entry], card });
+        cards.push(card);
+        shownEntries.add(entry);
+        number++;
+        continue;
+      }
+      if (inspected.kind === 'positive') {
+        const refs = new Set((entry.premises || []).map(premise => refKey(premise.ref)));
+        const uppers = prepared.filter(other =>
+          other.inspected.kind === 'upper' &&
+          (other.entry.facts || []).some(ref => refs.has(refKey(ref))));
+        const card = combinedUpperPositiveCard(
+          proof, item, uppers, { ...options, number }, writer);
+        items.push({ kind: 'upper-positive',
+          entries: [entry, ...uppers.map(x => x.entry)], card });
+        cards.push(card);
+        for (const upper of uppers) shownEntries.add(upper.entry);
+        shownEntries.add(entry);
+        number++;
+        continue;
+      }
+      if (inspected.kind === 'transfer') {
+        const card = transferCard(proof, entry, inspected, { ...options, number }, writer);
+        items.push({ kind: 'transfer', entries: [entry], card });
+        cards.push(card);
+        shownEntries.add(entry);
+        number++;
+        continue;
+      }
+      if (inspected.kind === 'lower-reading') {
+        if (consumedLength.has(item)) continue;
+        const card = standaloneLowerReadingCard(
+          proof, entry, inspected, { ...options, number }, writer);
+        items.push({ kind: 'lower-reading', entries: [entry], card });
+        cards.push(card);
+        shownEntries.add(entry);
+        number++;
+        continue;
+      }
       if (inspected.kind === 'prefix') {
         const refs = (entry.premises || []).map(premise => refKey(premise.ref));
         const lengths = prepared.filter(other =>
           other.inspected.kind === 'length' &&
           (other.entry.facts || []).some(ref => refs.includes(refKey(ref))));
-        if (!lengths.length) fail('前缀步骤缺少对应的先前长度事实');
+        const lowerings = prepared.filter(other =>
+          other.inspected.kind === 'lower-reading' &&
+          (other.entry.facts || []).some(ref => refs.includes(refKey(ref))));
+        if (!lengths.length && !lowerings.length) fail('前缀步骤缺少对应的先前长度事实');
         prefixRefs.add(entry.index ?? number);
+        if (lowerings.length) {
+          const card = combinedLowerReadingCard(
+            proof, { entry, inspected }, lowerings, { ...options, number }, writer);
+          items.push({ kind: 'lower-reading-prefix',
+            entries: [entry, ...lowerings.map(x => x.entry)], card });
+          cards.push(card);
+          for (const lower of lowerings) shownEntries.add(lower.entry);
+          shownEntries.add(entry);
+          number++;
+          continue;
+        }
         const card = combinedLengthCard(
           proof, { entry, inspected }, lengths, { ...options, number }, writer);
         items.push({ kind: 'length-prefix', entries: [entry, ...lengths.map(x => x.entry)], card });

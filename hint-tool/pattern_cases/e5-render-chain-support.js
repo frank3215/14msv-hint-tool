@@ -463,6 +463,12 @@ function strictChecks() {
   return { totalSteps: trace.steps.length, checked: true };
 }
 
+function proofWithoutStats(proof) {
+  const copy = structuredClone(proof);
+  delete copy.stats;
+  return copy;
+}
+
 function compareFrozen() {
   if (!fs.existsSync(ERROR_DATA) || !fs.existsSync(FROZEN_RESULTS)) return null;
   const errorData = JSON.parse(fs.readFileSync(ERROR_DATA, 'utf8'));
@@ -484,8 +490,9 @@ function compareFrozen() {
     const record = frozen.get(item.id);
     assert.equal(stable(record.input), stable(item.input), item.id + ' 冻结输入');
     const current = Prover.proveHint(structuredClone(item.input));
-    assert.equal(stable(current.proof), stable(record.result.proof),
-      item.id + ' 无 options 重算证书必须与冻结完整证书一致');
+    assert.equal(stable(proofWithoutStats(current.proof)),
+      stable(proofWithoutStats(record.result.proof)),
+      item.id + ' 无 options 重算证书（搜索统计除外）必须与冻结完整证书一致');
     assert.equal(stable(current.proof.root.steps.map(step => step.op)),
       stable(item.ops), item.id + ' 冻结步骤链');
   }

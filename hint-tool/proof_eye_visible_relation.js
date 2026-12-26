@@ -33,6 +33,12 @@
   const OP_DIFFERENCE = 'eye.visible-difference';
   const OP_LENGTH_LOWER = 'eye.visible-length-lower';
   const OP_PREFIX_SAFE = 'bool.eye-visible-length-prefix-safe';
+  const OP_UPPER = 'eye.visible-length-upper';
+  const OP_PREFIX_POSITIVE = 'eye.visible-length-prefix-positive';
+  const OP_UPPER_FROM_POSITIVE = 'eye.visible-length-upper-from-positive';
+  const OP_LOWER_READING = 'eye.visible-length-lower-from-reading';
+  const COUNT_THEORY = 'count';
+  const COUNT_SIDES = new Set(['min', 'max', 'exact']);
   const CLUE_WORK = 512;
 
   const UNK = -1;
@@ -47,6 +53,62 @@
     return '{' + Object.keys(value).sort().map(key =>
       JSON.stringify(key) + ':' + stable(value[key])).join(',') + '}';
   };
+
+  function normalizeCountBody(raw, state) {
+    if (!fields(raw, ['cells', 'side', 'value']) || !Array.isArray(raw.cells) ||
+        !raw.cells.length || raw.cells.length > state.st.length ||
+        !COUNT_SIDES.has(raw.side) || !Number.isSafeInteger(raw.value) ||
+        raw.value < 0 || raw.value > raw.cells.length) return null;
+    for (let i = 0; i < raw.cells.length; i++) {
+      const cell = raw.cells[i];
+      if (!Number.isSafeInteger(cell) || cell < 0 || cell >= state.st.length ||
+          (i && raw.cells[i - 1] >= cell)) return null;
+    }
+    return { cells: raw.cells.slice(), side: raw.side, value: raw.value };
+  }
+
+  function lengthBodyOfPremise(premise) {
+    if (!premise || typeof premise !== 'object') return null;
+    const prop = premise.prop;
+    if (prop?.theory === THEORY_LENGTH) return prop.body;
+    const fact = premise.fact;
+    if (fact?.theory === THEORY_LENGTH) return fact.body;
+    return null;
+  }
+
+  function countBodyOfPremise(premise) {
+    if (!premise || typeof premise !== 'object') return null;
+    const prop = premise.prop;
+    if (prop?.theory === COUNT_THEORY) return prop.body;
+    if (prop?.theory) return null;
+    const fact = premise.fact;
+    if (fact && fields(fact, ['cells', 'side', 'value'])) return fact;
+    return null;
+  }
+
+  function normalizedPremiseLengths(premises, ctx, state, clue, allowedSides) {
+    const out = [];
+    for (const premise of premises || []) {
+      const raw = lengthBodyOfPremise(premise);
+      if (!raw) return null;
+      const normalized = normalizeLengthBody(raw, state, ctx);
+      if (!normalized || stable(normalized) !== stable(raw)) return null;
+      if (stable(normalized.ray.clue) !== stable(clue)) return null;
+      if (!allowedSides.includes(normalized.side)) return null;
+      out.push(normalized);
+    }
+    return out;
+  }
+
+  function normalizedCountPremise(premise, state) {
+    const raw = countBodyOfPremise(premise);
+    if (!raw) return null;
+    const normalized = normalizeCountBody(raw, state);
+    if (!normalized || stable(normalized) !== stable(raw)) return null;
+    if (premise.fact && fields(premise.fact, ['cells', 'side', 'value']) &&
+        stable(normalized) !== stable(premise.fact)) return null;
+    return normalized;
+  }
 
   function validContext(ctx, state) {
     return ctx?.e === true && Number.isSafeInteger(ctx.N) && ctx.N > 0 &&
@@ -635,6 +697,275 @@
     return { reads: prefixReads(state, info), analysis: info };
   }
 
+  function readingBounds(ctx, state, clue, bodies) {
+    return Eye.rays(ctx.N, clue.cell).map((cells, direction) => {
+      const board = boardRayBounds(state, cells);
+      let lower = board.lower, upper = board.upper;
+      for (const body of bodies || []) {
+        if (body.ray.direction !== direction) continue;
+        if (body.side === 'min' || body.side === 'exact') lower = Math.max(lower, body.value);
+        if (body.side === 'max' || body.side === 'exact') upper = Math.min(upper, body.value);
+      }
+      return { direction, cells, board, lower, upper };
+    });
+  }
+
+  function effectiveBoundsFor(ctx, state, clue, direction, bodies) {
+    const cells = Eye.rays(ctx.N, clue.cell)[direction];
+    const board = boardRayBounds(state, cells);
+    let lower = board.lower, upper = board.upper;
+    for (const body of bodies || []) {
+      if (body.ray.direction !== direction) continue;
+      if (body.side === 'min' || body.side === 'exact') lower = Math.max(lower, body.value);
+      if (body.side === 'max' || body.side === 'exact') upper = Math.min(upper, body.value);
+    }
+    return { cells, board, lower, upper };
+  }
+
+  function publishedLengthBodies(state, ctx, clue, sides) {
+    const out = [];
+    for (const fact of state.facts || []) {
+      if (fact.kind !== 'prop' || fact.content?.theory !== THEORY_LENGTH) continue;
+      const normalized = normalizeLengthBody(fact.content.body, state, ctx);
+      if (!normalized || stable(normalized) !== stable(fact.content.body)) continue;
+      if (stable(normalized.ray.clue) !== stable(clue)) continue;
+      if (!sides.includes(normalized.side)) continue;
+      out.push({ fact, body: normalized });
+    }
+    return out;
+  }
+
+  function canonicalCountFact(state, fact) {
+    if (fact.kind === 'prop' && fact.content?.theory === COUNT_THEORY) {
+      const normalized = normalizeCountBody(fact.content.body, state);
+      return normalized && stable(normalized) === stable(fact.content.body) ? normalized : null;
+    }
+    if (fact.kind === 'bound' && fact.content &&
+        fields(fact.content, ['cells', 'side', 'value'])) {
+      const normalized = normalizeCountBody(fact.content, state);
+      return normalized && stable(normalized) === stable(fact.content) ? normalized : null;
+    }
+    return null;
+  }
+
+  function hasCountFact(state, body) {
+    for (const fact of state.facts || []) {
+      const existing = canonicalCountFact(state, fact);
+      if (existing && stable(existing) === stable(body)) return true;
+    }
+    return false;
+  }
+
+  function upperReads(state, clue, bounds) {
+    const out = [{ cell: clue.cell, val: state.st[clue.cell], kind: 'clue-reading', reading: clue.value }];
+    for (const item of bounds) {
+      for (let i = 0; i < item.board.lower; i++) {
+        const cell = item.cells[i];
+        out.push({ cell, val: state.st[cell], kind: 'reading-known-prefix', rayDirection: item.direction });
+      }
+    }
+    return finishReads(out);
+  }
+
+  function lowerReadingReads(state, clue, bounds) {
+    const out = [{ cell: clue.cell, val: state.st[clue.cell], kind: 'clue-reading', reading: clue.value }];
+    for (const item of bounds) {
+      for (let i = 0; i < item.board.lower; i++) {
+        const cell = item.cells[i];
+        out.push({ cell, val: state.st[cell], kind: 'reading-known-prefix', rayDirection: item.direction });
+      }
+      for (let i = 0; i < item.board.upper; i++) {
+        const cell = item.cells[i];
+        out.push({ cell, val: state.st[cell], kind: 'reading-window', rayDirection: item.direction });
+      }
+      if (item.board.stop !== null) {
+        const cell = item.board.stop;
+        out.push({ cell, val: state.st[cell], kind: 'reading-stop', rayDirection: item.direction });
+      }
+    }
+    return finishReads(out);
+  }
+
+  function inspectLengthUpper(ctx, state, request) {
+    const { step, claims, premises } = request || {};
+    if (!validContext(ctx, state) || !singleClaimStep(step, claims, [OP_UPPER]) ||
+        !Array.isArray(premises) || premises.length !== step.premises.length ||
+        !fields(step.args, ['clue', 'direction']) ||
+        !Number.isSafeInteger(step.args.direction) ||
+        step.args.direction < 0 || step.args.direction > 3) return null;
+    const clue = normalizeClue(step.args.clue, ctx, state);
+    if (!clue) return null;
+    const body = propClaim(claims[0], THEORY_LENGTH);
+    const rawBody = propClaim(step.claims[0], THEORY_LENGTH);
+    const normalized = body && normalizeLengthBody(body, state, ctx);
+    const normalizedRaw = rawBody && normalizeLengthBody(rawBody, state, ctx);
+    if (!body || !normalized || !normalizedRaw ||
+        stable(body) !== stable(normalized) ||
+        stable(rawBody) !== stable(normalizedRaw) ||
+        stable(normalizedRaw) !== stable(normalized) ||
+        normalized.side !== 'max' ||
+        stable(normalized.ray.clue) !== stable(clue) ||
+        normalized.ray.direction !== step.args.direction ||
+        !validIdPair(step.claims[0], claims[0])) return null;
+    const premiseBodies = normalizedPremiseLengths(premises, ctx, state, clue, ['min', 'exact']);
+    if (!premiseBodies) return null;
+    const bounds = readingBounds(ctx, state, clue, premiseBodies);
+    const sumLower = bounds.reduce((sum, item) => sum + item.lower, 0);
+    if (clue.value - 1 < sumLower) return null;
+    const direction = step.args.direction;
+    const rawUpper = (clue.value - 1) -
+      bounds.reduce((sum, item) => item.direction === direction ? sum : sum + item.lower, 0);
+    if (rawUpper < 0 || rawUpper < bounds[direction].lower) return null;
+    if (rawUpper > bounds[direction].cells.length ||
+        normalized.value < rawUpper || normalized.value > bounds[direction].cells.length) return null;
+    return {
+      reads: upperReads(state, clue, bounds),
+      analysis: { clue, direction, ray: bounds[direction].cells,
+        lowerBounds: bounds.map(item => item.lower), rawUpper, claimed: normalized,
+        premiseBodies },
+    };
+  }
+
+  function inspectLengthPrefixPositive(ctx, state, request) {
+    const { step, claims, premises } = request || {};
+    if (!validContext(ctx, state) || !singleClaimStep(step, claims, [OP_PREFIX_POSITIVE]) ||
+        !Array.isArray(premises) || premises.length !== 1 || step.premises.length !== 1 ||
+        !fields(step.args, ['clue', 'direction']) ||
+        !Number.isSafeInteger(step.args.direction) ||
+        step.args.direction < 0 || step.args.direction > 3) return null;
+    const clue = normalizeClue(step.args.clue, ctx, state);
+    if (!clue) return null;
+    const body = propClaim(claims[0], COUNT_THEORY);
+    const rawBody = propClaim(step.claims[0], COUNT_THEORY);
+    const normalized = body && normalizeCountBody(body, state);
+    const normalizedRaw = rawBody && normalizeCountBody(rawBody, state);
+    if (!body || !normalized || !normalizedRaw ||
+        stable(body) !== stable(normalized) ||
+        stable(rawBody) !== stable(normalizedRaw) ||
+        stable(normalizedRaw) !== stable(normalized) ||
+        normalized.side !== 'min' || normalized.value !== 1 ||
+        !validIdPair(step.claims[0], claims[0])) return null;
+    const premiseRaw = lengthBodyOfPremise(premises[0]);
+    const premise = premiseRaw && normalizeLengthBody(premiseRaw, state, ctx);
+    if (!premise || stable(premise) !== stable(premiseRaw) ||
+        premise.side !== 'max' ||
+        stable(premise.ray.clue) !== stable(clue) ||
+        premise.ray.direction !== step.args.direction) return null;
+    const ray = Eye.rays(ctx.N, clue.cell)[step.args.direction];
+    const m = premise.value;
+    if (m < 0 || m + 1 > ray.length) return null;
+    const expected = ray.slice(0, m + 1).sort((a, b) => a - b);
+    if (stable(normalized.cells) !== stable(expected)) return null;
+    if (!expected.some(cell => state.st[cell] !== 0)) return null;
+    const nonSafe = expected.filter(cell => state.st[cell] !== 0);
+    const reads = finishReads([
+      { cell: clue.cell, val: state.st[clue.cell], kind: 'clue-reading', reading: clue.value },
+      ...expected.map(cell => ({ cell, val: state.st[cell], kind: 'positive-prefix',
+        rayDirection: step.args.direction })),
+    ]);
+    return {
+      reads,
+      analysis: { clue, direction: step.args.direction, ray, maxValue: m,
+        prefixCells: expected, nonSafe, claimed: normalized, premise },
+    };
+  }
+
+  function inspectLengthUpperFromPositive(ctx, state, request) {
+    const { step, claims, premises } = request || {};
+    if (!validContext(ctx, state) || !singleClaimStep(step, claims, [OP_UPPER_FROM_POSITIVE]) ||
+        !Array.isArray(premises) || premises.length !== 1 || step.premises.length !== 1 ||
+        !fields(step.args, ['clue', 'direction']) ||
+        !Number.isSafeInteger(step.args.direction) ||
+        step.args.direction < 0 || step.args.direction > 3) return null;
+    const clue = normalizeClue(step.args.clue, ctx, state);
+    if (!clue) return null;
+    const body = propClaim(claims[0], THEORY_LENGTH);
+    const rawBody = propClaim(step.claims[0], THEORY_LENGTH);
+    const normalized = body && normalizeLengthBody(body, state, ctx);
+    const normalizedRaw = rawBody && normalizeLengthBody(rawBody, state, ctx);
+    if (!body || !normalized || !normalizedRaw ||
+        stable(body) !== stable(normalized) ||
+        stable(rawBody) !== stable(normalizedRaw) ||
+        stable(normalizedRaw) !== stable(normalized) ||
+        normalized.side !== 'max' ||
+        stable(normalized.ray.clue) !== stable(clue) ||
+        normalized.ray.direction !== step.args.direction ||
+        !validIdPair(step.claims[0], claims[0])) return null;
+    const count = normalizedCountPremise(premises[0], state);
+    if (!count || !['min', 'exact'].includes(count.side) || count.value < 1) return null;
+    const knownMines = count.cells.filter(cell => state.st[cell] === 1).length;
+    const nonSafe = count.cells.filter(cell => state.st[cell] !== 0);
+    if (!nonSafe.length) return null;
+    if (count.side === 'min' && count.value > nonSafe.length) return null;
+    if (count.side === 'exact' &&
+        (count.value < knownMines || count.value > nonSafe.length)) return null;
+    const ray = Eye.rays(ctx.N, clue.cell)[step.args.direction];
+    const positions = nonSafe.map(cell => ray.indexOf(cell));
+    if (positions.some(index => index < 0)) return null;
+    const s = Math.max(...positions) + 1;
+    if (s < 1 || s > ray.length || normalized.value !== s - 1) return null;
+    const reads = finishReads([
+      { cell: clue.cell, val: state.st[clue.cell], kind: 'clue-reading', reading: clue.value },
+      ...count.cells.map(cell => ({ cell, val: state.st[cell], kind: 'positive-group' })),
+      ...ray.slice(0, s).map((cell, index) => ({ cell, val: state.st[cell],
+        kind: 'transfer-prefix', rayDirection: step.args.direction, prefixIndex: index + 1 })),
+    ]);
+    return {
+      reads,
+      analysis: { clue, direction: step.args.direction, ray, count, nonSafe, s,
+        claimed: normalized },
+    };
+  }
+
+  function inspectLengthLowerFromReading(ctx, state, request) {
+    const { step, claims, premises } = request || {};
+    if (!validContext(ctx, state) || !singleClaimStep(step, claims, [OP_LOWER_READING]) ||
+        !Array.isArray(premises) || premises.length !== step.premises.length ||
+        !fields(step.args, ['clue', 'direction']) ||
+        !Number.isSafeInteger(step.args.direction) ||
+        step.args.direction < 0 || step.args.direction > 3) return null;
+    const clue = normalizeClue(step.args.clue, ctx, state);
+    if (!clue) return null;
+    const body = propClaim(claims[0], THEORY_LENGTH);
+    const rawBody = propClaim(step.claims[0], THEORY_LENGTH);
+    const normalized = body && normalizeLengthBody(body, state, ctx);
+    const normalizedRaw = rawBody && normalizeLengthBody(rawBody, state, ctx);
+    if (!body || !normalized || !normalizedRaw ||
+        stable(body) !== stable(normalized) ||
+        stable(rawBody) !== stable(normalizedRaw) ||
+        stable(normalizedRaw) !== stable(normalized) ||
+        normalized.side !== 'min' || normalized.value <= 0 ||
+        stable(normalized.ray.clue) !== stable(clue) ||
+        normalized.ray.direction !== step.args.direction ||
+        !validIdPair(step.claims[0], claims[0])) return null;
+    const premiseBodies = normalizedPremiseLengths(premises, ctx, state, clue, ['max', 'exact']);
+    if (!premiseBodies) return null;
+    const bounds = readingBounds(ctx, state, clue, premiseBodies);
+    if (bounds.some(item => item.lower > item.upper)) return null;
+    const direction = step.args.direction;
+    const rawLower = (clue.value - 1) -
+      bounds.reduce((sum, item) => item.direction === direction ? sum : sum + item.upper, 0);
+    if (rawLower > bounds[direction].upper) return null;
+    if (normalized.value > rawLower || normalized.value > bounds[direction].cells.length) return null;
+    return {
+      reads: lowerReadingReads(state, clue, bounds),
+      analysis: { clue, direction, ray: bounds[direction].cells,
+        upperBounds: bounds.map(item => item.upper),
+        boardBounds: bounds.map(item => ({ lower: item.board.lower,
+          upper: item.board.upper, stop: item.board.stop })),
+        premiseUpper: bounds.map(item => {
+          let value = null;
+          for (const premise of premiseBodies) {
+            if (premise.ray.direction !== item.direction) continue;
+            if (premise.side !== 'max' && premise.side !== 'exact') continue;
+            value = value === null ? premise.value : Math.min(value, premise.value);
+          }
+          return value;
+        }),
+        rawLower, claimed: normalized, premiseBodies },
+    };
+  }
+
   function nextPropId(state) {
     let max = 0;
     for (const fact of state.facts || [])
@@ -766,6 +1097,138 @@
     }
   }
 
+  function* generateLengthUpper(ctx, state) {
+    if (!validContext(ctx, state) || !Array.isArray(state.facts)) return;
+    const clues = sortClues(ctx, state);
+    const id = nextPropId(state);
+    let work = CLUE_WORK;
+    for (const clue of clues) {
+      const allFacts = publishedLengthBodies(state, ctx, clue, ['min', 'exact', 'max']);
+      const minFacts = allFacts.filter(item => item.body.side === 'min' || item.body.side === 'exact');
+      const bounds = readingBounds(ctx, state, clue, minFacts.map(item => item.body));
+      const sumLower = bounds.reduce((sum, item) => sum + item.lower, 0);
+      if (clue.value - 1 < sumLower) continue;
+      for (let direction = 0; direction < 4; direction++) {
+        if (work-- <= 0) return;
+        const rawUpper = (clue.value - 1) -
+          bounds.reduce((sum, item) => item.direction === direction ? sum : sum + item.lower, 0);
+        const current = effectiveBoundsFor(ctx, state, clue, direction, allFacts.map(item => item.body));
+        const length = Eye.rays(ctx.N, clue.cell)[direction].length;
+        if (rawUpper < 0 || rawUpper < bounds[direction].lower || rawUpper > length) continue;
+        if (rawUpper >= current.upper) continue;
+        yield {
+          kind: 'operator', op: OP_UPPER,
+          args: { clue: { cell: clue.cell, value: clue.value }, direction },
+          premises: minFacts.map(item => factRef(item.fact)),
+          claims: [{ id, prop: lengthProp({ ray: {
+            clue: { cell: clue.cell, value: clue.value }, direction,
+          }, side: 'max', value: rawUpper }) }],
+          children: [],
+        };
+      }
+    }
+  }
+
+  function* generateLengthPrefixPositive(ctx, state) {
+    if (!validContext(ctx, state) || !Array.isArray(state.facts)) return;
+    const id = nextPropId(state);
+    let work = CLUE_WORK;
+    for (const fact of state.facts) {
+      if (work-- <= 0) return;
+      if (fact.kind !== 'prop' || fact.content?.theory !== THEORY_LENGTH) continue;
+      const body = normalizeLengthBody(fact.content.body, state, ctx);
+      if (!body || stable(body) !== stable(fact.content.body) || body.side !== 'max') continue;
+      const ray = Eye.rays(ctx.N, body.ray.clue.cell)[body.ray.direction];
+      const m = body.value;
+      if (m < 0 || m + 1 > ray.length) continue;
+      const cells = ray.slice(0, m + 1).sort((a, b) => a - b);
+      if (!cells.some(cell => state.st[cell] !== 0)) continue;
+      const countBody = { cells, side: 'min', value: 1 };
+      if (hasCountFact(state, countBody)) continue;
+      yield {
+        kind: 'operator', op: OP_PREFIX_POSITIVE,
+        args: { clue: body.ray.clue, direction: body.ray.direction },
+        premises: [factRef(fact)],
+        claims: [{ id, prop: { theory: COUNT_THEORY, body: countBody } }],
+        children: [],
+      };
+    }
+  }
+
+  function* generateLengthUpperFromPositive(ctx, state) {
+    if (!validContext(ctx, state) || !Array.isArray(state.facts)) return;
+    const clues = sortClues(ctx, state);
+    const counts = [];
+    for (const fact of state.facts) {
+      const body = canonicalCountFact(state, fact);
+      if (!body || !['min', 'exact'].includes(body.side) || body.value < 1) continue;
+      counts.push({ fact, body });
+    }
+    const id = nextPropId(state);
+    let work = CLUE_WORK;
+    for (const clue of clues) {
+      const allFacts = publishedLengthBodies(state, ctx, clue, ['min', 'exact', 'max']);
+      for (let direction = 0; direction < 4; direction++) {
+        const ray = Eye.rays(ctx.N, clue.cell)[direction];
+        const current = effectiveBoundsFor(ctx, state, clue, direction, allFacts.map(item => item.body));
+        for (const item of counts) {
+          if (work-- <= 0) return;
+          const count = item.body;
+          const knownMines = count.cells.filter(cell => state.st[cell] === 1).length;
+          const nonSafe = count.cells.filter(cell => state.st[cell] !== 0);
+          if (!nonSafe.length) continue;
+          if (count.side === 'min' && count.value > nonSafe.length) continue;
+          if (count.side === 'exact' &&
+              (count.value < knownMines || count.value > nonSafe.length)) continue;
+          const positions = nonSafe.map(cell => ray.indexOf(cell));
+          if (positions.some(index => index < 0)) continue;
+          const s = Math.max(...positions) + 1;
+          const max = s - 1;
+          if (s < 1 || s > ray.length || max >= current.upper) continue;
+          yield {
+            kind: 'operator', op: OP_UPPER_FROM_POSITIVE,
+            args: { clue: { cell: clue.cell, value: clue.value }, direction },
+            premises: [factRef(item.fact)],
+            claims: [{ id, prop: lengthProp({ ray: {
+              clue: { cell: clue.cell, value: clue.value }, direction,
+            }, side: 'max', value: max }) }],
+            children: [],
+          };
+        }
+      }
+    }
+  }
+
+  function* generateLengthLowerFromReading(ctx, state) {
+    if (!validContext(ctx, state) || !Array.isArray(state.facts)) return;
+    const clues = sortClues(ctx, state);
+    const id = nextPropId(state);
+    let work = CLUE_WORK;
+    for (const clue of clues) {
+      const allFacts = publishedLengthBodies(state, ctx, clue, ['min', 'exact', 'max']);
+      const maxFacts = allFacts.filter(item => item.body.side === 'max' || item.body.side === 'exact');
+      const bounds = readingBounds(ctx, state, clue, maxFacts.map(item => item.body));
+      if (bounds.some(item => item.lower > item.upper)) continue;
+      for (let direction = 0; direction < 4; direction++) {
+        if (work-- <= 0) return;
+        const rawLower = (clue.value - 1) -
+          bounds.reduce((sum, item) => item.direction === direction ? sum : sum + item.upper, 0);
+        const current = effectiveBoundsFor(ctx, state, clue, direction, allFacts.map(item => item.body));
+        if (rawLower <= 0 || rawLower <= current.lower || rawLower > current.upper) continue;
+        if (rawLower > bounds[direction].cells.length) continue;
+        yield {
+          kind: 'operator', op: OP_LOWER_READING,
+          args: { clue: { cell: clue.cell, value: clue.value }, direction },
+          premises: maxFacts.map(item => factRef(item.fact)),
+          claims: [{ id, prop: lengthProp({ ray: {
+            clue: { cell: clue.cell, value: clue.value }, direction,
+          }, side: 'min', value: rawLower }) }],
+          children: [],
+        };
+      }
+    }
+  }
+
   const lengthTheory = Object.freeze({
     normalize: normalizeLengthBody,
     negate: negateLength,
@@ -799,6 +1262,34 @@
       },
       generate: generateLengthPrefix,
     }),
+    [OP_UPPER]: Object.freeze({
+      check(ctx, state, request) {
+        const checked = inspectLengthUpper(ctx, state, request);
+        return checked ? { reads: checked.reads } : false;
+      },
+      generate: generateLengthUpper,
+    }),
+    [OP_PREFIX_POSITIVE]: Object.freeze({
+      check(ctx, state, request) {
+        const checked = inspectLengthPrefixPositive(ctx, state, request);
+        return checked ? { reads: checked.reads } : false;
+      },
+      generate: generateLengthPrefixPositive,
+    }),
+    [OP_UPPER_FROM_POSITIVE]: Object.freeze({
+      check(ctx, state, request) {
+        const checked = inspectLengthUpperFromPositive(ctx, state, request);
+        return checked ? { reads: checked.reads } : false;
+      },
+      generate: generateLengthUpperFromPositive,
+    }),
+    [OP_LOWER_READING]: Object.freeze({
+      check(ctx, state, request) {
+        const checked = inspectLengthLowerFromReading(ctx, state, request);
+        return checked ? { reads: checked.reads } : false;
+      },
+      generate: generateLengthLowerFromReading,
+    }),
   });
 
   const theories = Object.freeze({
@@ -813,8 +1304,13 @@
     OP_DIFFERENCE,
     OP_LENGTH_LOWER,
     OP_PREFIX_SAFE,
+    OP_UPPER,
+    OP_PREFIX_POSITIVE,
+    OP_UPPER_FROM_POSITIVE,
+    OP_LOWER_READING,
     CLUE_WORK,
-    handles: op => [OP_DIFFERENCE, OP_LENGTH_LOWER, OP_PREFIX_SAFE].includes(op),
+    handles: op => [OP_DIFFERENCE, OP_LENGTH_LOWER, OP_PREFIX_SAFE,
+      OP_UPPER, OP_PREFIX_POSITIVE, OP_UPPER_FROM_POSITIVE, OP_LOWER_READING].includes(op),
     normalizeLengthBody,
     normalizeDifferenceBody,
     negateLength,
@@ -829,9 +1325,17 @@
     inspectDifference,
     inspectLengthLower,
     inspectLengthPrefix,
+    inspectLengthUpper,
+    inspectLengthPrefixPositive,
+    inspectLengthUpperFromPositive,
+    inspectLengthLowerFromReading,
     generateDifference,
     generateLengthLower,
     generateLengthPrefix,
+    generateLengthUpper,
+    generateLengthPrefixPositive,
+    generateLengthUpperFromPositive,
+    generateLengthLowerFromReading,
     theory: Object.freeze({
       [THEORY_LENGTH]: lengthTheory,
       [THEORY_DIFFERENCE]: differenceTheory,

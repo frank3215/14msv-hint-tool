@@ -92,6 +92,354 @@
     return {writer,card};
   }
 
+  function sameValue(a, b) {
+    if (a === b) return true;
+    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (Array.isArray(a) || Array.isArray(b)) {
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+      return a.every((value, index) => sameValue(value, b[index]));
+    }
+    const keys = Object.keys(a), other = Object.keys(b);
+    return keys.length === other.length &&
+      keys.every(key => Object.prototype.hasOwnProperty.call(b, key) && sameValue(a[key], b[key]));
+  }
+
+  const regionRef = (api, cells) => cells.length === 1 ? api.cell(cells[0]) : api.group(cells);
+  const cnCount = n => {
+    if (!Number.isInteger(n) || n < 0) return String(n);
+    const unit = ['零', '一', '两', '三', '四', '五', '六', '七', '八', '九'];
+    const digit = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+    if (n < 10) return unit[n];
+    if (n === 10) return '十';
+    if (n < 20) return '十' + digit[n % 10];
+    if (n < 100) return digit[Math.floor(n / 10)] + '十' + (n % 10 ? digit[n % 10] : '');
+    return String(n);
+  };
+  const SNAKE_BLOCK_COLORS = ['blue', 'violet', 'mint', 'rose', 'gold', 'indigo', 'lime'];
+  const SNAKE_REMAINDER_COLOR = 'orange';
+
+  // Complete replayed [S] partition: disjoint 2x2 block upper bounds on their
+  // unknown cells, plus one capacity group, fill the remaining total. The two
+  // cards only compose existing checked steps through the public writer.
+  function snakeBlockPartitionCards(proof, trace) {
+    if (!proof || proof.version !== 2 || proof.mode !== 'direct' || proof.snake !== true ||
+        !Number.isInteger(proof.N) || !Core.validRows(proof.N, proof.rows) ||
+        !Core.validTarget(proof.target, proof.N * proof.N) || proof.target.value !== 1 ||
+        !Number.isInteger(proof.total) || !Array.isArray(proof.clues) || proof.clues.length)
+      return null;
+    for (const name of ['conn', 'multi', 'liar', 'wall', 'cancellation', 'cross',
+      'p', 'e', 'balance', 'domino', 'outside', 'quad', 'triple'])
+      if (proof[name] === true) return null;
+    if (!proof.root || proof.root.direct !== true || proof.root.scope !== 'root' ||
+        proof.root.finish?.type !== 'goal' || !Array.isArray(proof.root.steps) ||
+        !Array.isArray(proof.root.imports) || proof.root.imports.length ||
+        !Array.isArray(proof.root.assumptions) || proof.root.assumptions.length ||
+        !trace || trace.scope !== 'root' || trace.status !== 'proved' ||
+        trace.finish?.type !== 'goal' || !Array.isArray(trace.imports) || trace.imports.length ||
+        !Array.isArray(trace.assumptions) || trace.assumptions.length ||
+        trace.children?.length ||
+        !Array.isArray(trace.steps) || trace.steps.length !== proof.root.steps.length ||
+        trace.steps.some(entry => entry.children?.length))
+      return null;
+    const initial = Array.from(Core.parseRows(proof.N, proof.rows));
+    if (!sameValue(Array.from(proof.facts || []), initial) ||
+        !sameValue(trace.before, initial) || !sameValue(trace.assumed, initial))
+      return null;
+    const unknown = initial.flatMap((value, cell) => value === -1 ? [cell] : []);
+    const flags = initial.filter(value => value === 1).length;
+    const residual = proof.total - flags;
+    if (residual < 0 || residual > unknown.length) return null;
+    if (!sameValue(Certificate.directGoalSteps(trace, proof.target).map(entry => entry.index),
+        trace.steps.map((_, index) => index)))
+      return null;
+
+    const keyOf = ref => JSON.stringify([ref.kind || 'prop', ref.scope || 'root', ref.id]);
+    const records = [], blocks = [], blockByProp = new Map(), capByKey = new Map();
+    let totalRecord = null, capacityRecord = null, partitionRecord = null, fillRecord = null;
+    let previous = initial.slice();
+    for (let index = 0; index < trace.steps.length; index++) {
+      const entry = trace.steps[index], step = entry?.step;
+      if (!entry || entry.index !== index || entry.scope !== 'root' ||
+          !Array.isArray(entry.children) || entry.children.length ||
+          !sameValue(entry.before, previous) || !sameValue(step, proof.root.steps[index]) ||
+          !Array.isArray(entry.after) || entry.after.length !== initial.length)
+        return null;
+      const before = Array.from(entry.before), after = Array.from(entry.after);
+      if (after.some(value => ![-1, 0, 1].includes(value))) return null;
+      const facts = Array.isArray(entry.facts) ? entry.facts : [];
+      if (step.kind === 'operator' && step.op === 'count.snake-block-max3') {
+        if (!step.args || Object.keys(step.args).length !== 1 || !Number.isInteger(step.args.top) ||
+            !Array.isArray(step.premises) || step.premises.length ||
+            !Array.isArray(step.claims) || step.claims.length !== 1)
+          return null;
+        const top = step.args.top, N = proof.N;
+        if (top < 0 || top >= N * N || Math.floor(top / N) >= N - 1 || top % N >= N - 1) return null;
+        const cells = [top, top + 1, top + N, top + N + 1];
+        const claim = step.claims[0], body = claim?.prop?.body;
+        if (claim?.prop?.theory !== 'count' || !body || body.side !== 'max' || body.value !== 3 ||
+            !sameValue(body.cells, cells))
+          return null;
+        const flags = cells.filter(cell => before[cell] === 1 && initial[cell] === 1).length;
+        const derived = cells.filter(cell => before[cell] === 1 && initial[cell] !== 1).length;
+        const known = flags + derived;
+        const s = cells.filter(cell => before[cell] === 0).length;
+        const u = cells.filter(cell => before[cell] === -1).length;
+        if (known > 3 || !u) return null;
+        const upper = Math.min(u, 3 - known);
+        if (upper < 0) return null;
+        if (!facts.some(fact => fact?.kind === 'prop' && fact.id === claim.id &&
+            fact.scope === 'root' && sameValue(fact.content, claim.prop)))
+          return null;
+        if (!sameValue(before, after)) return null;
+        const record = {
+          type: 'block', index, top, cells, claim, flags, derived, known, s, u, upper,
+          empty: u - upper,
+          propKey: keyOf({ kind: 'prop', scope: 'root', id: claim.id }),
+          bound: { cells: cells.filter(cell => before[cell] === -1), side: 'max', value: upper },
+        };
+        if (!known && !s) {
+          record.capKey = record.propKey;
+          capByKey.set(record.propKey, { key: record.propKey, bound: record.bound,
+            cells: record.bound.cells, value: record.bound.value });
+        }
+        blocks.push(record); records.push(record);
+        blockByProp.set(record.propKey, record);
+      } else if (step.kind === 'bound' && step.rule?.type === 'reduce-known') {
+        if (!Array.isArray(step.rule.from) || step.rule.from.length !== 1 ||
+            !Number.isSafeInteger(step.id)) return null;
+        const ref = step.rule.from[0], block = ref && blockByProp.get(keyOf(ref));
+        if (!block || block.reduce) return null;
+        const bound = step.bound;
+        if (!bound || bound.side !== 'max' || !sameValue(bound.cells, block.bound.cells) ||
+            bound.value !== block.upper)
+          return null;
+        if (!facts.some(fact => fact?.kind === 'bound' && fact.id === step.id &&
+            fact.scope === 'root' && sameValue(fact.content, bound)))
+          return null;
+        if (!sameValue(before, after)) return null;
+        const key = keyOf({ kind: 'bound', scope: 'root', id: step.id });
+        const record = { type: 'reduce', index, block, bound, key };
+        block.reduce = record;
+        block.capKey = key;
+        capByKey.set(key, { key, bound, cells: bound.cells, value: bound.value });
+        records.push(record);
+      } else if (step.kind === 'bound' && step.rule?.type === 'source') {
+        if (!Array.isArray(step.rule.from) || step.rule.from.length !== 1 ||
+            !Number.isSafeInteger(step.id) || !step.bound) return null;
+        const ref = step.rule.from[0], bound = step.bound;
+        if (!ref || !sameValue(before, after)) return null;
+        if (ref.kind === 'total') {
+          if (totalRecord || !sameValue(bound, { cells: unknown.slice(), side: 'exact', value: residual })) return null;
+          if (!facts.some(fact => fact?.kind === 'bound' && fact.id === step.id &&
+              fact.scope === 'root' && sameValue(fact.content, bound)))
+            return null;
+          totalRecord = { type: 'total', index, id: step.id, bound,
+            key: keyOf({ kind: 'bound', scope: 'root', id: step.id }) };
+          records.push(totalRecord);
+        } else if (ref.kind === 'capacity') {
+          if (capacityRecord || !Array.isArray(ref.cells) || !ref.cells.length ||
+              new Set(ref.cells).size !== ref.cells.length ||
+              !sameValue(ref.cells.slice().sort((a, b) => a - b), ref.cells) ||
+              ref.cells.some(cell => !Number.isInteger(cell) || cell < 0 || cell >= initial.length ||
+                initial[cell] !== -1))
+            return null;
+          if (!sameValue(bound, { cells: ref.cells.slice(), side: 'max', value: ref.cells.length })) return null;
+          if (!facts.some(fact => fact?.kind === 'bound' && fact.id === step.id &&
+              fact.scope === 'root' && sameValue(fact.content, bound)))
+            return null;
+          const key = keyOf({ kind: 'bound', scope: 'root', id: step.id });
+          capacityRecord = { type: 'capacity', index, id: step.id, bound,
+            cells: ref.cells.slice(), key };
+          capByKey.set(key, { key, bound, cells: ref.cells.slice(), value: ref.cells.length });
+          records.push(capacityRecord);
+        } else return null;
+      } else if (step.kind === 'bound' && step.rule?.type === 'partition-tight') {
+        if (partitionRecord || !totalRecord || !capacityRecord ||
+            !Number.isSafeInteger(step.id) || !step.bound ||
+            !Array.isArray(step.rule.from) || step.rule.from.length < 2) return null;
+        const refs = step.rule.from, wholeRef = refs[0], bound = step.bound;
+        if (!sameValue(wholeRef, { kind: 'bound', scope: 'root', id: totalRecord.id })) return null;
+        const caps = refs.slice(1).map(ref => capByKey.get(keyOf(ref)));
+        if (caps.some(cap => !cap) || caps.length !== blocks.length + 1) return null;
+        const capKeys = new Set(caps.map(cap => cap.key));
+        if (!capKeys.has(capacityRecord.key) ||
+            blocks.some(block => !block.capKey || !capKeys.has(block.capKey))) return null;
+        const capCells = caps.flatMap(cap => cap.cells);
+        if (new Set(capCells).size !== capCells.length ||
+            !sameValue(capCells.slice().sort((a, b) => a - b), totalRecord.bound.cells) ||
+            caps.reduce((sum, cap) => sum + cap.value, 0) !== totalRecord.bound.value)
+          return null;
+        if (bound.side !== 'exact' || !sameValue(bound.cells, capacityRecord.cells) ||
+            bound.value !== capacityRecord.cells.length)
+          return null;
+        if (!facts.some(fact => fact?.kind === 'bound' && fact.id === step.id &&
+            fact.scope === 'root' && sameValue(fact.content, bound)))
+          return null;
+        if (!sameValue(before, after)) return null;
+        const key = keyOf({ kind: 'bound', scope: 'root', id: step.id });
+        partitionRecord = { type: 'partition', index, id: step.id, bound, caps,
+          total: totalRecord, capacity: capacityRecord, key };
+        capByKey.set(key, { key, bound, cells: bound.cells, value: bound.value });
+        records.push(partitionRecord);
+      } else if (step.kind === 'derive' && step.rule?.type === 'count-fill') {
+        if (fillRecord || !partitionRecord ||
+            !sameValue(step.rule.from, { kind: 'bound', scope: 'root', id: partitionRecord.id })) return null;
+        const cells = capacityRecord.cells;
+        if (!Array.isArray(step.conclusions) || step.conclusions.length !== cells.length) return null;
+        const seen = new Set();
+        for (const item of step.conclusions) {
+          if (!item || !cells.includes(item.cell) || item.val !== 1 || seen.has(item.cell)) return null;
+          seen.add(item.cell);
+        }
+        if (seen.size !== cells.length) return null;
+        const expected = initial.slice();
+        for (const cell of cells) expected[cell] = 1;
+        if (!sameValue(after, expected) || !sameValue(before, initial)) return null;
+        fillRecord = { type: 'fill', index,
+          conclusions: step.conclusions.map(item => ({ cell: item.cell, val: item.val })) };
+        records.push(fillRecord);
+      } else return null;
+      previous = after;
+    }
+    if (!totalRecord || !capacityRecord || !partitionRecord || !fillRecord || !blocks.length ||
+        blocks.length > SNAKE_BLOCK_COLORS.length || !sameValue(previous, trace.after))
+      return null;
+    const blockCells = blocks.flatMap(block => block.cells);
+    if (new Set(blockCells).size !== blockCells.length) return null;
+    const groupCells = [...blocks.flatMap(block => block.bound.cells), ...capacityRecord.cells];
+    if (new Set(groupCells).size !== groupCells.length ||
+        !sameValue(groupCells.slice().sort((a, b) => a - b), unknown.slice().sort((a, b) => a - b)))
+      return null;
+    const groupSum = blocks.reduce((sum, block) => sum + block.bound.value, 0) +
+      capacityRecord.cells.length;
+    if (groupSum !== residual || residual !== totalRecord.bound.value) return null;
+    const allowedEmpties = unknown.length - residual;
+    if (blocks.reduce((sum, block) => sum + block.empty, 0) !== allowedEmpties) return null;
+    const targetCell = proof.target.cell;
+    if (!capacityRecord.cells.includes(targetCell)) return null;
+    const finalAfter = initial.slice();
+    for (const cell of capacityRecord.cells) finalAfter[cell] = 1;
+    if (!sameValue(trace.after, finalAfter)) return null;
+    const card1Indices = records.filter(record => record.type === 'block' || record.type === 'reduce')
+      .map(record => record.index).sort((a, b) => a - b);
+    const card2Indices = records.filter(record => ['total', 'capacity', 'partition', 'fill'].includes(record.type))
+      .map(record => record.index).sort((a, b) => a - b);
+    const covered = [...card1Indices, ...card2Indices];
+    if (covered.length !== trace.steps.length || new Set(covered).size !== trace.steps.length) return null;
+
+    const writer = View.createProofWriter(proof);
+    const capacityCells = capacityRecord.cells;
+    const blockColors = blocks.map((_, index) => SNAKE_BLOCK_COLORS[index]);
+    const capacityColor = SNAKE_REMAINDER_COLOR;
+    const allUnknownHaveEmpty = blocks.every(block => block.empty > 0);
+    const reserved1 = blocks.map((block, index) => ({
+      cells: block.bound.cells.slice(), color: blockColors[index],
+    }));
+    const card1 = writer.card({
+      number: 1, before: initial.slice(), conclusions: [], reserved: reserved1,
+      describe: api => {
+        const tokens = blocks.map(block => regionRef(api, block.bound.cells));
+        const groupTitle = blocks.length === 1 ? `${tokens[0]}至少有一格空`
+          : `${tokens.join('、')}各至少有一格空`;
+        const title = allUnknownHaveEmpty
+          ? groupTitle
+          : '每个 2×2 方块至少有一格空';
+        const lines = [
+          `按 [S]，雷连成一条路径，不能闭圈；2×2 的四条边围成一圈，所以四格中至少有一格空。` +
+            `见${api.wiki('s-block-three', '任意 2×2 至多三颗雷')}。`,
+        ];
+        const knownPhrase = block => {
+          const parts = [];
+          if (block.flags)
+            parts.push(`${cnCount(block.flags)}面旗`);
+          if (block.derived)
+            parts.push(`${cnCount(block.derived)}颗已知雷`);
+          return parts.length ? `有${parts.join('和')}` : '没有已知雷';
+        };
+        const sameShape = blocks.every(block =>
+          block.flags === blocks[0].flags && block.derived === blocks[0].derived &&
+          block.s === blocks[0].s && block.u === blocks[0].u && block.empty === blocks[0].empty);
+        if (sameShape && blocks[0].empty > 0) {
+          const block = blocks[0], knownText = knownPhrase(block);
+          const safeText = block.s ? `，另有 ${block.s} 格已知安全` : '';
+          const mineWord = block.flags && !block.derived ? '旗' : '已知雷';
+          const emptyText = block.known > 0
+            ? `；${mineWord}不是空，所以每块的未定格中至少留${cnCount(block.empty)}格空`
+            : `；四格中至少有一格空，所以每块的未定格中至少留${cnCount(block.empty)}格空`;
+          lines.push(`图中每个 2×2 方块里${knownText}${safeText}，另${cnCount(block.u)}格未定${emptyText}：${groupTitle}。`);
+        } else {
+          blocks.forEach((block, index) => {
+            const knownText = knownPhrase(block);
+            const safeText = block.s ? `，另有 ${block.s} 格已知安全` : '';
+            lines.push(`${tokens[index]}所在的 2×2 方块里${knownText}${safeText}；` +
+              (block.empty > 0
+                ? `另${cnCount(block.u)}格未定中至少留${cnCount(block.empty)}格空。`
+                : `已知安全格为空，另${cnCount(block.u)}格未定不能据此说有空。`));
+          });
+        }
+        return { title, text: lines };
+      },
+    });
+    card1.before = initial.slice();
+    card1.scope = 'root'; card1.role = 'derive'; card1.recordIndices = card1Indices;
+    card1.opts.quadTops = [...new Set(blocks.map(block => block.top))];
+
+    const reserved2 = [...reserved1, { cells: capacityCells.slice(), color: capacityColor }];
+    const conclusions = capacityCells.map(cell => ({ cell, val: 1 }));
+    const card2 = writer.card({
+      number: 2, before: initial.slice(), conclusions, reserved: reserved2,
+      describe: api => {
+        const tokens = blocks.map(block => regionRef(api, block.bound.cells));
+        const capacityToken = regionRef(api, capacityCells);
+        const targetToken = api.cell(targetCell);
+        const title = capacityCells.length === 1 ? `${targetToken}是雷` : `${capacityToken}全是雷`;
+        const sourceLine = flags > 0
+          ? `全盘共有${cnCount(proof.total)}颗雷，盘面已有${cnCount(flags)}面旗，`
+          : `全盘共有${cnCount(proof.total)}颗雷，盘面没有旗，`;
+        const lines = [sourceLine +
+          `所以${cnCount(unknown.length)}个未知格中还要放${cnCount(residual)}颗雷，` +
+          (allowedEmpties === 0
+            ? '未知格里不能留空格。'
+            : `未知格里最多只能留${cnCount(allowedEmpties)}格空。`)];
+        const emptyParts = blocks.map((block, index) => ({
+          token: tokens[index], empty: block.empty,
+        })).filter(part => part.empty > 0);
+        const grouped = emptyParts.length > 0 &&
+          emptyParts.every(part => part.empty === emptyParts[0].empty);
+        const emptyText = grouped
+          ? (emptyParts.length === 1
+            ? `${emptyParts[0].token}至少留${cnCount(emptyParts[0].empty)}格空`
+            : `${emptyParts.map(part => part.token).join('、')}各至少留${cnCount(emptyParts[0].empty)}格空`)
+          : emptyParts.map(part => `${part.token}至少留${cnCount(part.empty)}格空`).join('、');
+        const prefixWithUnknown = emptyParts.length
+          ? `由上一张卡，${emptyText}；所有未知格里的空格都已经在` +
+            `${emptyParts.length === 1 ? '这一组' : emptyParts.length === 2 ? '这两组' : '这几组'}里，所以`
+          : '所以';
+        if (capacityCells.length === 1) {
+          lines.push(`${prefixWithUnknown}${targetToken}不能是空，${targetToken}是雷。`);
+        } else {
+          lines.push(`${prefixWithUnknown}${capacityToken}里没有空格，${capacityToken}全是雷，` +
+            `其中${targetToken}是雷。`);
+        }
+        return { title, text: lines };
+      },
+    });
+    card2.before = initial.slice();
+    card2.scope = 'root'; card2.role = 'derive'; card2.recordIndices = card2Indices;
+    if (!sameValue(Array.from(card1.after), initial) ||
+        !sameValue(Array.from(card2.after), finalAfter) ||
+        card2.opts.letters.get(targetCell) !== 'A')
+      return null;
+    for (const card of [card1, card2]) {
+      const plain = String(card.title + '\n' + card.text).replace(/<[^>]*>/g, '');
+      if (/名额|容量|份雷|计数扣减|联立|反证|分类|假设|枚举|雷位|占去|上界|undefined|NaN|[=＋−≤≥+]|\u0001|\u0002/.test(plain))
+        return null;
+    }
+    const html = writer.html(proof, [card1, card2], []);
+    const text = writer.text([card1, card2]);
+    return { writer, cards: [card1, card2], html, text };
+  }
+
   function connSeparatorSource(premise,before){
     const ref=premise?.ref,fact=premise?.fact;
     if(!ref||!fact||!Array.isArray(before))return null;
@@ -834,6 +1182,27 @@
               `按最少计入次数计算可容纳的雷数，得到${count(result)}。`);
           }
         }
+      } else if (rule.type === 'count.snake-block-max3') {
+        const cells = result.cells;
+        const knownCells = cells.filter(cell => before[cell] === 1);
+        const flags = knownCells.filter(cell => proof.facts?.[cell] === 1).length;
+        const derived = knownCells.length - flags;
+        const safe = cells.filter(cell => before[cell] === 0).length;
+        const unknown = cells.filter(cell => before[cell] === -1);
+        const upper = Math.min(unknown.length, 3 - knownCells.length);
+        return {
+          title: `${api.group(cells)}至多 3 颗雷`,
+          text: [
+            '按 [S]，雷连成一条路径，不能闭圈；2×2 的四条边围成一圈，所以四格中至少有一格空。',
+            ...(knownCells.length ? [flags && derived
+              ? `其中已有 ${flags} 面旗和 ${derived} 颗此前推出的雷，都是已知雷，不是空。`
+              : flags ? `其中已有 ${flags} 面旗，旗是已知雷，不是空。`
+                : `其中已有 ${derived} 颗此前推出的雷，是已知雷，不是空。`] : []),
+            ...(safe ? [`另有 ${safe} 格已知安全，安全格不是雷。`] : []),
+            ...(unknown.length ? [`余下 ${unknown.length} 个未知格中至多 ${upper} 颗雷。`] : []),
+            `通用原因见${api.wiki('s-block-three', '任意 2×2 至多三颗雷')}。`,
+          ],
+        };
       } else if (['joint-cap','implication-cap'].includes(rule.type))text.push(...legacyCapText(step,before,ctx,api).text);
       else if (rule.type !== 'source') throw new Error('尚未支持的计数图卡：' + rule.type);
       return { title: assignments.length?api.conclusionTitle({items:assignments}):count(result), text };
@@ -1225,6 +1594,12 @@
       }
     }
     if(proof.mode==='direct'&&trace.steps.every(entry=>!entry.children?.length)){
+      if(proof.snake===true){
+        try{
+          const readable=snakeBlockPartitionCards(proof,trace);
+          if(readable?.cards.length)return {writer:readable.writer,cards:readable.cards};
+        }catch(_){}
+      }
       if(proof.root?.steps?.length===1&&proof.root.steps[0]?.op==='bool.unique-intersection'){
         if(!input)throw new Error('唯一交集图卡需要该轮原始提示 input，以核对最小证据');
         const readable=UniqueIntersectionChainView?.renderChain(proof,trace,{input});

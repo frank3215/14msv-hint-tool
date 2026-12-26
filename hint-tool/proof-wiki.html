@@ -193,6 +193,7 @@
     <a href="#domino-partner-capacity"><small>[D]</small>　搭档唯一与三格块至多两雷</a>
     <a href="#domino-known-mine-contact"><small>[D]</small>　贴着已知雷的两格不能同为雷</a>
     <a href="#domino-partner-exclusion"><small>[D]</small>　A 的搭档只能是 B，旁格不能与 A 同为雷</a>
+    <a href="#domino-partner-cover-positive"><small>[D]</small>　雷对经过蓝区</a>
     <a href="#domino-only-partner"><small>[D]</small>　金格 X 是雷时，右邻 Y 也是雷</a>
     <a href="#domino-shared-partner"><small>[D]</small>　共享搭档候选：T 必为空</a>
     <a href="#domino-path-shield"><small>[D]</small>　路径护盾（待数学审核）</a>
@@ -205,6 +206,8 @@
     <a href="#e-known-empty-gap"><small>[E]</small>　已知空格逼出前面的雷</a>
     <a href="#e-visible-difference"><small>[E]</small>　同一安全线上的两条线索，垂直方向所见总数相差读数差</a>
     <a href="#e-visible-length-prefix"><small>[E]</small>　目标方向至少看见的格必须全为空</a>
+    <a href="#e-visible-length-prefix-positive"><small>[E]</small>　最多看见的格数与前面的雷</a>
+    <a href="#e-visible-length-reading-bounds"><small>[E]</small>　读数与其他方向的可见格数</a>
     <a href="#l-parity-comparison"><small>[L]</small>　独有的两侧仍然一奇一偶</a>
     <a href="#m-weighted-side-comparison"><small>[M]</small>　两侧染色格，一边全雷、一边全空</a>
     <a href="#m-uniform-group-counts"><small>[M]</small>　计一次与计两次的格组</a>
@@ -1158,6 +1161,68 @@
   <p class="rule">A 是雷就带出相邻的 B 为雷，这一条件关系可以来自数字、已证明的格组雷数或前面的推导。只要关系已经成立，A、B 两端其余任意正交邻格 C 都不能与 A 同为雷；C 的位置和条件关系的来源不必固定。图外的格子不必先定值。</p>
 </article>
 
+<style>
+  .d-cover-wiki .d-pair { display:flex; flex-wrap:wrap; justify-content:center; gap:1.8em; margin:1em 0; }
+  .d-cover-wiki .d-pair figure { margin:0; max-width:20em; }
+  .d-cover-wiki .mini-board { margin:.45em auto; }
+  .d-cover-wiki .mini-board .d-blue { background:#c7dff2; color:#173f70; box-shadow:inset 0 0 0 3px #33678f; }
+  .d-cover-wiki .mini-board .d-orange { background:#ffe2c7; color:#743a16; box-shadow:inset 0 0 0 3px #c96e16; }
+  .d-cover-wiki .mini-board .d-safe { background:#eef0e7; color:#334155; box-shadow:inset 0 0 0 2px #9aa79a; }
+  .d-cover-wiki .mini-board .d-mine { background:#f4e4be; color:#573c1c; box-shadow:inset 0 0 0 3px #574524; font-weight:800; }
+  .d-cover-wiki .d-pair figcaption { max-width:19em; margin:.45em auto 0; text-align:center; font-size:.94rem; color:var(--muted); }
+  .d-cover-wiki .d-legend { display:flex; flex-wrap:wrap; gap:.35em 1.05em; justify-content:center; margin:.75em auto 0; font-size:.88rem; color:var(--muted); }
+  .d-cover-wiki .d-legend span { display:inline-flex; align-items:center; gap:.4em; }
+  .d-cover-wiki .d-legend i { width:1.12em; height:1.12em; border-radius:3px; border:1px solid #93a093; display:inline-block; }
+  .d-cover-wiki .d-key-blue { background:#c7dff2; border:2px solid #33678f; }
+  .d-cover-wiki .d-key-orange { background:#ffe2c7; border:2px solid #c96e16; }
+  .d-cover-wiki .d-key-safe { background:#eef0e7; border:2px solid #9aa79a; }
+  .d-cover-wiki .d-key-flag { background:#4a3d12; border-color:#3d2f17; }
+  .d-cover-wiki .d-key-mine { background:#f4e4be; border:2px solid #574524; }
+</style>
+<article id="domino-partner-cover-positive" class="d-cover-wiki" aria-labelledby="domino-partner-cover-positive-title">
+  <div class="kicker">[D] 多米诺变体</div>
+  <h2 id="domino-partner-cover-positive-title">雷对经过蓝区</h2>
+  <p class="lead">[D] 多米诺要求每颗雷在上下左右四个正交邻格中恰好有一颗雷作搭档；斜着相邻不算。下面五乘五小盘中，两面旗是已知雷，白格“空”是已知安全格，其余未定格只特别标出蓝格和橙格。已知条件：<strong>蓝格和橙格中至少有一格是雷</strong>。问：蓝格是雷吗？橙格能确定吗？</p>
+  <figure>
+    <div class="d-pair">
+      <figure>
+        <div class="mini-board" style="--n:5" role="img" aria-label="推理前五乘五小盘。第一行全是未知。第二行第三格是未知、第四格是已知旗。第三行依次是未知、蓝框未知格、橙框未知格、已知安全空格、未知。第四行第三格是未知、第四格是已知旗。第五行全是未知。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="flag">旗</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown d-blue">?</span><span class="unknown d-orange">?</span><span class="open d-safe">空</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="flag">旗</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <figcaption>推理前：蓝格、橙格都未知；橙格上、下两格都还是未知，没有预先画成空。</figcaption>
+      </figure>
+      <figure>
+        <div class="mini-board" style="--n:5" role="img" aria-label="推理后五乘五小盘。第二行第四格、第四行第四格仍是已知旗。第三行依次是未知、米黄雷字的蓝框格、仍是橙框未知的橙格、已知安全空格、未知。橙格上下两格仍是未知。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="flag">旗</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="d-mine">雷</span><span class="unknown d-orange">?</span><span class="open d-safe">空</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="flag">旗</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <figcaption>推理后：蓝格是雷；橙格仍是未知，可以是空，也可以与蓝格成对。两格旗与已知安全格不变，橙格上下两格仍未定。</figcaption>
+      </figure>
+    </div>
+    <div class="d-legend" aria-hidden="true">
+      <span><i class="d-key-blue"></i>蓝框：蓝格</span>
+      <span><i class="d-key-orange"></i>橙框：橙格</span>
+      <span><i class="d-key-safe"></i>白格空：已知安全</span>
+      <span><i class="d-key-flag"></i>深色旗：已知雷</span>
+      <span><i class="d-key-mine"></i>米黄雷：本步推出为雷</span>
+      <span><i style="background:#d3e5f2;border-color:#8aa6b5"></i>蓝灰 ?：未知</span>
+    </div>
+    <figcaption>前图到后图只把蓝格从“未知”变成“推出的雷”；橙格一直保持未知，旗和已知安全格保持原样。</figcaption>
+  </figure>
+
+  <p>先看橙格的正交邻格：上方一格、下方一格、左边蓝格、右边已知安全格。右边已知安全格不是雷，不能当搭档。上方那一格紧贴上面的已知旗：它若是雷，搭档已经被那面旗占用，不能再与橙格配对；下方那一格同样紧贴下面的已知旗，也不能与橙格配对。因此，橙格若是雷，它唯一可能的搭档只能是蓝格；换句话说，<strong>任何经过橙格的雷对都必须同时经过蓝格</strong>。</p>
+  <p>把蓝格和橙格合起来看成一个格组。已知这个格组中至少有一格是雷。上面的分析说明：任何经过这个格组的雷对都经过蓝格——经过橙格的雷对必须经过蓝格，经过蓝格的雷对当然经过蓝格。所以这个格组里的雷所在的雷对经过蓝格，蓝格必为雷。</p>
+  <p>这一步只确定蓝格是雷，没有确定橙格：橙格仍可能为空，也可能与蓝格组成一对。图中的两面旗和已知安全格保持原样，橙格上方、下方两格也仍保持未知，没有把它们直接画成空。</p>
+  <p class="rule">一般地，设有两组未定格：第一组和第二组。只要第二组中每一颗可能的雷，其唯一正交搭档都在第一组中（也就是每一对经过第二组的雷都经过第一组），并且已知这两组合起来至少有一颗雷，那么第一组中必有雷。这里不要求两组各只有一格，也不限定上下左右中的某个方向；格组大小、形状和位置都可以改变。第二组本身仍可能为空，也可能有雷；这一步只推出第一组中有雷。</p>
+</article>
+
     <article id="domino-only-partner" aria-labelledby="domino-only-partner-title">
       <div class="kicker">[D] 多米诺变体</div>
       <h2 id="domino-only-partner-title">金格 X 是雷时，右邻 Y 也是雷</h2>
@@ -1489,6 +1554,152 @@
   <p>沿一个方向数格时，必须从紧邻数字的格开始，遇到第一颗雷就停，不能跳过雷去数后面的格。所以①左方最前面的 1 格一定为空；这格正是 <strong>A</strong>，因此 A 为空。</p>
   <p class="rule">一般地，设两条线索在垂直于公共线的两个方向上，可见总格数恰好相差、至少相差或至多相差某个整数。先把合计关系写成“目标这一侧的两个方向合起来，至少比另一侧多 <code>d</code> 格”（<code>d</code> 为负数时就是至少少 <code>−d</code> 格）；原本是“至多”时，交换两侧并改变方向即可。“恰好”可向任一侧使用。再看另外三个方向：对方两个方向各自至少看见 <code>a</code>、<code>b</code> 格，己方另一个方向最多看见 <code>u</code> 格。把其他方向按最不利于目标方向的可能格数计算，目标方向至少看见的格数就是 <code>d + a + b − u</code>。若结果为正数 <code>k</code>，目标方向从紧邻数字开始的前 <code>k</code> 格就必须全为空；若结果超过该方向实际能看见的格数，这些条件就不能同时成立。</p>
   <p>新推出的空格会成为新的已知空。以后另一对同线线索若隔着这个新空格，它也可参与“中间全为空”的比较，从而接着产生新的方向差。可见格数本身不是雷数，它只描述沿某个方向连续看见多少格。</p>
+</article>
+
+
+<style>
+  .e-shared-final .e-pair { display:flex; flex-wrap:wrap; justify-content:center; gap:1.6em; margin:1em 0; }
+  .e-shared-final .e-pair figure { margin:0; max-width:21em; }
+  .e-shared-final .mini-board { margin:.45em auto; }
+  .e-shared-final .mini-board .e-clue { background:#f3d58a; color:#3d2b0e; box-shadow:inset 0 0 0 2px #b78324; }
+  .e-shared-final .mini-board .e-derived { background:#e7f2c8; color:#284313; box-shadow:inset 0 0 0 3px #6b9c3a; }
+  .e-shared-final .mini-board .e-group { background:#ffe2c7; color:#743a16; box-shadow:inset 0 0 0 2px #d58a4d; }
+  .e-shared-final .mini-board .e-outside-flag { background:#ffe2c7; color:#7a1f26; box-shadow:inset 0 0 0 2px #d58a4d, inset 0 0 0 5px #c95660; }
+  .e-shared-final .e-legend { display:flex; flex-wrap:wrap; gap:.35em 1.05em; justify-content:center; margin:.75em auto 0; font-size:.88rem; color:var(--muted); }
+  .e-shared-final .e-legend span { display:inline-flex; align-items:center; gap:.4em; }
+  .e-shared-final .e-legend i { width:1.12em; height:1.12em; border-radius:3px; border:1px solid #93a093; display:inline-block; }
+  .e-shared-final .e-key-unknown { background:#d3e5f2; border-color:#8aa6b5; }
+  .e-shared-final .e-key-known { background:#eef0e7; }
+  .e-shared-final .e-key-derived { background:#e7f2c8; border:2px solid #6b9c3a; }
+  .e-shared-final .e-key-flag { background:#4a3d12; border-color:#3d2f17; }
+  .e-shared-final .e-key-clue { background:#f3d58a; border:2px solid #b78324; }
+  .e-shared-final .e-key-group { background:#ffe2c7; border:2px solid #d58a4d; }
+  .e-shared-final .e-key-outside { background:#ffe2c7; border:3px solid #c95660; }
+  .e-shared-final .e-pair figcaption { max-width:20em; margin:.45em auto 0; text-align:center; }
+</style>
+
+<article id="e-visible-length-prefix-positive" class="e-shared-final" aria-labelledby="e-visible-length-prefix-positive-title">
+  <div class="kicker">[E] 山洞</div>
+  <h2 id="e-visible-length-prefix-positive-title">最多看见的格数与前面的雷</h2>
+  <p class="lead">[E] 的数字格自己算 1 格，再沿上、左、下、右四个方向分别数到第一颗雷或盘边。第一颗雷本身不计入，它后面的格也不计入。下面用“某方向最多能看见几格”和“某方向前几格至少有一颗雷”两种说法互相核对。</p>
+
+  <p><strong>问题一：</strong>五乘五小盘里，右上角线索 2 的向上、向右没有格子；它向下最多能看见几格？向下最前面的两格有什么共同点？其余数字和旗只作为盘面已知格，本推导不读其他数字的读数。</p>
+  <figure>
+    <div class="e-pair">
+      <figure>
+        <div class="mini-board" style="--n:5" role="img" aria-label="五乘五小盘。第一行第五格是线索2；第二行第五格、第三行第五格是同一橙框格组的两格未知；其余为未知。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="open e-clue">2</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown e-group">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown e-group">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <figcaption>线索 2 含自身 1 格，四条射线一共只能再看见 1 格；向上、向右没有格子，所以向下最多看见 1 格。向下最前面的两格（同一橙框格组）中至少有一颗雷。</figcaption>
+      </figure>
+      <figure>
+        <div class="mini-board" style="--n:5" role="img" aria-label="五乘五小盘。第一行第五格是线索4；第二行第五格、第三行第五格是绿框推出的安全空格；其余为未知。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="open e-clue">4</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="open e-derived">空</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="open e-derived">空</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <figcaption>反过来，若已经知道或推出某方向至少看见 2 格，则该方向最前面的 2 格必须全为空（绿框空）；视线连续越过这两格，该方向至少看见 2 格。已知前两格为空时也得到同一下界。</figcaption>
+      </figure>
+    </div>
+    <div class="e-legend" aria-hidden="true">
+      <span><i class="e-key-unknown"></i>蓝灰 ?：未知</span>
+      <span><i class="e-key-clue"></i>金格：线索</span>
+      <span><i class="e-key-known"></i>白格空：已知安全</span>
+      <span><i class="e-key-derived"></i>绿框空：推出安全</span>
+      <span><i class="e-key-flag"></i>深色旗：已知雷</span>
+      <span><i class="e-key-group"></i>橙框格：同一“至少一雷”格组</span>
+    </div>
+    <figcaption>左图用橙框标出向下最前面的两格属于同一格组，至少有一雷；右图用绿框标出由“至少看见 2 格”推出的安全格。</figcaption>
+  </figure>
+
+  <p>线索 2 的读数是 2，包含自己 1 格，四条射线上总共只能再看见 1 格。向上、向右没有格子；向左即使看见 0 格，向下也最多只能看见 1 格。向下最前面的两格若都是空，向下就能看见两格，超过 1 格；所以这两格中至少有一颗雷。既然前两格里一定有雷，视线在这两格里就会停下，向下最多只能看见靠前的 1 格。</p>
+  <p>反过来，某方向最前面的 2 格都已确定为空时，视线能连续看见这 2 格，所以该方向至少看见 2 格。这就是“雷”和“空”两个方向的对应关系：前面 s 格里有雷，视线最远停在前 s 格以内，最多看见比 s 少 1 格；前面 s 格全空，则至少看见 s 格。</p>
+
+  <p><strong>格组里已经有已知安全格或已知雷时：</strong>格组里若有已知安全格（例如另一条已知线索格），它不是雷，可以从格组中略去，不改变“至少一雷”的下界；但已知雷不是空，不能当作安全格删掉。若“至少一雷”的格组里含已知雷，而且这颗雷位于目标射线外，就不能把这颗雷删掉后仍保留原来的正下界。正确做法是保留所有非安全格做包含核验：非安全格必须全部落在目标射线的前 s 格内，才能推出该射线最多看见比 s 少 1 格；或者先用已知雷扣除余量，余量仍为正时再使用。</p>
+  <figure>
+    <div class="e-pair">
+      <figure>
+        <div class="mini-board" style="--n:5" role="img" aria-label="五乘五示意。第一行第五格是线索2；第二行第五格、第三行第五格是同一橙框格组的两格未知；第四行第五格是已知旗；其余为未知。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="open e-clue">2</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown e-group">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown e-group">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="flag">旗</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <figcaption>橙框两格是同一个“至少一雷”格组，都在目标向下射线前 2 格内；更后面的已知旗不属于这个格组。格组里除安全格外的格全部落在前 2 格内，包含成立。</figcaption>
+      </figure>
+      <figure>
+        <div class="mini-board" style="--n:5" role="img" aria-label="五乘五示意。第一行第四格是红框已知旗、第五格是线索3；第二行第五格是同一橙框格组的未知格；其余为未知。红框旗与下方未知格同属橙框格组。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="e-group e-outside-flag">旗</span><span class="open e-clue">3</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown e-group">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <figcaption>橙框两格是同一个“至少一雷”格组：左边红框旗也是这个格组的成员。格组中的已知雷位于目标向下射线外；不能删掉这面旗后仍保留“至少一雷”，应先减去已知雷，余量不为正就不能推出这条射线的可见长度上界。</figcaption>
+      </figure>
+    </div>
+    <div class="e-legend" aria-hidden="true">
+      <span><i class="e-key-unknown"></i>蓝灰 ?：未知</span>
+      <span><i class="e-key-clue"></i>金格：线索</span>
+      <span><i class="e-key-flag"></i>深色旗：已知雷</span>
+      <span><i class="e-key-group"></i>橙框格：同一“至少一雷”格组</span>
+      <span><i class="e-key-outside"></i>红框旗：格组中的已知雷位于目标射线外</span>
+    </div>
+  </figure>
+
+  <p class="rule">一般地，若某安全起点射线最多能看见 m 格，且 m+1 不超过这条射线在棋盘内的格数，那么这条射线最前面的 m+1 格中至少有一颗雷；若 m+1 超过射线长度，就不能把前缀延伸到盘外，这个结论不成立。反过来，若一个可校验的“至少一雷”格组去掉已知安全格后，剩下的非安全格全部落在某条安全起点射线的前 s 格内（s 不超过射线长），则该射线最多只能看见比 s 少 1 格。格组中有已知雷位于目标射线外时，不能删掉这面旗后仍保留原来的正下界；应扣除已知雷的余量，余量不为正就不能推出该射线的可见长度上界。</p>
+</article>
+
+<article id="e-visible-length-reading-bounds" class="e-shared-final" aria-labelledby="e-visible-length-reading-bounds-title">
+  <div class="kicker">[E] 山洞</div>
+  <h2 id="e-visible-length-reading-bounds-title">读数与其他方向的可见格数</h2>
+  <p class="lead">一个 [E] 线索的读数，等于线索格自己 1 格，加上上、左、下、右四条射线各自看见的连续空格数。所以四条射线的可见格数合起来，正好等于读数减 1。知道其中几个方向的上下界，就能限制剩下的方向。</p>
+
+  <p><strong>问题二：</strong>五乘五小盘中，右上角线索 5 的向左紧接两格已知为空。向下最多能看见几格？另一张图里，右下附近线索 5 的上、下紧接格都是已知旗，向左最前面几格必须为空？</p>
+  <figure>
+    <div class="e-pair">
+      <figure>
+        <div class="mini-board" style="--n:5" role="img" aria-label="五乘五小盘。第一行依次是未知、未知、已知空、已知空、线索5；第二至第四行第五格是同一橙框格组的三格未知；其余为未知。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="open">空</span><span class="open">空</span><span class="open e-clue">5</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown e-group">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown e-group">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown e-group">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+        </div>
+        <figcaption>线索 5 含自身 1 格，四条射线共看见 4 格。向上、向右没有格子；向左紧接两格已知为空（第一行线索左边），已经看见 2 格；所以向下最多看见 2 格。向下最前面的 3 格（同一橙框格组）中至少有一颗雷。</figcaption>
+      </figure>
+      <figure>
+        <div class="mini-board" style="--n:5" role="img" aria-label="五乘五小盘。第四行第五格是线索5；第三行第五格和第五行第五格是已知旗；第四行第一到第四格是绿框推出的安全空格；其余为未知。">
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="flag">旗</span>
+          <span class="open e-derived">空</span><span class="open e-derived">空</span><span class="open e-derived">空</span><span class="open e-derived">空</span><span class="open e-clue">5</span>
+          <span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="unknown">?</span><span class="flag">旗</span>
+        </div>
+        <figcaption>线索 5 含自身 1 格，四条射线共看见 4 格。向上紧接已知旗，最多看见 0 格；向下紧接已知旗，最多看见 0 格；向右没有格子，看见 0 格。所以向左至少看见 4 格，向左最前面的 4 格都必须为空（绿框空）。</figcaption>
+      </figure>
+    </div>
+    <div class="e-legend" aria-hidden="true">
+      <span><i class="e-key-unknown"></i>蓝灰 ?：未知</span>
+      <span><i class="e-key-known"></i>白格空：已知安全</span>
+      <span><i class="e-key-derived"></i>绿框空：推出安全</span>
+      <span><i class="e-key-flag"></i>深色旗：已知雷</span>
+      <span><i class="e-key-clue"></i>金格：线索</span>
+      <span><i class="e-key-group"></i>橙框格：同一“至少一雷”格组</span>
+    </div>
+  </figure>
+
+  <p>第一张图只看其他方向的下界：线索 5 读数为 5，四条射线共看见 4 格；向上、向右没有格子，向左紧接两格已知为空、已经看见 2 格，所以向下最多只能看见 2 格。向下最多看见 2 格，又说明向下最前面的 3 格中至少有一颗雷。</p>
+  <p>第二张图只看其他方向的上界：向上、向下紧接已知旗，各最多看见 0 格；向右没有格子，最多看见 0 格；四条射线共 4 格，所以向左至少看见 4 格。向左的射线不能跳过雷，要看见至少 4 格，最前面的 4 格就必须都在第一颗雷之前，因而全为空。</p>
+  <p>前面已经推出的“某方向最多看见几格”也可以作为其他方向的上界，与盘边长度、已知旗封口、已读连续安全前缀一起使用；但只使用当前线索的授权读数、盘面已知安全格和已知雷，不读盘面上其他数字的读数，也不使用总雷数。</p>
+  <p class="rule">一般地，线索读数包含自己 1 格，所以四条射线一共看见的格数等于读数减 1。若另外三个方向已知各有下界，把这三个下界相加，剩下的格数就是目标方向最多能看见的格数；若另外三个方向已知各有上界，用四条射线的总格数减去这些上界，就是目标方向至少能看见的格数。若至少看见 r 格，目标方向最前面的 r 格必须全为空；若 r 超过该方向实际格数，这些条件不能同时成立。</p>
 </article>
 
 
@@ -2546,6 +2757,33 @@
     </div>
     <p>四格全是雷时，上边、右边、下边、左边的共边关系围成一圈。每颗雷已经有两个共边雷邻，没有端点；再从其中一颗向外接雷，会让它有三个共边雷邻，形成分叉。</p>
     <p class="rule">这种闭环不能属于 [S] 的蛇。因此任何 2×2 至少有一个空格，至多三颗雷。结论只用 [S] 和这四格的位置，不需要数字线索，也不需要知道空格在哪。</p>
+    <h3>方块里已有旗或安全格时</h3>
+    <p>实际盘面里的 2×2 方块不一定四格都未翻开：有的格已经插旗，有的格已经翻开为空。旗是已知雷，不是空格；已经翻开的安全格本来就不是雷。下面三幅小盘说明这两类已知格怎样和四格中至多三颗雷一起看。</p>
+    <div class="panels">
+      <figure>
+        <div class="grid two" role="img" aria-label="一个2×2，左上和右下是蓝底未定问号，右上和左下是已知旗。两面旗都是已知雷，不是空格。">
+          <span class="cell blue">?</span><span class="cell mine">旗</span>
+          <span class="cell mine">旗</span><span class="cell blue">?</span>
+        </div>
+        <figcaption>方块里已有两面旗（已知雷），旗不是空格；四格中至少有一格空，所以余下两格中至少有一格空，至多一颗雷。</figcaption>
+      </figure>
+      <figure>
+        <div class="grid two" role="img" aria-label="一个2×2，左上为已知旗，左下为已知安全空格，右上和右下是蓝底未定问号。">
+          <span class="cell mine">旗</span><span class="cell blue">?</span>
+          <span class="cell safe">空</span><span class="cell blue">?</span>
+        </div>
+        <figcaption>已知安全格本来就不是雷；方块里有一面旗时，余下两个未知格仍可以都是雷。</figcaption>
+      </figure>
+      <figure>
+        <div class="grid two" role="img" aria-label="同一个2×2的一种可能摆法：左上旗，左下已知空，右上和右下都是雷。三颗雷连成L形路径，没有闭环或分叉。">
+          <span class="cell mine">旗</span><span class="cell mine">雷</span>
+          <span class="cell safe">空</span><span class="cell mine">雷</span>
+        </div>
+        <figcaption>一种可能的排法：旗和两个未知格都放雷，共三颗，安全格为空。这只是说明三颗雷可以同时出现，不表示两个未知格已被推出为雷。</figcaption>
+      </figure>
+    </div>
+    <p>左边小盘里，两面旗已经有两颗雷；四格中最多只能有三颗雷，所以另外两个未知格中至多再有一颗雷，也就是两格中至少有一格空。中间和右边小盘里，安全格本来就不放雷，不能把它也算作已经放了一颗雷；方块里只有一面旗时，余下两个未知格可以都放雷，加上旗一共三颗。</p>
+    <p class="rule">一般地，任意 2×2 方块中最多有三颗雷。方块里已有旗或其他已知雷时，这些雷也计入这三颗；已经翻开的安全格不是雷，不计入这三颗。所以未知格中最多还能放几颗雷，只看方块里已有几颗已知雷和还有几格未定，不需要知道空格具体在哪。</p>
   </article>
 <article class="s-region-wiki" id="s-disjoint-region-bounds">
     <h2>不相交方块与两片雷数</h2>
@@ -2564,6 +2802,7 @@
     <p>每块至少有一个空格。三个块不重叠，这些空格一定在不同的位置，所以这一片至少有三个空格、至多九颗雷。它放不下全部 10 颗雷，片外一定还有雷。</p>
     <p>如果只用两个方块，尚余的四格就没有“至少一个空格”的保证；这一片仍可能放下 10 颗雷。因此第三个方块在这里确实参与了推导。</p>
     <p>同样的关系适用于任意多个互不相交的方块，不限定两块、三块或横向排列。范围内还有未被方块覆盖的格时，可以把它们都按可能有雷来数。只要这样数出的整片最多雷数仍小于全盘已知还要放的雷数，片外就必须有雷。</p>
+    <p>反过来，如果这片未知格总共只允许留出和方块数相同的空格，而每个方块的未知格里都已经至少有一格空，那么所有空格都已经落在这几个方块里，方块以外的未知格全是雷。这里的前提是每个方块的未知格里至少有一格空：方块里已有翻开的安全格时，这个方块的空要求已经由安全格满足，不能把它再算作未知格里的一格空。旗或其他已知雷是雷，它们会减少方块未知格中最多还能放的雷数，但不会减少未知格里要留的空格。具体看法见<a href="#s-block-three">任意 2×2 至多三颗雷</a>。</p>
     <p class="rule">雷数上下界必须覆盖明确的格组。图中的方块不重叠，因此各块保证的空格不会重复。若盘上已有雷，总雷数包含这些已知雷，不能把它们再当成未定格里的雷。</p>
   </article>
 <article class="s-region-wiki" id="s-four-neighbor-separator">
