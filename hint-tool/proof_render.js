@@ -67,6 +67,53 @@
     return { need, outside };
   }
 
+  function connGateQuotaCapacityData(N, state, rule, clues) {
+    const adj = buildAdj(N);
+    const residualUnion = [...new Set(rule.gates.flatMap(g => g.residual || []))].sort((a, b) => a - b);
+    const quotaInfo = ref => {
+      const clue = (clues || []).find(c => c.cell === ref?.cell && c.value === ref?.value) || ref;
+      const info = Core.clueInfo(state, clue, adj);
+      const U = info.U.slice().sort((a, b) => a - b);
+      return {
+        cap: clue.value - info.m,
+        U,
+        seen: residualUnion.filter(x => U.includes(x)),
+      };
+    };
+    if (Array.isArray(rule.quotas)) {
+      const quotas = rule.quotas.map(ref => ({ ref, ...quotaInfo(ref) }));
+      const seenAll = new Set();
+      let simple = quotas.length > 0;
+      for (const q of quotas) {
+        if (!q.seen.length) simple = false;
+        for (const x of q.seen) {
+          if (seenAll.has(x)) simple = false;
+          seenAll.add(x);
+        }
+      }
+      if (residualUnion.some(x => !seenAll.has(x))) simple = false;
+      const sumCap = quotas.reduce((sum, q) => sum + q.cap, 0);
+      if (!Number.isInteger(rule.cap) || sumCap !== rule.cap) simple = false;
+      const exactEach = quotas.map(q =>
+        q.seen.length === q.U.length && q.seen.every(x => q.U.includes(x)));
+      return {
+        multi: true,
+        residualUnion,
+        quotas,
+        simple,
+        exactEach,
+        exact: simple && exactEach.every(Boolean),
+      };
+    }
+    const quota = quotaInfo(rule.quota);
+    return {
+      multi: false,
+      residualUnion,
+      quota,
+      exact: residualUnion.length === quota.U.length && residualUnion.every(x => quota.U.includes(x)),
+    };
+  }
+
   function wallFact(f, name) {
     const group = cells => cells.map(name).join('、'), all = group(f.cells);
     if (f.kind === 'same') return all + ' 同为雷或同为空';
@@ -2105,20 +2152,44 @@ const {xs,ps,reason} = best;
           }).join('<br>');
           const quotaNames = rule.quotas.map(clueNameG).join('、');
           const k = rule.gates.length, cap = rule.cap;
+          const capacity = connGateQuotaCapacityData(proof.N, stateBefore, rule, proof.clues);
+          let capacityHtml = '';
+          if (capacity.simple) {
+            const detailLines = capacity.quotas.map((q, i) => {
+              const seen = cellsName(proof.N, q.seen);
+              if (capacity.exactEach[i]) {
+                return `${clueNameG(q.ref)}的独有格 ${seen} 恰好是它的全部未知邻格；数过眼前已知雷后还剩 ${q.cap} 颗雷，所以这组正好有 ${q.cap} 颗雷。`;
+              }
+              return `${clueNameG(q.ref)}在这组独有残组中看到 ${seen}；它只是这条线索未知邻格的一部分，数过眼前已知雷后还剩 ${q.cap} 颗雷，所以这组至多容纳 ${q.cap} 颗雷。`;
+            }).join('<br>');
+            const total = capacity.exact
+              ? `这些线索看到的独有格互不重叠，合起来覆盖全部残组，所以残组总共有 ${cap} 颗雷。`
+              : `这些线索看到的独有格互不重叠，合起来覆盖全部残组，所以残组总共至多容纳 ${cap} 颗雷。`;
+            capacityHtml = `${detailLines}<br>${total}`;
+          } else {
+            capacityHtml = `把${quotaNames}各自数过眼前已知雷后的剩余雷数放在一起，并考虑它们未知邻格的重叠，所有残组合起来至多容纳 ${cap} 颗雷。`;
+          }
           let pinHtml = '';
-          if (Array.isArray(rule.pins) && rule.pins.length) {
+          const hasPins = Array.isArray(rule.pins) && rule.pins.length > 0;
+          if (hasPins) {
             const parts = rule.pins.map(p => {
               const cc = (proof.clues || []).find(c => c.cell === p.clue?.cell && c.value === p.clue?.value) || p.clue;
               const cnt = basicCounts(proof.N, stateBefore, cc);
-              return `${clueNameG(p.clue)}读数 ${cc.value}，邻格已有 ${cnt.m} 颗旗雷、线索已满，故其未知邻格 ${name([p.cell])} 安全`;
+              return `${clueNameG(p.clue)}读数为 ${cc.value}，邻格已有 ${cnt.m} 颗已知雷、线索已满，故其未知邻格 ${name([p.cell])} 安全`;
             });
-            pinHtml = `${parts.join('；')}；这些正是公共部分中除 ${name([targetCellG])} 外的格子，因此公共部分里的雷只能是 ${name([targetCellG])}。<br>`;
+            pinHtml = `${parts.join('；')}；以上线索把公共部分中除 ${name([targetCellG])} 外的格子都判为安全，所以公共核里若有雷，只能是 ${name([targetCellG])}。<br>`;
           }
+          const choiceHtml = coreG.length === 1
+            ? `在已经找到并校验的 ${k} 个窄口里，目标格 ${name([targetCellG])} 同时属于全部 ${k} 个；每个独有残组格只属于其中 1 个，窄口之外的格子不属于这组窄口。按“同时影响的窄口数量”比较，目标格是优先枚举点。`
+            : `在已经找到并校验的 ${k} 个窄口里，公共核的每一格都同样属于全部 ${k} 个，每个独有残组格只属于其中 1 个，窄口之外的格子不属于这组窄口；仅凭这一项，核格之间分不出高下。${hasPins ? '上面的饱和线索已把其余核格判为安全，' : ''}核中只剩目标格 ${name([targetCellG])}，所以目标格是优先枚举点。`;
+          const capacityLimitHtml = capacity.exact ? `残组总共只有 ${cap} 颗雷` : `残组至多容纳 ${cap} 颗雷`;
+          const coreSafeHtml = coreG.length > 1 ? '公共核里的其余格子已经判为安全，所以公共核没有雷；' : '';
+          const branchHtml = `若目标无雷（${name([targetCellG])} 为空），${coreSafeHtml}每个窄口就只能依靠自己的独有残组；这些残组互不重叠，因此 ${k} 个窄口需要 ${k} 颗不同的雷，但${capacityLimitHtml}，立刻放不下 ${k} 颗。这个分支立即矛盾，所以 ${name([targetCellG])} 必为雷。`;
           return `先看纯图结构：${gatesHtml} 都是删除后会切断两侧的分隔组。<br>${witnessesHtml}<br>于是每个窄口至少含一颗雷。<br>` +
-            `这 ${k} 个窄口的公共部分是 ${name(coreG)}。若公共部分没有雷，每个窄口就只能依靠自己的独有残组；这些残组互不重叠，因此 ${k} 个窄口需要 ${k} 颗不同的雷。<br>` +
-            `但所有残组都落在${quotaNames}的未知邻格中，联立各线索的剩余名额与邻格重叠后，残组并集至多容纳 ${cap} 颗雷，立刻放不下 ${k} 颗。这个分支马上矛盾，所以公共部分至少有一颗雷。<br>` +
+            `${capacityHtml}<br>` +
             pinHtml +
-            `所以 ${name([targetCellG])} 必为雷。 <a class="proof-wiki-link" href="proof-wiki.html#conn-gate-quota" target="_blank" rel="noopener noreferrer">什么是窄口？</a>`;
+            `${choiceHtml}<br>${branchHtml} ` +
+            `<a class="proof-wiki-link" href="proof-wiki.html#conn-gate-quota" target="_blank" rel="noopener noreferrer">什么是窄口？</a>`;
         });
       }
       const core = rule.core;
@@ -2164,9 +2235,18 @@ const {xs,ps,reason} = best;
           }
           return `${title}是图上的分隔组。`;
         }).join('<br>');
+        const capacity = connGateQuotaCapacityData(proof.N, stateBefore, rule, proof.clues);
+        const quotaName = clueName(rule.quota);
+        const residualText = cellsName(proof.N, capacity.residualUnion);
+        const capacityHtml = capacity.exact
+          ? `这些窄口的独有残组合起来是 ${residualText}，恰好是${quotaName}的全部未知邻格；数过眼前已知雷后还剩 ${rule.cap} 颗雷，所以残组合起来正好有 ${rule.cap} 颗雷。`
+          : `这些窄口的独有残组合起来是 ${residualText}，都在${quotaName}的未知邻格中；数过眼前已知雷后还剩 ${rule.cap} 颗雷，所以残组合起来至多容纳 ${rule.cap} 颗雷。`;
+        const k = rule.gates.length;
+        const choiceHtml = `在已经找到并校验的 ${k} 个窄口里，目标格 ${name(core)} 同时属于全部 ${k} 个；每个独有残组格只属于其中 1 个，窄口之外的格子不属于这组窄口。按“同时影响的窄口数量”比较，目标格是优先枚举点。`;
+        const capacityLimit = capacity.exact ? `残组总共只有 ${rule.cap} 颗雷` : `残组至多容纳 ${rule.cap} 颗雷`;
+        const branchHtml = `若目标无雷（${name(core)} 为空），每个窄口就只能依靠自己的独有残组；这些残组互不重叠，因此 ${k} 个窄口需要 ${k} 颗不同的雷，但${capacityLimit}，立刻放不下 ${k} 颗。这个分支立即矛盾，所以 ${name(core)} 必为雷。`;
         return `先看纯图结构：${gates} 都是删除后会切断两侧的分隔组。<br>${witnesses}<br>于是每个窄口至少含一颗雷。<br>` +
-          `这 ${rule.gates.length} 个窄口唯一的公共点就是 ${name(core)}，所以最自然的核对是先看它是否有雷。若 ${name(core)} 没有雷，每个窄口就只能依靠自己的独有残组；这些残组互不重叠，因此 ${rule.gates.length} 个窄口需要 ${rule.gates.length} 颗不同的雷。<br>` +
-          `但所有残组都在${clueName(rule.quota)}的未知邻格内，而这条线索只剩 ${rule.cap} 颗雷，立刻放不下 ${rule.gates.length} 颗。这个分支马上矛盾，所以 ${name(core)} 必为雷。` +
+          `${capacityHtml}<br>${choiceHtml}<br>${branchHtml} ` +
           ` <a class="proof-wiki-link" href="proof-wiki.html#conn-gate-quota" target="_blank" rel="noopener noreferrer">什么是窄口？</a>`;
       });
     } else if (rule.type === 'corridor-unit') {
@@ -2821,15 +2901,40 @@ const {xs,ps,reason} = best;
             return `${title}是图上的分隔组。`;
           }).join('\n');
           const quotaNamesG = rule.quotas.map(clueNameG).join('、');
+          const capacityG = connGateQuotaCapacityData(N, stateBefore, rule, proof.clues);
+          let capacityTextG = '';
+          if (capacityG.simple) {
+            const detailLines = capacityG.quotas.map((q, i) => {
+              const seen = cellsName(N, q.seen);
+              if (capacityG.exactEach[i]) {
+                return `${clueNameG(q.ref)}的独有格 ${seen} 恰好是它的全部未知邻格；数过眼前已知雷后还剩 ${q.cap} 颗雷，所以这组正好有 ${q.cap} 颗雷。`;
+              }
+              return `${clueNameG(q.ref)}在这组独有残组中看到 ${seen}；它只是这条线索未知邻格的一部分，数过眼前已知雷后还剩 ${q.cap} 颗雷，所以这组至多容纳 ${q.cap} 颗雷。`;
+            }).join('\n');
+            const total = capacityG.exact
+              ? `这些线索看到的独有格互不重叠，合起来覆盖全部残组，所以残组总共有 ${rule.cap} 颗雷。`
+              : `这些线索看到的独有格互不重叠，合起来覆盖全部残组，所以残组总共至多容纳 ${rule.cap} 颗雷。`;
+            capacityTextG = `${detailLines}\n${total}`;
+          } else {
+            capacityTextG = `把${quotaNamesG}各自数过眼前已知雷后的剩余雷数放在一起，并考虑它们未知邻格的重叠，所有残组合起来至多容纳 ${rule.cap} 颗雷。`;
+          }
           let pinTextG = '';
-          if (Array.isArray(rule.pins) && rule.pins.length) {
+          const hasPins = Array.isArray(rule.pins) && rule.pins.length > 0;
+          if (hasPins) {
             pinTextG = rule.pins.map(p => {
               const cc = (proof.clues || []).find(c => c.cell === p.clue?.cell && c.value === p.clue?.value) || p.clue;
               const cnt = basicCounts(N, stateBefore, cc);
-              return `${clueNameG(p.clue)}读数 ${cc.value}，邻格已有 ${cnt.m} 颗旗雷、线索已满，故其未知邻格 ${cn(p.cell)} 安全`;
-            }).join('；') + '；';
+              return `${clueNameG(p.clue)}读数为 ${cc.value}，邻格已有 ${cnt.m} 颗已知雷、线索已满，故其未知邻格 ${cn(p.cell)} 安全`;
+            }).join('；') + `；以上线索把公共部分中除 ${cn(targetCellG)} 外的格子都判为安全，所以公共核里若有雷，只能是 ${cn(targetCellG)}。\n`;
           }
-          return `先看纯图结构：${gateTextG} 都是删除后会切断两侧的分隔组。\n${witnessTextG}\n所以每个窄口至少含一颗雷。这 ${rule.gates.length} 个窄口的公共部分是 ${cellsName(N, rule.core)}。若公共部分没有雷，每个窄口就只能依靠自己的独有残组；这些残组互不重叠，因此 ${rule.gates.length} 个窄口需要 ${rule.gates.length} 颗不同的雷。但所有残组都落在${quotaNamesG}的未知邻格中，联立各线索的剩余名额与邻格重叠后，残组并集至多容纳 ${rule.cap} 颗雷，立刻放不下 ${rule.gates.length} 颗。这个分支马上矛盾，所以公共部分至少有一颗雷。${pinTextG}因此 ${cn(targetCellG)} 必为雷。`;
+          const k = rule.gates.length;
+          const choiceTextG = rule.core.length === 1
+            ? `在已经找到并校验的 ${k} 个窄口里，目标格 ${cn(targetCellG)} 同时属于全部 ${k} 个；每个独有残组格只属于其中 1 个，窄口之外的格子不属于这组窄口。按“同时影响的窄口数量”比较，目标格是优先枚举点。`
+            : `在已经找到并校验的 ${k} 个窄口里，公共核的每一格都同样属于全部 ${k} 个，每个独有残组格只属于其中 1 个，窄口之外的格子不属于这组窄口；仅凭这一项，核格之间分不出高下。${hasPins ? '上面的饱和线索已把其余核格判为安全，' : ''}核中只剩目标格 ${cn(targetCellG)}，所以目标格是优先枚举点。`;
+          const capacityLimitG = capacityG.exact ? `残组总共只有 ${rule.cap} 颗雷` : `残组至多容纳 ${rule.cap} 颗雷`;
+          const coreSafeG = rule.core.length > 1 ? '公共核里的其余格子已经判为安全，所以公共核没有雷；' : '';
+          const branchTextG = `若目标无雷（${cn(targetCellG)} 为空），${coreSafeG}每个窄口就只能依靠自己的独有残组；这些残组互不重叠，因此 ${k} 个窄口需要 ${k} 颗不同的雷，但${capacityLimitG}，立刻放不下 ${k} 颗。这个分支立即矛盾，所以 ${cn(targetCellG)} 必为雷。`;
+          return `先看纯图结构：${gateTextG} 都是删除后会切断两侧的分隔组。\n${witnessTextG}\n所以每个窄口至少含一颗雷。\n${capacityTextG}\n${pinTextG}${choiceTextG}\n${branchTextG}`;
         }
         const targetCell = rule.core[0];
         const clueIndex = new Map((proof.clues || []).map((c, i) => [c.cell, i]));
@@ -2848,7 +2953,17 @@ const {xs,ps,reason} = best;
           }
           return `${title}是图上的分隔组。`;
         }).join('\n');
-        return `先看纯图结构：${gateText} 都是删除后会切断两侧的分隔组。\n${witnessText}\n所以每个窄口至少含一颗雷。这 ${rule.gates.length} 个窄口唯一的公共点就是 ${cn(targetCell)}，所以最自然的核对是先看它是否有雷。若 ${cn(targetCell)} 没有雷，每个窄口就只能依靠自己的独有残组；这些残组互不重叠，因此 ${rule.gates.length} 个窄口需要 ${rule.gates.length} 颗不同的雷。但残组都属于${clueName(rule.quota)}的未知邻格，该线索只剩 ${rule.cap} 颗雷，立刻放不下 ${rule.gates.length} 颗。这个分支马上矛盾，所以 ${cn(targetCell)} 必为雷。`;
+        const capacity = connGateQuotaCapacityData(N, stateBefore, rule, proof.clues);
+        const quotaName = clueName(rule.quota);
+        const residualText = cellsName(N, capacity.residualUnion);
+        const capacityText = capacity.exact
+          ? `这些窄口的独有残组合起来是 ${residualText}，恰好是${quotaName}的全部未知邻格；数过眼前已知雷后还剩 ${rule.cap} 颗雷，所以残组合起来正好有 ${rule.cap} 颗雷。`
+          : `这些窄口的独有残组合起来是 ${residualText}，都在${quotaName}的未知邻格中；数过眼前已知雷后还剩 ${rule.cap} 颗雷，所以残组合起来至多容纳 ${rule.cap} 颗雷。`;
+        const k = rule.gates.length;
+        const choiceText = `在已经找到并校验的 ${k} 个窄口里，目标格 ${cn(targetCell)} 同时属于全部 ${k} 个；每个独有残组格只属于其中 1 个，窄口之外的格子不属于这组窄口。按“同时影响的窄口数量”比较，目标格是优先枚举点。`;
+        const capacityLimit = capacity.exact ? `残组总共只有 ${rule.cap} 颗雷` : `残组至多容纳 ${rule.cap} 颗雷`;
+        const branchText = `若目标无雷（${cn(targetCell)} 为空），每个窄口就只能依靠自己的独有残组；这些残组互不重叠，因此 ${k} 个窄口需要 ${k} 颗不同的雷，但${capacityLimit}，立刻放不下 ${k} 颗。这个分支立即矛盾，所以 ${cn(targetCell)} 必为雷。`;
+        return `先看纯图结构：${gateText} 都是删除后会切断两侧的分隔组。\n${witnessText}\n所以每个窄口至少含一颗雷。\n${capacityText}\n${choiceText}\n${branchText}`;
       }
       if (rule.type === 'corridor-unit') {
         const S = rule.S, a = rule.pair[0], b = rule.pair[1];

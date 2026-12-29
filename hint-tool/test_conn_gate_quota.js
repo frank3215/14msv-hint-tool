@@ -81,13 +81,21 @@ function verifiedStep(ctx, step) {
   assert.doesNotMatch(html, /此时还不预设两侧已有雷|此时不预设两侧已有雷/);
   assert.doesNotMatch(text, /名额/);
   assert.doesNotMatch(html, /名额/);
-  assert.match(text, /最自然的核对是先看它是否有雷/);
-  assert.match(text, /若 \(2,2\) 没有雷/);
-  assert.match(text, /这个分支马上矛盾/);
-  assert.match(html, /最自然的核对是先看它是否有雷/);
-  assert.match(html, /这个分支马上矛盾/);
-  assert.match(text, /唯一的公共点/);
-  assert.match(html, /唯一的公共点/);
+  assert.match(text, /在已经找到并校验的 4 个窄口里/);
+  assert.match(text, /同时属于全部 4 个/);
+  assert.match(text, /同时影响的窄口数量/);
+  assert.match(text, /优先枚举点/);
+  assert.match(text, /恰好是线索②（\(2,5\)=3）的全部未知邻格/);
+  assert.match(text, /还剩 3 颗雷/);
+  assert.match(text, /正好有 3 颗雷/);
+  assert.ok(text.indexOf('同时影响的窄口数量') < text.indexOf('若目标无雷'), '选点理由应先于“若目标无雷”');
+  assert.match(html, /在已经找到并校验的 4 个窄口里/);
+  assert.match(html, /同时属于全部 4 个/);
+  assert.ok(html.indexOf('同时影响的窄口数量') < html.indexOf('若目标无雷'), 'HTML 选点理由应先于“若目标无雷”');
+  assert.match(text, /这个分支立即矛盾/);
+  assert.match(html, /这个分支立即矛盾/);
+  assert.doesNotMatch(text, /最自然|全盘最优|穷尽全盘|旗雷/);
+  assert.doesNotMatch(html, /最自然|全盘最优|穷尽全盘|旗雷/);
   assert.match(text, /线索①/);
   assert.match(html, /线索①/);
   assert.match(text, /\(2,1\)=3/);
@@ -120,10 +128,52 @@ function verifiedStep(ctx, step) {
   };
   const text = Prover.renderProofText(proof);
   const html = Prover.renderProofHtml(proof);
-  assert.match(text, /这 3 个窄口唯一的公共点/);
-  assert.match(html, /这 3 个窄口唯一的公共点/);
+  assert.match(text, /在已经找到并校验的 3 个窄口里/);
+  assert.match(html, /在已经找到并校验的 3 个窄口里/);
+  assert.match(text, /同时属于全部 3 个/);
+  assert.match(html, /同时属于全部 3 个/);
   assert.doesNotMatch(text, /四个窄口/);
   assert.doesNotMatch(html, /四个窄口/);
+}
+
+{
+  const rows = [
+    '?????????',
+    '????F????',
+    '???.....?',
+    '???..??.?',
+    '??1..1?.?',
+    '???..??.?',
+    '???.....?',
+    '????F??.?',
+    '?????????',
+  ];
+  const result = ProofSearch.proveHint({
+    N: 9, rows,
+    evidence: [{ kind: 'clue', cell: 38, value: 1 }, { kind: 'clue', cell: 41, value: 1 }, { kind: 'conn' }],
+    target: { cell: 43, value: 1 },
+  }, { preferences: { avoidRefutation: true } });
+  assert.ok(result.ok, result.error || result.proof?.verifyErrors?.join('；'));
+  assert.ok(Cert.verifyProof(result.proof).ok);
+  const rule = result.proof.root.steps[0].rule;
+  assert.equal(rule.type, 'conn-gate-quota');
+  assert.equal(rule.gates.length, 3);
+  assert.ok(rule.gates.every(g => g.cells.includes(43)), '目标应同时属于全部 3 个窄口');
+  const text = Prover.renderProofText(result.proof);
+  const html = Prover.renderProofHtml(result.proof);
+  for (const out of [text, html]) {
+    assert.match(out, /\(4,4\)、\(5,4\)、\(6,4\)/);
+    assert.match(out, /\(4,5\)、\(5,5\)、\(6,5\)/);
+    assert.match(out, /恰好是它的全部未知邻格/);
+    assert.match(out, /所以这组正好有 1 颗雷/);
+    assert.match(out, /这些线索看到的独有格互不重叠/);
+    assert.match(out, /所以残组总共有 2 颗雷/);
+    assert.match(out, /在已经找到并校验的 3 个窄口里/);
+    assert.match(out, /同时属于全部 3 个/);
+    assert.match(out, /同时影响的窄口数量/);
+    assert.ok(out.indexOf('同时影响的窄口数量') < out.indexOf('若目标无雷'));
+    assert.doesNotMatch(out, /残组总共至多|全盘最优|穷尽全盘|旗雷/);
+  }
 }
 
 {
@@ -204,6 +254,20 @@ function verifiedStep(ctx, step) {
   assert.ok(step.rule.core.length >= 2 && step.rule.core.includes(43), 'core 应含目标且>=2格');
   assert.ok(step.rule.gates.length >= 3, '应至少3个通道');
   verifiedStep(ctx, step);
+
+  const proof = {
+    version: 1, N: 9, rows, facts: Array.from(ctx.facts), clues, conn: true,
+    target, mode: 'direct', root: { direct: true, steps: [step] },
+  };
+  const text = Prover.renderProofText(proof);
+  const html = Prover.renderProofHtml(proof);
+  for (const out of [text, html]) {
+    assert.match(out, /核格之间分不出高下/);
+    assert.ok(out.indexOf('公共核里若有雷') < out.indexOf('分不出高下'), '多核应先说明 pins 钉空');
+    assert.ok(out.indexOf('分不出高下') < out.indexOf('优先枚举点'));
+    assert.ok(out.indexOf('优先枚举点') < out.indexOf('若目标无雷'));
+    assert.doesNotMatch(out, /唯一最好|唯一优先|最自然|全盘最优|穷尽全盘|旗雷/);
+  }
 
   const check = rule => Rules.verifyDerive(ctx, { ...step, rule }, ctx.facts, null);
 

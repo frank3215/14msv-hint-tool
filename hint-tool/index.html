@@ -304,7 +304,14 @@
   .pconclude { padding: 9px 11px; margin-top: 8px; background: #101a10; border: 1px solid #2e3a2e; border-radius: 4px; color: #cfe6cf; font-size: 12.5px; }
   .proof-debug { margin-top: 10px; border: 1px dashed #3a3a3a; border-radius: 4px; background: #0b0b0b; }
   .proof-debug summary { cursor: pointer; padding: 6px 9px; font-size: 12px; color: #9a9a9a; user-select: none; }
+  .proof-debug-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 9px 0; }
+  .proof-debug-actions button { font: inherit; font-size: 11.5px; color: #cfcfcf; background: #191919; border: 1px solid #3a3a3a; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+  .proof-debug-actions button:hover { border-color: #666; color: #fff; }
+  .proof-debug-status { color: #8fe08f; font-size: 11.5px; }
+  .proof-debug-section { margin-top: 8px; }
+  .proof-debug-section-title { padding: 0 9px; font-size: 11.5px; color: var(--dim); }
   .proof-debug pre { margin: 0; padding: 8px 10px 10px; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #cfcfcf; white-space: pre-wrap; word-break: break-word; }
+  .proof-debug-section pre { margin-top: 2px; }
   .pfig { display: inline-grid; gap: 2px; background: #000; padding: 4px; border: 1px solid #333; border-radius: 4px; width: max-content; }
   .pfig .pc { position: relative; width: 23px; height: 23px; display: flex; align-items: center; justify-content: center; font: 700 12px/1 ui-sans-serif, system-ui, sans-serif; border-radius: 2px; background: #070707; color: #b5b5b5; }
   .pfig .pc.wall-segments { font-size: 10px; white-space: pre-line; text-align: center; font-variant-numeric: tabular-nums; }
@@ -835,7 +842,7 @@
 <script id="proofViewScript" src="proof_view.js?v=74"></script>
 <script id="proofAlgebraViewScript" src="proof_algebra_view.js?v=132"></script>
 <script id="proofLiarViewScript" src="proof_liar_view.js?v=19"></script>
-<script id="proofRenderScript" src="proof_render.js?v=99"></script>
+<script id="proofRenderScript" src="proof_render.js?v=100"></script>
 <script id="proofPropertiesScript" src="property_search.js?v=1"></script>
 <script id="proofMainScript" src="prover.js?v=76"></script>
 <script src="replay.js?v=12"></script>
@@ -2502,7 +2509,8 @@
     ['excludeMisc', '不使用杂项结论', '排除推理 Wiki 杂项中的结论，包括中间步骤和备选证法'],
     ['forceRefutation', '强制使用反证法', '只生成以目标反值为反设的证明，与“尽量不用反证法”互斥'],
   ];
-  let proofPreferences = Object.fromEntries(proofPreferenceItems.map(([key]) => [key, !['forceRefutation','excludeMisc'].includes(key)]));
+  const proofFactoryPreferences = Object.freeze(Object.fromEntries(proofPreferenceItems.map(([key]) => [key, !['forceRefutation','excludeMisc'].includes(key)])));
+  let proofPreferences = { ...proofFactoryPreferences };
   try {
     const saved = JSON.parse(localStorage.getItem(proofPreferenceKey) || 'null');
     if (saved) proofPreferenceItems.forEach(([key]) => { if (typeof saved[key] === 'boolean') proofPreferences[key] = saved[key]; });
@@ -2522,6 +2530,239 @@
     catch (_) { target.scrollIntoView(); }
     const first = pref.querySelector('input[data-preference]');
     if (first) { try { first.focus({ preventScroll: true }); } catch (_) {} }
+  }
+  function cloneProofDebugValue(value) {
+    if (value === undefined) return undefined;
+    if (typeof structuredClone === 'function') {
+      try { return structuredClone(value); } catch (_) {}
+    }
+    return JSON.parse(JSON.stringify(value));
+  }
+  function freezeProofDebugValue(value) {
+    if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+    Object.freeze(value);
+    for (const key of Object.keys(value)) freezeProofDebugValue(value[key]);
+    return value;
+  }
+  function deriveProofRuleSummary(input) {
+    const evidence = input && Array.isArray(input.evidence) ? input.evidence : [];
+    const rules = [];
+    const kinds = new Set();
+    const totalValues = new Set();
+    const clueCancellation = [], clueCross = [];
+    for (const item of evidence) {
+      if (!item || typeof item !== 'object') continue;
+      if (item.kind === 'clue') {
+        if (item.cancellation === true && Number.isInteger(item.cell)) clueCancellation.push(item.cell);
+        if (item.cross === true && Number.isInteger(item.cell)) clueCross.push(item.cell);
+        continue;
+      }
+      rules.push(cloneProofDebugValue(item));
+      kinds.add(item.kind);
+      if (item.kind === 'total' && Number.isInteger(item.value)) totalValues.add(item.value);
+    }
+    const add = (kind, extra) => {
+      if (kinds.has(kind)) return;
+      rules.push({ kind, ...(extra || {}) });
+      kinds.add(kind);
+    };
+    const multi = Boolean(input && input.multi === true);
+    const liar = Boolean(input && input.liar === true);
+    const wall = Boolean(input && input.wall === true);
+    const cancellation = Boolean(input && input.cancellation === true) || kinds.has('cancellation');
+    const cross = Boolean(input && input.cross === true) || kinds.has('cross');
+    const domino = Boolean(input && input.domino === true) || kinds.has('domino');
+    if (multi) add('multi');
+    if (liar) add('liar');
+    if (wall) add('wall');
+    if (input && input.cancellation === true) add('cancellation', { coloring: (input && input.coloring) || 'checker' });
+    if (input && input.cross === true) add('cross', { reach: Number.isInteger(input && input.reach) ? input.reach : 2 });
+    if (input && input.domino === true) add('domino');
+    let coloring = input && input.coloring != null ? input.coloring : 'checker';
+    let reach = input && Number.isInteger(input.reach) ? input.reach : 2;
+    for (const item of evidence) {
+      if (!item || typeof item !== 'object') continue;
+      if (item.kind === 'cancellation' && item.coloring) coloring = item.coloring;
+      if (item.kind === 'cross' && Number.isInteger(item.reach)) reach = item.reach;
+    }
+    const semanticFlags = {
+      multi,
+      liar,
+      wall,
+      cancellation,
+      cross,
+      domino,
+      conn: kinds.has('conn'),
+      outside: kinds.has('outside'),
+      quad: kinds.has('quad'),
+      triple: kinds.has('triple'),
+      total: totalValues.size === 1 ? [...totalValues][0] : null,
+      coloring,
+      reach,
+    };
+    const localClueFlags = {
+      cancellation: clueCancellation.sort((a, b) => a - b),
+      cross: clueCross.sort((a, b) => a - b),
+    };
+    return { rules, semanticFlags, localClueFlags };
+  }
+  function buildLegacyProofSnapshot(input, method, methodIndex, factoryPreferences, preferences) {
+    if (!input) return null;
+    const methodLabel = typeof method === 'string' && method ? method : null;
+    const index = Number.isInteger(methodIndex) ? methodIndex : null;
+    const missing = [];
+    if (methodLabel === null) missing.push('method');
+    if (!Array.isArray(input.rows) || !input.rows.length) missing.push('rows');
+    if (!input.target || !Number.isInteger(input.target.cell)) missing.push('target');
+    const ruleSummary = deriveProofRuleSummary(input);
+    const snapshot = {
+      N: input.N,
+      rows: Array.isArray(input.rows) ? input.rows.slice() : [],
+      rules: ruleSummary.rules,
+      semanticFlags: ruleSummary.semanticFlags,
+      localClueFlags: ruleSummary.localClueFlags,
+      target: input.target ? { ...input.target } : null,
+      evidence: cloneProofDebugValue(input.evidence || []),
+      proverInput: cloneProofDebugValue(input),
+      factoryPreferences: cloneProofDebugValue(factoryPreferences),
+      actualPreferences: cloneProofDebugValue(preferences),
+      method: methodLabel,
+      methodIndex: index,
+      methodChoice: index === null ? null : (index === 0 ? 'default' : 'alternative'),
+      methodIdentifier: methodLabel !== null && index !== null ? `${methodLabel} [${index}]` : null,
+      missing,
+    };
+    return freezeProofDebugValue(snapshot);
+  }
+  function buildLegacyProofDebug(choice, snapshot, prover, errorText, attempts, renderInfo) {
+    const proof = choice && choice.proof ? choice.proof : null;
+    const hasTraits = Boolean(choice) && Object.prototype.hasOwnProperty.call(choice, 'traits') && choice.traits !== undefined;
+    const proofHtmlAttempted = Boolean(renderInfo && renderInfo.proofHtmlAttempted === true);
+    const proofHtmlPresent = Boolean(renderInfo && renderInfo.proofHtmlPresent === true);
+    const proofHtmlError = renderInfo && renderInfo.proofHtmlError ? String(renderInfo.proofHtmlError) : null;
+    const missing = [];
+    if (!proof) missing.push('proof');
+    if (!proofHtmlPresent) missing.push('proofHtml');
+    if (!snapshot || snapshot.method === null) missing.push('method');
+    if (!hasTraits) missing.push('traits');
+    let proofText = null, renderTextError = null;
+    if (proof) {
+      try { proofText = prover.renderProofText(proof); }
+      catch (e) { renderTextError = String(e && e.message || e); missing.push('proofText'); }
+    } else missing.push('proofText');
+    let publicCheck = null;
+    if (proof) {
+      try {
+        const checked = prover.verifyProof(proof);
+        publicCheck = { ok: checked && checked.ok === true, errors: checked && Array.isArray(checked.errors) ? checked.errors.slice() : [] };
+      } catch (e) { publicCheck = { ok: false, errors: [String(e && e.message || e)] }; }
+    }
+    let complexity = null;
+    if (proof) {
+      try { const c = prover.proofComplexity(proof); complexity = { steps: c && c.steps != null ? c.steps : null, branches: c && c.branches != null ? c.branches : null }; }
+      catch (_) { complexity = null; }
+    }
+    const audit = {
+      proofPresent: Boolean(proof),
+      proofHtmlAttempted,
+      proofHtmlPresent,
+      proofHtmlError,
+      proofTextPresent: proofText !== null,
+      renderTextError,
+      method: snapshot ? snapshot.method : null,
+      methodIndex: snapshot ? snapshot.methodIndex : null,
+      methodIdentifier: snapshot ? snapshot.methodIdentifier : null,
+      publicVerifyProof: publicCheck,
+      proofVerifiedFlag: proof ? proof.verified === true : null,
+      proofVerifyErrors: proof && Array.isArray(proof.verifyErrors) ? proof.verifyErrors.slice() : [],
+      mode: proof ? (proof.mode != null ? proof.mode : (proof.root && proof.root.direct === true ? 'direct' : (proof.root ? 'refutation' : null))) : null,
+      direct: proof ? (proof.mode === 'direct' || (proof.root && proof.root.direct === true)) : null,
+      complexity,
+      selection: proof && proof.selection ? cloneProofDebugValue(proof.selection) : null,
+      unmet: proof && proof.selection && Array.isArray(proof.selection.unmet) ? proof.selection.unmet.slice() : [],
+      stats: proof && proof.stats ? cloneProofDebugValue(proof.stats) : null,
+      traits: hasTraits ? cloneProofDebugValue(choice.traits) : null,
+      traitsMissing: !hasTraits,
+      traitsNote: hasTraits ? null : '当前生产 proveHint 结果未提供 traits 字段；不编造分类。',
+      ...(errorText ? { error: errorText } : {}),
+      ...(errorText && Array.isArray(attempts) && attempts.length ? {
+        attemptedTargetValues: attempts.map(item => item && item.target ? item.target.value : null),
+        attemptedInputs: attempts.map(item => cloneProofDebugValue(item)),
+      } : {}),
+      missing,
+    };
+    const humanText = proofText !== null ? proofText : '（缺少：本次未生成证明正文；不编造证明。）';
+    const snapshotText = snapshot ? JSON.stringify(snapshot, null, 2) : '（缺少：生成时未捕获到 proverInput 快照；不编造盘面、证据或偏好。）';
+    const auditText = JSON.stringify(audit, null, 2);
+    const combinedText = [
+      '=== 旧版纯文字坐标证明（renderProofText 人类正文，非 JSON） ===',
+      humanText,
+      '',
+      '=== 复现快照（生成时不可变，不是证明正文） ===',
+      snapshotText,
+      '',
+      '=== traits / audit（独立元数据） ===',
+      auditText,
+    ].join('\n');
+    const downloadPayload = {
+      schema: 'legacy-proof-reproduction-v1',
+      proofText: proofText !== null ? proofText : null,
+      debugSnapshot: snapshot || null,
+      audit,
+      proof: proof || null,
+    };
+    const downloadText = JSON.stringify(downloadPayload, null, 2);
+    const debugN = snapshot && snapshot.N != null ? snapshot.N : (proof && proof.N != null ? proof.N : 'x');
+    const debugCell = snapshot && snapshot.target && snapshot.target.cell != null ? snapshot.target.cell : (proof && proof.target && proof.target.cell != null ? proof.target.cell : 'x');
+    return {
+      humanText, snapshotText, auditText, combinedText, downloadText, audit,
+      fileName: `legacy-proof-debug-N${debugN}-cell${debugCell}.json`,
+    };
+  }
+  function legacyProofDebugHtml(debug) {
+    return `<details class="proof-debug"><summary>调试：旧版纯文字坐标证明（无图）与复现快照</summary>` +
+      `<div class="proof-debug-actions"><button type="button" class="proof-debug-copy">复制调试信息</button>` +
+      `<button type="button" class="proof-debug-download">下载复现 JSON</button>` +
+      `<span class="proof-debug-status" role="status"></span></div>` +
+      `<section class="proof-debug-section"><div class="proof-debug-section-title">旧版纯文字坐标证明（renderProofText 人类正文，非 JSON）</div>` +
+      `<pre class="proof-debug-text">${escapeHtml(debug.humanText)}</pre></section>` +
+      `<section class="proof-debug-section"><div class="proof-debug-section-title">复现快照（生成时不可变，不是证明正文）</div>` +
+      `<pre class="proof-debug-snapshot-pre">${escapeHtml(debug.snapshotText)}</pre></section>` +
+      `<section class="proof-debug-section"><div class="proof-debug-section-title">traits / audit（独立元数据）</div>` +
+      `<pre class="proof-debug-audit-pre">${escapeHtml(debug.auditText)}</pre></section>` +
+      `</details>`;
+  }
+  function bindLegacyProofDebug(root, debug, current) {
+    const box = root.querySelector('.proof-debug');
+    if (!box) return;
+    const status = box.querySelector('.proof-debug-status');
+    const fresh = () => !current || current();
+    box.querySelector('.proof-debug-copy')?.addEventListener('click', async () => {
+      if (!fresh()) return;
+      let copied = false;
+      try {
+        if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(debug.combinedText); copied = true; }
+      } catch (_) {}
+      if (!copied) {
+        try {
+          const area = document.createElement('textarea');
+          area.value = debug.combinedText;
+          area.style.cssText = 'position:fixed;left:-9999px;top:0';
+          document.body.append(area); area.select();
+          copied = document.execCommand('copy'); area.remove();
+        } catch (_) { copied = false; }
+      }
+      if (status && fresh()) status.textContent = copied ? '已复制调试信息（含人类正文、复现快照与 audit）' : '复制失败，请手动选择上方文本';
+    });
+    box.querySelector('.proof-debug-download')?.addEventListener('click', () => {
+      if (!fresh()) return;
+      const url = URL.createObjectURL(new Blob([debug.downloadText], { type: 'application/json;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url; link.download = debug.fileName;
+      document.body.append(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      if (status && fresh()) status.textContent = '已下载复现 JSON';
+    });
   }
   async function solveAndRenderProof(box, N, rows, info, current) {
     const host = box, callerCurrent = current, run = {};
@@ -2560,10 +2801,42 @@
     const prover = await ensureProofScripts();
     if (!current()) return null;
     const t0 = Date.now();
+    const preferences = { ...proofPreferences };
+    const factoryPreferences = { ...proofFactoryPreferences };
+    const snapshotsByProof = new WeakMap();
+    const snapshotsByValue = new Map();
+    const attempts = [];
+    const makeProverInput = value => ({
+      N,
+      rows: Array.isArray(rows) ? rows.slice() : String(rows).trim().split(/\r?\n/),
+      evidence: cloneProofDebugValue(info.evidence || []),
+      multi: info.multi === true,
+      liar: info.liar === true,
+      wall: info.wall === true,
+      cancellation: info.cancellation === true,
+      coloring: 'checker',
+      cross: info.cross === true,
+      reach: 2,
+      domino: info.domino === true,
+      target: { cell: info.ti, value },
+    });
     let res;
     try {
-      const prove = value => prover.proveHint({ N, rows, evidence: info.evidence, multi: info.multi, liar: info.liar, wall: info.wall, cancellation: info.cancellation === true, coloring: 'checker', cross: info.cross === true, reach: 2, domino: info.domino === true, target: { cell: info.ti, value } },
-        { alternatives: true, preferences: { ...proofPreferences } });
+      const prove = value => {
+        const input = makeProverInput(value);
+        const snapshotInput = freezeProofDebugValue(cloneProofDebugValue(input));
+        snapshotsByValue.set(value, snapshotInput);
+        attempts.push(snapshotInput);
+        const result = prover.proveHint(cloneProofDebugValue(input),
+          { alternatives: true, preferences: { ...preferences } });
+        if (result) {
+          if (result.proof) snapshotsByProof.set(result.proof, snapshotInput);
+          for (const alternative of result.alternatives || []) {
+            if (alternative && alternative.proof) snapshotsByProof.set(alternative.proof, snapshotInput);
+          }
+        }
+        return result;
+      };
       if (info.targetVal === 0 || info.targetVal === 1) res = prove(info.targetVal);
       else {
         const mine = prove(1);
@@ -2574,23 +2847,96 @@
         }
       }
     } catch (e) { res = { ok: false, error: String(e.message || e) }; }
-    const elapsed = Date.now() - t0, proof = res.proof;
-    const proofHtml = p => prover.renderProofHtml(p) +
-      `<details class="proof-debug"><summary>调试：旧版纯文字坐标证明（无图）</summary><pre>${escapeHtml(prover.renderProofText(p))}</pre></details>`;
+    const elapsed = Date.now() - t0;
+    const snapshotForProof = proof => {
+      if (!proof) return attempts.length ? attempts[attempts.length - 1] : null;
+      const fromProof = snapshotsByProof.get(proof);
+      if (fromProof) return fromProof;
+      if (proof.target && snapshotsByValue.has(proof.target.value)) {
+        const candidate = snapshotsByValue.get(proof.target.value);
+        if (candidate && candidate.N === proof.N && Array.isArray(proof.rows) &&
+            proof.rows.length === candidate.rows.length &&
+            proof.rows.every((row, i) => row === candidate.rows[i]) &&
+            proof.target.cell === candidate.target?.cell && proof.target.value === candidate.target?.value)
+          return candidate;
+      }
+      return null;
+    };
+    const makeChoice = (entry, method, methodIndex, errorText = null, withDebug = true, renderInfo = null) => {
+      const proof = entry && entry.proof ? entry.proof : null;
+      const snapshotInput = snapshotForProof(proof);
+      const snapshot = buildLegacyProofSnapshot(snapshotInput, method, methodIndex, factoryPreferences, preferences);
+      const choice = {
+        method: typeof method === 'string' && method ? method : null,
+        proof,
+        ...(entry && Object.prototype.hasOwnProperty.call(entry, 'traits') ? { traits: entry.traits } : {}),
+      };
+      return { choice, snapshot, debug: withDebug ? buildLegacyProofDebug(choice, snapshot, prover, errorText, attempts, renderInfo) : null };
+    };
     if (!res.ok) {
-      box.innerHTML = `<div class="proof-err">证明生成失败：${escapeHtml(res.error || '未知错误')}</div>` +
-        (proof ? proofHtml(proof) : '');
+      const proof = res.proof || null;
+      let proofHtml = '', proofHtmlError = null, proofHtmlAttempted = false;
+      if (proof) {
+        proofHtmlAttempted = true;
+        try {
+          proofHtml = prover.renderProofHtml(proof);
+          if (typeof proofHtml !== 'string' || !proofHtml.trim()) throw new Error('renderProofHtml 返回空内容');
+        } catch (e) { proofHtmlError = String(e && e.message || e); proofHtml = ''; }
+      }
+      const renderInfo = { proofHtmlAttempted, proofHtmlPresent: proofHtmlAttempted && proofHtmlError === null, proofHtmlError };
+      const debugData = makeChoice(proof ? { proof } : null, null, null, res.error || '未知错误', true, renderInfo);
+      let html = `<div class="proof-err">证明生成失败：${escapeHtml(res.error || '未知错误')}</div>`;
+      if (proof && proofHtmlError) html += `<div class="proof-html-err proof-err" role="alert">HTML 证明图卡渲染失败：${escapeHtml(proofHtmlError)}</div>`;
+      else if (proof) html += proofHtml;
+      html += legacyProofDebugHtml(debugData.debug);
+      box.innerHTML = html;
+      bindLegacyProofDebug(box, debugData.debug, current);
+      return null;
+    }
+    const rawEntries = [
+      { method: res.method ?? null, proof: res.proof || null, ...(Object.prototype.hasOwnProperty.call(res, 'traits') ? { traits: res.traits } : {}) },
+      ...(res.alternatives || []).map(alt => ({
+        method: alt && alt.method != null ? alt.method : null,
+        proof: alt && alt.proof ? alt.proof : null,
+        ...(alt && Object.prototype.hasOwnProperty.call(alt, 'traits') ? { traits: alt.traits } : {}),
+      })),
+    ];
+    const choices = [];
+    rawEntries.forEach((entry, index) => {
+      if (!entry.proof) return;
+      const made = makeChoice(entry, entry.method, index, null, false);
+      choices.push({ ...made.choice, index, snapshot: made.snapshot, debug: null, cachedDebug: null });
+    });
+    if (!choices.length) {
+      const errorText = 'proveHint 返回 ok 但没有证明对象';
+      const debugData = makeChoice(null, null, null, errorText);
+      box.innerHTML = `<div class="proof-err">证明生成失败：${escapeHtml(errorText)}</div>` + legacyProofDebugHtml(debugData.debug);
+      bindLegacyProofDebug(box, debugData.debug, current);
       return null;
     }
     box.innerHTML = '<div class="proof-status"><span aria-live="polite"></span></div><div class="proof-content"></div>';
     const status = box.firstElementChild.firstElementChild, content = box.lastElementChild;
     const fallback = document.createElement('p'); fallback.className = 'proof-preference-fallback'; fallback.setAttribute('role', 'status'); content.before(fallback);
-    const render = (p, manual = false) => {
+    const render = (choice, manual = false) => {
+      const p = choice.proof;
       const { steps, branches } = prover.proofComplexity(p);
       const structureCalls = p.stats?.structureSatCalls;
+      let proofHtml = '', proofHtmlError = null;
+      try {
+        proofHtml = prover.renderProofHtml(p);
+        if (typeof proofHtml !== 'string' || !proofHtml.trim()) throw new Error('renderProofHtml 返回空内容');
+      } catch (e) { proofHtmlError = String(e && e.message || e); proofHtml = ''; }
+      const renderInfo = { proofHtmlAttempted: true, proofHtmlPresent: proofHtmlError === null, proofHtmlError };
+      const debug = buildLegacyProofDebug(choice, choice.snapshot, prover, null, null, renderInfo);
+      choice.cachedDebug = debug;
       status.textContent = `✓ 已通过形式化校验 · 展开 ${steps} 步 · ${branches} 个显式证明分支 · SAT 预检 ${p.stats?.satCalls || 0} 次` +
-        (structureCalls ? ` · 子结构 SAT ${structureCalls} 次` : '') + ` · 耗时 ${elapsed} ms`;
-      content.innerHTML = proofHtml(p);
+        (structureCalls ? ` · 子结构 SAT ${structureCalls} 次` : '') + ` · 耗时 ${elapsed} ms` +
+        (proofHtmlError ? ' · HTML 图卡渲染失败（见下方错误与调试快照）' : '');
+      const html = proofHtmlError
+        ? `<div class="proof-html-err proof-err" role="alert">HTML 证明图卡渲染失败：${escapeHtml(proofHtmlError)}（证明正文与复现快照仍可查看；缺失项见 audit）</div>`
+        : proofHtml;
+      content.innerHTML = html + legacyProofDebugHtml(debug);
+      bindLegacyProofDebug(content, debug, current);
       const unmet = p.selection?.unmet || [];
       fallback.hidden = !unmet.length;
       fallback.textContent = '';
@@ -2607,24 +2953,32 @@
         link.addEventListener('click', (e) => { e.preventDefault(); openProofPreferences(link); });
         fallback.append(link, prefix.slice(idx + 2) + names);
       }
-      return { proof: p, steps, branches };
+      return proofHtmlError ? null : { proof: p, steps, branches, choice };
     };
-    if (res.alternatives?.length) {
-      const choices = [res, ...res.alternatives];
+    if (choices.length > 1) {
       const label = document.createElement('label'), select = document.createElement('select');
       label.className = 'proof-method';
       label.append('证法', select);
-      choices.forEach(({ method }, i) => { select.add(new Option(method + (i === 0 ? '（默认）' : ''), String(i))); });
-      select.addEventListener('change', () => { render(choices[Number(select.value)].proof, true); });
+      choices.forEach((choice, i) => { select.add(new Option((choice.method || '（证法标识缺失）') + (i === 0 ? '（默认）' : ''), String(i))); });
+      select.addEventListener('change', () => {
+        const choice = choices[Number(select.value)];
+        if (choice) render(choice, true);
+      });
       content.before(label);
     }
-    if (!res.alternatives?.length && res.method) {
+    if (choices.length === 1 && choices[0].method) {
       const method = document.createElement('div');
       method.className = 'proof-method';
-      method.textContent = '证法：' + res.method + (res.method === '局部雷位枚举' && prover.proofComplexity(proof).branches > 0 ? '（分类讨论）' : '');
+      method.textContent = '证法：' + choices[0].method + (choices[0].method === '局部雷位枚举' && prover.proofComplexity(choices[0].proof).branches > 0 ? '（分类讨论）' : '');
       content.before(method);
     }
-    return render(proof);
+    if (choices.length === 1 && !choices[0].method) {
+      const method = document.createElement('div');
+      method.className = 'proof-method';
+      method.textContent = '证法：缺失（当前 proveHint 结果未提供 method 标识）';
+      content.before(method);
+    }
+    return render(choices[0]);
   }
 
   let propertyInput=null,propertySeq=0;
