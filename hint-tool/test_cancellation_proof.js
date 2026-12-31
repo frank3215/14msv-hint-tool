@@ -24,6 +24,15 @@ function mustProve(N, rows, evidence, cell, value) {
   assert.equal(r.proof.mode, 'direct');
   return r;
 }
+// Endpoint-only total certificates are backend diagnostics, never human cards.
+function mustMachineProve(N, rows, evidence, cell, value) {
+  const r = prove(N, rows, evidence, cell, value);
+  assert.equal(r.status, 'readable_proof_unavailable');
+  assert.equal(r.ok, false);
+  assert.equal(r.proof, undefined);
+  assert.equal(P.verifyProof(r.diagnostics.proof).ok, true);
+  return { proof: r.diagnostics.proof };
+}
 function rotate(rows, dir) {
   const N = rows.length;
   const out = Array.from({ length: N }, () => Array(N).fill('.'));
@@ -139,10 +148,10 @@ test('sat-parity 校验器独立重算：移除关键安全前提后必须拒绝
   assert.ok(typeof err === 'string' && err.length, '应拒绝移除前提后的步骤');
 });
 
-// ---------- n-total-quota ----------
+// ---------- n-total-quota 后台证书（不作为人类证明） ----------
 const totalRealRows = ['F11F111?', '2?01??F?', 'F3F2F00?', '?F2FFF01', '.F10300F', '.1FF?FF2', '.FF3F.12', '.?1F2.F?'];
 test('n-total-quota 真实代表：总额 26 + 颜色容量定 (5,1) 等三格雷', () => {
-  const r = mustProve(8, totalRealRows, [clue(41, 1), { kind: 'total', value: 26 }], 32, 1);
+  const r = mustMachineProve(8, totalRealRows, [clue(41, 1), { kind: 'total', value: 26 }], 32, 1);
   const s = r.proof.root.steps[0];
   assert.equal(s.rule.type, 'n-total-quota');
   for (const cell of [32, 40, 48]) assert.ok(s.conclusions.some(c => c.cell === cell && c.val === 1));
@@ -151,7 +160,7 @@ test('n-total-quota 真实代表：总额 26 + 颜色容量定 (5,1) 等三格�
 test('n-total-quota 最小合成盘：剩余名额紧时颜色组全满', () => {
   const rows = ['00000', 'F0.00', '.1.00', '0F0..', '.0000'];
   const ev = [clue(11, 1), { kind: 'total', value: 7 }];
-  const r = mustProve(5, rows, ev, 10, 1);
+  const r = mustMachineProve(5, rows, ev, 10, 1);
   assert.equal(r.proof.root.steps[0].rule.type, 'n-total-quota');
   assert.ok(r.proof.root.steps[0].conclusions.some(c => c.cell === 10 && c.val === 1));
 });
@@ -160,7 +169,7 @@ test('n-total-quota 旋转后仍出证', () => {
   const rows = rotate(['00000', 'F0.00', '.1.00', '0F0..', '.0000'], 'CW');
   const ev = mapEvidence([clue(11, 1)], 5, 'CW').concat([{ kind: 'total', value: 7 }]);
   const tc = mapCell(10, 5, 'CW');
-  const r = mustProve(5, rows, ev, tc, 1);
+  const r = mustMachineProve(5, rows, ev, tc, 1);
   assert.equal(r.proof.root.steps[0].rule.type, 'n-total-quota');
 });
 
@@ -174,7 +183,7 @@ const b1Clues = [[2, 0], [4, 0], [5, 1], [6, 0], [11, 1], [12, 1], [15, 0], [19,
 const b1Evidence = b1Clues.concat([{ kind: 'total', value: 26 }]);
 
 test('B1 组件闭包+total：8 线索闭包一卡钉定 #42 空与 #43 雷（>5 线索确实参与）', () => {
-  const r = mustProve(8, b1Rows, b1Evidence, 42, 0);
+  const r = mustMachineProve(8, b1Rows, b1Evidence, 42, 0);
   const s = r.proof.root.steps[0];
   assert.equal(s.rule.type, 'n-total-quota');
   assert.equal(s.rule.clues.length, 8, '应恰好使用目标连通组件的 8 条线索');
@@ -182,12 +191,12 @@ test('B1 组件闭包+total：8 线索闭包一卡钉定 #42 空与 #43 雷（>5
   assert.ok(s.conclusions.some(c => c.cell === 42 && c.val === 0));
   assert.ok(s.conclusions.some(c => c.cell === 43 && c.val === 1));
   // 同盘 #43 由同一闭包独立出证
-  const r43 = mustProve(8, b1Rows, b1Evidence, 43, 1);
+  const r43 = mustMachineProve(8, b1Rows, b1Evidence, 43, 1);
   assert.ok(r43.proof.root.steps[0].conclusions.some(c => c.cell === 43 && c.val === 1));
 });
 
 test('B1 负例：去掉 [R] 总额后，组件闭包步骤被校验器拒绝', () => {
-  const r = mustProve(8, b1Rows, b1Evidence, 42, 0);
+  const r = mustMachineProve(8, b1Rows, b1Evidence, 42, 0);
   const step = r.proof.root.steps[0];
   const ctxNoTotal = { N: 8, clues: r.proof.clues, total: null, adj: Core.buildAdj(8), cancellation: true };
   const st = Core.parseRows(8, b1Rows, false);
@@ -205,7 +214,7 @@ const b2Evidence = b2Clues.concat([{ kind: 'total', value: 26 }]);
 const B2_GAPS = [[5, 1], [13, 1], [29, 1], [53, 1], [61, 1], [37, 0], [8, 0], [16, 0], [24, 0]];
 
 test('B2 全线索+total：一张全集卡覆盖同盘 9 个缺口且公共校验通过', () => {
-  const r = mustProve(8, b2Rows, b2Evidence, 5, 1);
+  const r = mustMachineProve(8, b2Rows, b2Evidence, 5, 1);
   const s = r.proof.root.steps[0];
   assert.equal(s.rule.type, 'n-total-quota');
   assert.ok(s.rule.clues.length >= 20, '应使用全线索作用域，实际 ' + s.rule.clues.length);
@@ -219,7 +228,7 @@ test('B2 负例：去掉总额或关键线索 (2,1)=cell17 后目标不再可证
   const noTotal = prove(8, b2Rows, b2Clues, 5, 1);
   assert.equal(noTotal.ok, false);
   // 原证书在 total=null 上下文必须被校验器拒绝
-  const r = mustProve(8, b2Rows, b2Evidence, 5, 1);
+  const r = mustMachineProve(8, b2Rows, b2Evidence, 5, 1);
   const step = r.proof.root.steps[0];
   const st = Core.parseRows(8, b2Rows, false);
   const ctxNoTotal = { N: 8, clues: r.proof.clues, total: null, adj: Core.buildAdj(8), cancellation: true };
@@ -231,7 +240,7 @@ test('B2 负例：去掉总额或关键线索 (2,1)=cell17 后目标不再可证
   // 对照：移除一条非关键线索仍可由其余全集证明，说明负例确实绑定关键前提
   const withoutOther = b2Evidence.filter(e => e.cell !== 3);
   const kept = prove(8, b2Rows, withoutOther, 5, 1);
-  assert.equal(kept.ok, true, '移除无关线索 cell3 不应破坏该证明');
+  assert.equal(kept.diagnostics.verified, true, '移除无关线索 cell3 不应破坏后台证书');
 });
 
 // ---------- 独立校验 / 关键负例 ----------
@@ -267,7 +276,7 @@ test('n-balance 负例：把关键已知安全独有格改成未知后距离前�
 });
 
 test('n-total-quota 负例：证据缺少 [R] 总额时步骤被拒', () => {
-  const r = P.proveHint({ N: 8, rows: totalRealRows, evidence: [clue(41, 1), { kind: 'total', value: 26 }, CANCEL], cancellation: true, target: { cell: 32, value: 1 } }, {});
+  const r = mustMachineProve(8, totalRealRows, [clue(41, 1), { kind: 'total', value: 26 }], 32, 1);
   const step = r.proof.root.steps[0];
   const ctxNoTotal = { N: 8, clues: r.proof.clues, total: null, adj: Core.buildAdj(8), cancellation: true };
   const st = Core.parseRows(8, totalRealRows, false);

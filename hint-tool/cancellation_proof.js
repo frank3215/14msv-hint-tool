@@ -915,7 +915,7 @@
   }
 
   // 找一个直接强制目标的单步：单线索 → 双线索 → N 网络 → 总额子集。
-  function findGoalStep(ctx, st, goal, deadline, memo) {
+  function findGoalStep(ctx, st, goal, deadline, memo, options = {}) {
     for (const clue of ctx.clues) {
       const step = fillStep(ctx, st, clue);
       if (step && step.conclusions.some(c => c.cell === goal.cell && c.val === goal.val)) return { step, kind: RULE_FILL };
@@ -926,6 +926,12 @@
         const step = pairStep(ctx, st, ctx.clues[i], ctx.clues[j]);
         if (step && step.conclusions.some(c => c.cell === goal.cell && c.val === goal.val)) return { step, kind: RULE_PAIR };
       }
+    }
+    // Endpoint certificates have no human derivation. Human search can still
+    // compose the explainable fill/pair steps and whole-board total below.
+    if (options.humanOnly) {
+      const whole = totalWholeStep(ctx, st);
+      return stepHitsGoal(whole, goal) ? { step: whole, kind: RULE_TOTAL } : null;
     }
     const network = findNetworkGoalStep(ctx, st, goal, deadline, memo);
     if (network) return { step: network, kind: RULE_NETWORK };
@@ -955,7 +961,7 @@
     for (let iter = 0; iter < 16; iter++) {
       if (st[goal.cell] === goal.val) return { steps, st };
       if (st[goal.cell] !== UNK) return null;
-      const direct = findGoalStep(ctx, st, goal, deadline, cspMemo);
+      const direct = findGoalStep(ctx, st, goal, deadline, cspMemo, options);
       if (direct) {
         // 复杂 N 网络优先拆成 2..4 张有序卡片（目标结论在最后一张）。
         if (direct.kind === RULE_NETWORK) {
@@ -972,7 +978,7 @@
       }
       if (Date.now() > deadline) return null;
       // 中间步：优先目标相关线索的 fill / pair / total。
-      const intermediate = findIntermediateStep(ctx, st, goalClueCells, deadline, cspMemo);
+      const intermediate = findIntermediateStep(ctx, st, goalClueCells, deadline, cspMemo, options);
       if (!intermediate) return null;
       steps.push(intermediate);
       applyConclusions(st, intermediate);
@@ -980,7 +986,7 @@
     return st[goal.cell] === goal.val ? { steps, st } : null;
   }
 
-  function findIntermediateStep(ctx, st, goalClueCells, deadline, memo) {
+  function findIntermediateStep(ctx, st, goalClueCells, deadline, memo, options = {}) {
     const relevant = ctx.clues.filter(c => goalClueCells.has(c.cell));
     const ordered = relevant.length ? relevant : ctx.clues;
     // 1) 相关单线索 fill
@@ -995,6 +1001,7 @@
       const step = pairStep(ctx, st, ctx.clues[i], ctx.clues[j]);
       if (step && step.conclusions.length) return step;
     }
+    if (options.humanOnly) return totalWholeStep(ctx, st);
     // 2.5) 多线索颜色相消网络：整组件组计数夹逼出的任意钉定组
     const network = findNetworkIntermediateStep(ctx, st, goalClueCells, deadline, memo);
     if (network) return network;
@@ -1182,7 +1189,18 @@
   }
 
   // 返回 {lines:[字符串], regions:[{cells,color}], shared:Set, clues:[cell]}
+  function isHumanRule(rule) {
+    return !!rule && (rule.type === RULE_FILL || rule.type === RULE_PAIR ||
+      (rule.type === RULE_TOTAL && rule.variant === VARIANT_WHOLE &&
+        Array.isArray(rule.clues) && rule.clues.length === 0));
+  }
+
   function narration(rule, ctx, st, conclusions) {
+    if (!isHumanRule(rule)) {
+      const error = new Error('暂缺可读证法：这份相消机器证书只记录联立求解的结论，没有逐步推导，不能生成人类证明卡。');
+      error.code = 'N_OPAQUE_ENDPOINT_CERTIFICATE';
+      throw error;
+    }
     const N = ctx.N;
     const clues = (ctx.clues || []);
     const concl = conclusions || rule.__conclusions || [];
@@ -1261,96 +1279,9 @@
       return out;
     }
 
-    if (rule.type === RULE_NETWORK) {
-      const refs = resolveClues(ctx, rule.clues) || rule.clues || [];
-      out.clues = refs.map(c => c.cell);
-      out.wiki = { anchor: 'n-color-network', label: '多线索颜色相消网络' };
-      // 分组以证书为准：校验器已从当前 st 独立重算并逐字段比对过 rule.groups。
-      const groups = Array.isArray(rule.groups) ? rule.groups : [];
-      const fixed = Array.isArray(rule.fixed) ? rule.fixed : groups.map(() => 0);
-      const badge = i => ['①', '②', '③', '④', '⑤', '⑥'][i] || String(i + 1);
-      for (const g of groups) out.regions.push(regionFor(g.cells, g.sign));
-      const sharedCells = groups.filter(g => {
-        let n = 0; for (let i = 0; i < refs.length; i++) if (g.mask & (1 << i)) n++;
-        return n >= 2;
-      }).flatMap(g => g.cells);
-      out.shared = sortCells(sharedCells);
-
-      const k = refs.length, G = groups.length;
-      out.lines.push(`这 ${k} 条线索按 [N] 相消规则读数：显示值是邻域内浅色格（r+c 偶）与深色格（r+c 奇）雷数差的绝对值。`);
-      out.lines.push(`把它们邻域里的未知格按“被哪几条线索共同看到 × 颜色”分成 ${G} 个颜色组，每组雷数只能在 0 到组格数之间；被多条线索共有的组在各带符号和里同号出现，相消时整体抵消（描边格）。`);
-
-      // 每条线索的容量可达区间端点，用于点出“满额极值”线索。
-      const clueExtreme = refs.map((r, ci) => {
-        let L = fixed[ci] || 0, U = L;
-        for (const g of groups) {
-          if (!(g.mask & (1 << ci))) continue;
-          if (g.sign > 0) U += g.cells.length; else L -= g.cells.length;
-        }
-        const maxAbs = Math.max(Math.abs(L), Math.abs(U));
-        return { saturated: r.value > 0 && r.value === maxAbs, L, U };
-      });
-
-      const pins = rule.pins || [];
-      for (const pin of pins) {
-        const g = groups[pin.g];
-        if (!g) continue;
-        const owners = [];
-        for (let i = 0; i < refs.length; i++) if (g.mask & (1 << i)) owners.push(i);
-        const role = owners.length >= k && k > 1 ? '所有线索共有'
-          : owners.length === 1 ? `线索${badge(owners[0])}独有`
-          : `线索${owners.map(badge).join('、')}共有`;
-        const full = pin.count === g.cells.length;
-        const satOwners = owners.filter(i => clueExtreme[i]?.saturated);
-        let mechanism;
-        if (full) {
-          mechanism = satOwners.length
-            ? `这组的容量被${satOwners.map(i => '线索' + badge(i)).join('、')}的显示值顶到上限，必须整组占满`
-            : '把各线索等式中的共有组相消后，这组所在的残差容量被显示值夹到唯一满额端点';
-        } else {
-          mechanism = satOwners.length
-            ? `线索${satOwners.map(i => badge(i)).join('、')}的容量极值要求这组贡献为 0`
-            : '把共有组相消并代入各组容量后，这组雷数被夹到下限 0';
-        }
-        out.lines.push(`${role}的${colorWord(g.sign)}组 ${cn(N, g.cells)}（${g.cells.length} 格）：${mechanism}，所以${full ? '全部是雷' : '全部为空'}。`);
-      }
-      const targetCell = ctx.targetCell;
-      const targetPin = targetCell != null && pins.find(p => groups[p.g] && groups[p.g].cells.includes(targetCell));
-      if (targetPin) {
-        const tv = forcedMap.get(targetCell);
-        out.lines.push(`因此 ${cellLabel(N, targetCell)} 必为${tv === MINE ? '雷' : '空'}。`);
-      }
-      return out;
-    }
-
     if (rule.type === RULE_TOTAL) {
-      out.clues = (rule.clues || []).map(c => c.cell);
       const tr = totalRemaining(N, st, ctx.total);
-      if (rule.variant === VARIANT_WHOLE || !(rule.clues || []).length) {
-        out.lines.push(`[R] 全盘共 ${ctx.total} 颗雷，当前已确定 ${tr.known} 颗，还剩 ${tr.need} 颗，而未知格恰有 ${tr.unknown} 个：名额要么全部占满，要么全部排空。`);
-        return out;
-      }
-      const refs = resolveClues(ctx, rule.clues);
-      const res = backbone(N, st, refs, { total: ctx.total, adj: ctx.adj });
-      if (res && res.dec) for (const g of res.dec.groups) out.regions.push(regionFor(g.cells, g.sign));
-      const outside = res ? res.outside : [];
-      out.lines.push(`[R] 全盘共 ${ctx.total} 颗雷，当前已确定 ${tr.known} 颗，还剩 ${tr.need} 颗要放进 ${tr.unknown} 个未知格。`);
-      if (outside.length) {
-        const floor = tr.need - outside.length;
-        if (floor > 0) out.lines.push(`这些线索邻域之外还有 ${outside.length} 个未知格，最多容纳 ${outside.length} 颗，所以线索颜色组至少要放 ${floor} 颗；总额等式很紧。`);
-      }
-      out.lines.push('把剩余名额与线索的颜色组容量联立，下列颜色组的雷数被唯一钉为 0 或满额。');
-      const forced = forcedMap;
-      if (res) {
-        for (const g of res.groups) {
-          const vals = g.cells.map(c => forced.get(c));
-          if (!vals.length || !vals.every(v => v !== undefined && v === vals[0])) continue;
-          out.lines.push(`${colorWord(g.sign)}组 ${cn(N, g.cells)} 只能${vals[0] === MINE ? '全部为雷' : '全部为空'}。`);
-        }
-        const ov = outside.map(c => forced.get(c));
-        if (ov.length && ov.every(v => v !== undefined && v === ov[0]))
-          out.lines.push(`线索邻域外的未知格 ${cn(N, outside)} 只能${ov[0] === MINE ? '全部为雷' : '全部为空'}。`);
-      }
+      out.lines.push(`[R] 全盘共 ${ctx.total} 颗雷，已确定 ${tr.known} 颗，还要放 ${tr.need} 颗。未定格共 ${tr.unknown} 个，${tr.need === 0 ? '不再有雷，所以这些格全为空' : '每个格都必须放雷，所以这些格全为雷'}。`);
       return out;
     }
     return { lines: ['N 相消推导'], regions: [], shared: [], clues: [] };
@@ -1364,6 +1295,6 @@
     decompose, backbone, balanceWitness, satParityWitness,
     networkCSP, extremePins, networkStep, networkComponent, findNetworkGoalStep, findCoreNetworkStep, buildNetworkStages,
     fillStep, pairStep, totalStep, totalWholeStep,
-    findGoalStep, solveGoal, inspectRule, verifyStep, narration,
+    findGoalStep, solveGoal, inspectRule, verifyStep, isHumanRule, narration,
   };
 });

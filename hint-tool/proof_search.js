@@ -111,14 +111,36 @@
   }
 
   function proveCancellation(ctx, facts, target, preferences, options = {}) {
-    const solved = Cancellation.solveGoal(ctx, facts, target, options);
-    if (!solved) return { ok: false, error: '[N] 相消变体在当前算子集合下未找到可校验的直接证明' };
+    const solved = Cancellation.solveGoal(ctx, facts, target, { ...options, humanOnly: true });
+    if (!solved) return cancellationUnavailable(ctx, facts, target, preferences, options);
     const proof = cancellationProofObject(ctx, facts, target, solved.steps, preferences);
     const checked = verifyProof(proof);
     proof.verified = checked.ok;
     proof.verifyErrors = checked.errors;
     if (!checked.ok) return { ok: false, error: '[N] 相消证书校验失败：' + checked.errors.slice(0, 3).join('；'), proof };
     return { ok: true, proof, method: '相消颜色组推导' };
+  }
+
+  function cancellationUnavailable(ctx, facts, target, preferences, options = {}) {
+    // Retain the sound certificate for diagnostics and public replay. It must
+    // not enter proof/default/alternative fields consumed by human readers.
+    const solved = Cancellation.solveGoal(ctx, facts, target, options);
+    const proof = solved && cancellationProofObject(ctx, facts, target, solved.steps, preferences);
+    const checked = proof && verifyProof(proof);
+    if (proof) {
+      proof.verified = checked.ok;
+      proof.verifyErrors = checked.errors;
+    }
+    return {
+      ok: false,
+      status: 'readable_proof_unavailable',
+      errorCode: 'N_OPAQUE_ENDPOINT_CERTIFICATE',
+      error: '暂缺可读证法：当前最小提示下未找到逐步可解释的推导。联立求解的机器证书不再作为人类证明卡或备选证法。',
+      method: '暂缺可读证法',
+      alternatives: [],
+      diagnostics: { proof: checked?.ok ? proof : null,
+        verified: checked?.ok === true, verifyErrors: checked?.errors || [] },
+    };
   }
 
   // ---------- [X] cross-line direct operators ----------
@@ -357,6 +379,11 @@
     ].filter(([, find]) => find));
     const tryTactic = (name, arg, st = facts, goal = target) => tactics.get(name)?.(st, goal, arg) || null;
     if (oneStepOnly) {
+      if (cancellation) {
+        const solved = Cancellation.solveGoal(ctx, facts, target, { humanOnly: true });
+        return { ok: true, oneStep: !!(solved?.steps.length === 1 &&
+          verifyProof(cancellationProofObject(ctx, facts, target, solved.steps, requested)).ok) };
+      }
       if (findTotalPartitionStep(facts) || localRules.wallClues(facts, false, target)) return { ok: true, oneStep: true };
       const st = facts.slice();
       applyOneRule(st, null, false);
@@ -445,9 +472,10 @@
       if (satModel(opp, null)) return { ok: false, error: '证据无法推出该结论：存在反例盘面（[N] 相消语义）' };
       if (!satModel(facts, { cell: target.cell, val: target.value }))
         return { ok: false, error: inconsistentBoard };
-      const solved = Cancellation.solveGoal(ctx, facts, target, { deadline: Date.now() + Cancellation.SOLVE_DEADLINE_MS });
+      const solved = Cancellation.solveGoal(ctx, facts, target, {
+        deadline: Date.now() + Cancellation.SOLVE_DEADLINE_MS, humanOnly: true });
       if (!solved) {
-        return { ok: false, error: '[N] 相消变体的直接算子在本次预算内未覆盖该目标',
+        return { ...cancellationUnavailable(ctx, facts, target, requested),
           stats: { satCalls, ms: Date.now() - tStart } };
       }
       const node = { assume: null, direct: true, steps: solved.steps };

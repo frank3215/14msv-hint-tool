@@ -1,5 +1,5 @@
 'use strict';
-// [N] n-network-cancel 多线索颜色相消网络专项：
+// [N] n-network-cancel 后台证书专项；网络端点不再是人类证明卡。
 // 五个真实代表（三零相消链 / 链式容量相消 / 十线索链 / 十一线索网络 / 双端极值夹挤）、
 // 旋转泛化、改变组宽的最小合成链，以及删线索/改饱和值/安全格改未知/关 cancellation/篡改证书负例。
 // 所有样例都是坐标无关的棋盘字符串，生产代码不按关卡号或坐标匹配。
@@ -16,9 +16,17 @@ const CANCEL = { kind: 'cancellation', coloring: 'checker' };
 const clue = (cell, value) => ({ kind: 'clue', cell, value });
 
 function prove(N, rows, evidence, cell, value, extra) {
-  return P.proveHint({ N, rows, evidence: evidence.concat([CANCEL]), cancellation: true, coloring: 'checker',
-    target: { cell, value }, ...(extra || {}) },
-    { preferences: { avoidRefutation: true, avoidArithmetic: true, avoidCases: true, avoidImplications: true } });
+  const facts = Core.parseRows(N, rows, false);
+  const ctx = { N, rows, clues: evidence.filter(e => e.kind === 'clue'),
+    total: evidence.find(e => e.kind === 'total')?.value ?? null,
+    adj: Core.buildAdj(N), cancellation: true, coloring: 'checker', ...(extra || {}) };
+  const solved = C.solveGoal(ctx, facts, { cell, value });
+  if (!solved) return { ok: false };
+  const proof = { version: 1, N, rows, facts: Array.from(facts),
+    clues: ctx.clues, total: ctx.total, cancellation: true,
+    coloring: 'checker', target: { cell, value }, mode: 'direct',
+    root: { assume: null, direct: true, steps: solved.steps } };
+  return { ok: P.verifyProof(proof).ok, proof };
 }
 function mustProve(N, rows, evidence, cell, value) {
   const r = prove(N, rows, evidence, cell, value);
@@ -84,13 +92,8 @@ for (const tc of CASES) {
   const ev = tc.clues.map(([cell, value]) => clue(cell, value));
   test(tc.name, () => {
     const r = mustProve(tc.N, tc.rows, ev, tc.cell, tc.value);
-    const text = P.renderProofText(r.proof);
-    assert.match(text, tc.value === 1 ? /必为雷/ : /必为空/);
-    assert.doesNotMatch(text, /枚举|分类讨论|情况\s*A|mask/i);
-    const html = P.renderProofHtml(r.proof);
-    assert.ok(html.includes('wr-gold') || html.includes('wr-blue'));
-    assert.ok(html.includes('proof-wiki.html#n-color-network'));
-    assert.ok(!/NaN|undefined/.test(html));
+    for (const render of [P.renderProofText, P.renderProofHtml])
+      assert.throws(() => render(r.proof), e => e.code === 'N_OPAQUE_ENDPOINT_CERTIFICATE');
   });
 
   test(tc.name + '：顺时针旋转后结论随格旋转，仍由网络算子出证', () => {
@@ -111,8 +114,8 @@ test('10797 R10 十线索链拆成 3 张有序卡，目标在最后一张且全�
   assert.ok(steps.length >= 2 && steps.length <= 4, '应拆成 2..4 张，实际 ' + steps.length);
   assert.equal(steps[steps.length - 1].conclusions.some(c => c.cell === tc.cell && c.val === tc.value), true);
   for (const s of steps) {
-    const text = P.renderProofText({ ...r.proof, root: { ...r.proof.root, steps: [s] } });
-    assert.doesNotMatch(text, /枚举|分类讨论|情况\s*A|mask/i);
+    assert.throws(() => P.renderProofText({ ...r.proof, root: { ...r.proof.root, steps: [s] } }),
+      e => e.code === 'N_OPAQUE_ENDPOINT_CERTIFICATE');
   }
 });
 test('11303 R1 十一线索网络拆卡，前置卡只讲共有组、末卡讲目标', () => {
